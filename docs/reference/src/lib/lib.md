@@ -58,4 +58,6 @@ Non-React helpers used by the editor and the assistant.
 - [textAlignExtension.js](textAlignExtension.js.md) — Text alignment saved as aligned HTML blocks
 - [toolOptions.js](toolOptions.js.md) — The assistant tool groups as the settings show them, with labels and explanations
 - [updateSchedule.js](updateSchedule.js.md) — When the application checks for a new version
+- [pageOutline.js](pageOutline.js.md) — Outline of a web page: its parts with their CSS selectors, for a screenshot of one part
+- [webIsolation.js](webIsolation.js.md) — Web isolation: the separate browser session of the agents' tabs
 
