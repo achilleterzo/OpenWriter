@@ -262,6 +262,22 @@ function openReadOnly(file) {
   }
 }
 
+// File, frammenti e data dell'ultimo aggiornamento di un progetto nell'indice.
+function projectStats(db, project) {
+  const files = db.prepare('select count(*) as files, max(indexed_at) as updatedAt from files where project = ?').get(project)
+  const chunks = db.prepare('select count(*) as chunks from chunks c join files f on f.id = c.file_id where f.project = ?').get(project)
+  return { files: Number(files.files), chunks: Number(chunks.chunks), updatedAt: files.updatedAt === null ? null : Number(files.updatedAt) }
+}
+
+// Lettore delle sole statistiche per il processo principale (il grafo della Home): chiederle al thread dell'indice voleva dire aspettare in coda dietro le
+// scansioni (secondi, all'avvio), mentre lette qui costano pochi millisecondi. Le letture non attendono le scritture (WAL); un blocco raro si aspetta al massimo
+// `waitMs` e poi è un errore, così il processo principale non resta mai fermo: chi chiama ripiega sul thread dell'indice.
+function createStatsReader(file, { waitMs = 50 } = {}) {
+  const db = openReadOnly(file)
+  db.exec(`pragma busy_timeout=${Math.max(0, Math.floor(waitMs))}`)
+  return { stats: (project) => projectStats(db, project), close: () => db.close() }
+}
+
 // Apre il database; se è di un'altra versione si rifà, se è illeggibile si cancella il file e si ricomincia (è solo un indice).
 function openIndex(file, readOnly = false) {
   if (readOnly) return openReadOnly(file)
@@ -710,14 +726,10 @@ function createKnowledgeIndex({ file, readOnly = false }) {
       return result
     },
 
-    stats(project) {
-      const files = db.prepare('select count(*) as files, max(indexed_at) as updatedAt from files where project = ?').get(project)
-      const chunks = db.prepare('select count(*) as chunks from chunks c join files f on f.id = c.file_id where f.project = ?').get(project)
-      return { files: Number(files.files), chunks: Number(chunks.chunks), updatedAt: files.updatedAt === null ? null : Number(files.updatedAt) }
-    },
+    stats(project) { return projectStats(db, project) },
 
     close() { db.close() },
   }
 }
 
-module.exports = { createKnowledgeIndex, chunkMarkdown, buildMatchQuery, fuseRanked, relevantNeighbors, embeddingText, isAvailable, STOPWORDS, SCHEMA_VERSION }
+module.exports = { createKnowledgeIndex, createStatsReader, chunkMarkdown, buildMatchQuery, fuseRanked, relevantNeighbors, embeddingText, isAvailable, STOPWORDS, SCHEMA_VERSION }
