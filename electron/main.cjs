@@ -4,7 +4,9 @@ const { Worker } = require('node:worker_threads')
 const fs = require('node:fs/promises')
 const fsSync = require('node:fs')
 const path = require('node:path')
-const mammoth = require('mammoth')
+// mammoth (lettura dei .docx) si carica alla prima apertura di un documento Word: da solo costa mezzo secondo all'avvio.
+let mammothModule = null
+const mammoth = () => (mammothModule ||= require('mammoth'))
 const { createApplicationMenu } = require('./menu.cjs')
 const { createAiProviders } = require('./ai-providers.cjs')
 const { createProjectFile } = require('./project-file.cjs')
@@ -35,6 +37,7 @@ const { writeFileAtomic } = require('./atomic-write.cjs')
 const { createFontsStore } = require('./fonts.cjs')
 const { parsePdf, MARKER } = require('./pdf-import.cjs')
 const textFiles = require('./text-file.cjs')
+const { createDialogFolders } = require('./dialog-folders.cjs')
 const unicodeText = require('./unicode-text.cjs')
 const { createReferencesStore } = require('./project-references.cjs')
 const { webFolderOf } = require('./web-references.cjs')
@@ -49,9 +52,9 @@ const { createSemanticPack } = require('./semantic-pack.cjs')
 const { createGpuContext } = require('./gpu-context.cjs')
 const { outsideFolders: outsideFoldersOf } = require('./shared-knowledge.cjs')
 const { createWorkspacesStore } = require('./workspaces-store.cjs')
-const { STOPWORDS } = require('./knowledge-index.cjs')
+const { STOPWORDS, createStatsReader } = require('./knowledge-index.cjs')
 const { affinityEdges, uniformEdges, collectVectors, parentProjects } = require('./project-graph.cjs')
-const { findOwners } = require('./project-owner.cjs')
+const { findOwnersAsync } = require('./project-owner.cjs')
 const { mergeLayout } = require('./layout-merge.cjs')
 const { mergeSearches, cleanTerms, markTerms } = require('./search-merge.cjs')
 // Un carattere UTF-8 occupa al massimo 4 byte: oltre, il file supera di sicuro il limite delle skill.
@@ -275,8 +278,30 @@ function indexedProjects() {
 }
 // Riallinea l'indice di questi progetti ai loro file, senza aprirli: legge solo i file nuovi o cambiati. Non più spesso di `every` ms per progetto, salvo `force`.
 // → quanti se ne sono avviati.
+// Nei primi secondi dopo l'avvio i riallineamenti in secondo piano (non chiesti dall'utente) aspettano: altrimenti tutti i progetti dell'elenco si scansionano
+// insieme al progetto aperto, e il disco e l'indice restano occupati proprio mentre l'app si apre. Partono da soli allo scadere dell'attesa.
+const BACKGROUND_SYNC_DELAY = 45000
+const backgroundSyncFrom = Date.now() + BACKGROUND_SYNC_DELAY
+const deferredSyncs = new Map() // chiave → { directory, every }
+let deferredSyncTimer = null
+function deferSyncs(directories, every) {
+  for (const directory of directories) {
+    const key = knowledge.key(directory)
+    const known = deferredSyncs.get(key)
+    deferredSyncs.set(key, { directory, every: known ? Math.min(known.every, every) : every })
+  }
+  if (deferredSyncTimer || !deferredSyncs.size) return
+  deferredSyncTimer = setTimeout(() => {
+    deferredSyncTimer = null
+    const waiting = [...deferredSyncs.values()]
+    deferredSyncs.clear()
+    for (const { directory, every: interval } of waiting) syncProjects([directory], { every: interval })
+  }, Math.max(0, backgroundSyncFrom - Date.now()))
+  deferredSyncTimer.unref?.()
+}
 function syncProjects(directories, { force = false, every = 600000 } = {}) {
   if (!knowledge.available) return 0
+  if (!force && Date.now() < backgroundSyncFrom) { deferSyncs(directories, every); return 0 }
   let started = 0
   for (const directory of directories) {
     const key = knowledge.key(directory)
@@ -351,7 +376,7 @@ async function readDocument(filePath) {
   const buffer = await fs.readFile(filePath)
 
   if (extension === '.docx') {
-    const document = await mammoth.convertToHtml({ buffer }, {
+    const document = await mammoth().convertToHtml({ buffer }, {
       styleMap: [
         "p[style-name='Title'] => h1:fresh",
         "p[style-name='Subtitle'] => h2:fresh",
@@ -393,8 +418,29 @@ async function readTextForTab(target) {
   }
 }
 
+// Le finestre "Sfoglia" ripartono dall'ultima cartella usata in quel progetto (dialog-folders.cjs).
+const dialogFolders = createDialogFolders({ file: path.join(app.getPath('userData'), 'dialog-folders.json') })
+// `kind` separa le cartelle per genere di scelta: le immagini non portano dove stavi aprendo i documenti.
+async function openDialog({ kind = '', ...options }) {
+  // Una cartella proposta apposta (quella di un documento, per esempio) vale più di quella ricordata; la sola radice del progetto no.
+  const asked = options.defaultPath && !samePath(options.defaultPath, windowContext.project || '') ? options.defaultPath : null
+  const result = await dialog.showOpenDialog(currentWindow(), { ...options, defaultPath: asked || dialogFolders.folderFor(windowContext.project, options.defaultPath || windowContext.project || undefined, kind) })
+  if (!result.canceled && result.filePaths[0]) dialogFolders.remember(windowContext.project, result.filePaths[0], kind)
+  return result
+}
+// Salva con nome: se il file ha già un percorso si parte da lì, altrimenti dall'ultima cartella con il nome proposto.
+async function saveDialog({ kind = '', ...options }) {
+  const proposed = options.defaultPath
+  const hasFolder = proposed && path.isAbsolute(proposed) && fsSync.existsSync(path.dirname(proposed)) && fsSync.existsSync(proposed)
+  const defaultPath = proposed && !hasFolder ? path.join(dialogFolders.folderFor(windowContext.project, path.dirname(proposed), kind), path.basename(proposed)) : proposed
+  const result = await dialog.showSaveDialog(currentWindow(), { ...options, defaultPath })
+  if (!result.canceled && result.filePath) dialogFolders.remember(windowContext.project, result.filePath, kind)
+  return result
+}
+
 async function openDocument() {
-  const result = await dialog.showOpenDialog(currentWindow(), {
+  const result = await openDialog({
+    kind: 'document',
     defaultPath: windowContext.project || undefined,
     properties: ['openFile'],
     filters: [supportedDocumentsFilter(), markdownFilter, { name: 'Word', extensions: ['docx'] }, { name: 'PDF', extensions: ['pdf'] }, { name: t('All files'), extensions: ['*'] }],
@@ -861,7 +907,7 @@ function startingPath(name, documentPath) {
 async function chooseSavePath({ filePath, saveAs, filters, defaultPath }) {
   if (filePath && !saveAs) return filePath
 
-  const result = await dialog.showSaveDialog(currentWindow(), {
+  const result = await saveDialog({
     defaultPath: filePath || defaultPath,
     filters,
   })
@@ -1071,7 +1117,7 @@ ipcMain.handle('text:open', async (_event, filePath) => readTextForTab(resolveTe
 ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs }) => {
   let target = filePath && !saveAs ? resolveTextPath(filePath) : null
   if (!target) {
-    const result = await dialog.showSaveDialog(currentWindow(), { defaultPath: filePath || startingPath(t('New text file.txt')), filters: [{ name: t('All files'), extensions: ['*'] }] })
+    const result = await saveDialog({ kind: 'document', defaultPath: filePath || startingPath(t('New text file.txt')), filters: [{ name: t('All files'), extensions: ['*'] }] })
     if (result.canceled) return null
     target = result.filePath
     userTextPaths.add(path.resolve(target))
@@ -1136,7 +1182,7 @@ ipcMain.handle('projects:get-icon', (_event, directory) => projectIcon.getIcon(d
 // Scelta in due tempi: qui si sceglie il file e se ne legge il contenuto (l'interfaccia lo decodifica e lo ridimensiona);
 // poi `projects:save-icon` salva il risultato.
 ipcMain.handle('projects:pick-icon', async () => {
-  const result = await dialog.showOpenDialog(currentWindow(), { title: t('Choose the project icon'), properties: ['openFile'], filters: [{ name: t('Image'), extensions: projectIcon.ICON_EXTENSIONS }] })
+  const result = await openDialog({ kind: 'image', title: t('Choose the project icon'), properties: ['openFile'], filters: [{ name: t('Image'), extensions: projectIcon.ICON_EXTENSIONS }] })
   if (result.canceled || !result.filePaths[0]) return null
   return projectIcon.readSource(result.filePaths[0])
 })
@@ -1168,7 +1214,7 @@ ipcMain.handle('projects:export-setup', async (_event, { directory } = {}) => {
 // Importazione in due tempi: si sceglie e si legge il file (con un riepilogo da mostrare), poi si applica con le opzioni scelte.
 const pendingSetups = new Map()
 ipcMain.handle('projects:import-setup-choose', async () => {
-  const result = await dialog.showOpenDialog(currentWindow(), {
+  const result = await openDialog({
     title: t('Import a project setup'),
     defaultPath: windowContext.project || undefined,
     properties: ['openFile'],
@@ -1240,7 +1286,7 @@ ipcMain.handle('skills:delete', (_event, request) => skillsStore.remove(request 
 ipcMain.handle('skills:parse', (_event, markdown) => skillsStore.parse(markdown))
 // Skill da un file Markdown con le direttive: si legge e si interpreta, il salvataggio avviene dopo la revisione nell'editor.
 ipcMain.handle('skills:import-file', async () => {
-  const result = await dialog.showOpenDialog(currentWindow(), { defaultPath: windowContext.project || undefined, properties: ['openFile'], filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }] })
+  const result = await openDialog({ defaultPath: windowContext.project || undefined, properties: ['openFile'], filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }] })
   if (result.canceled || !result.filePaths[0]) return null
   const file = result.filePaths[0]
   const stat = await fs.stat(file)
@@ -1371,15 +1417,26 @@ ipcMain.handle('semantic:probe-gpu', async () => {
   return semanticStatus()
 })
 // Avanzamento dell'indice per la barra in fondo alla finestra: scansione dei file e vettori ancora da calcolare per il progetto aperto.
+// Il conteggio dei vettori è una query su tutto l'indice (anche un secondo su un indice grande) e la barra lo chiede di continuo, da ogni finestra: lo stesso
+// insieme di progetti riusa la risposta per qualche secondo e chi chiede mentre il conteggio è in corso ne attende l'esito invece di accodarne un altro.
+const VECTOR_STATUS_TTL = 5000
+const vectorStatusCache = new Map() // firma dei progetti → { at, value | promise }
+function vectorProgress(targets) {
+  const signature = targets.map((item) => knowledge.key(item)).sort().join('|')
+  const known = vectorStatusCache.get(signature)
+  if (known && (known.promise || Date.now() - known.at < VECTOR_STATUS_TTL)) return known.promise || Promise.resolve(known.value)
+  const promise = knowledge.semanticStatus(targets)
+    .then((status) => (!status.error && status.total > status.embedded ? { embedded: status.embedded, total: status.total } : null))
+    .catch(() => null)
+    .then((value) => { vectorStatusCache.clear(); vectorStatusCache.set(signature, { at: Date.now(), value }); return value })
+  vectorStatusCache.set(signature, { at: Date.now(), promise })
+  return promise
+}
 ipcMain.handle('knowledge:activity', async () => {
   const result = { scanning: knowledge.available && knowledge.syncing, vectors: null }
   const targets = semanticTargets()
-  if (targets.length && knowledge.available) {
-    try {
-      const status = await knowledge.semanticStatus(targets)
-      if (!status.error && status.total > status.embedded) result.vectors = { embedded: status.embedded, total: status.total }
-    } catch { /* senza stato non c'è barra */ }
-  }
+  // Senza stato non c'è barra.
+  if (targets.length && knowledge.available) result.vectors = await vectorProgress(targets)
   return result
 })
 const packKind = (device) => (device === 'gpu' ? 'gpu' : device === 'cpu' ? 'cpu' : wantedDevice())
@@ -1597,7 +1654,50 @@ ipcMain.handle('workspaces:dismiss-temporary', changesWorkspaces((project) => wo
 ipcMain.handle('workspaces:adopt-temporary', changesWorkspaces((project) => workspacesStore.adoptTemporary(String(project))))
 // Dati del grafo della Home: ogni progetto (con le sue opzioni) e le connessioni per affinità. I vettori medi si ricalcolano solo se l'indice del progetto è cambiato.
 const centroidCache = new Map() // chiave → { signature, vector }
-ipcMain.handle('projects:graph', async (_event, options = {}) => {
+const provisionalCentroids = new Map() // chiave → { signature, embedded, vector }: medie di progetti con i vettori ancora a metà
+// Sotto-progetti per progetto, scoperti senza bloccare il processo e ricordati per un minuto (il pulsante Aggiorna li rilegge): il grafo si chiede spesso
+// (ritorno alla Home, indice che lavora) e scorrere ogni volta le cartelle di tutti i progetti, su un disco meccanico, costava secondi.
+// `ownersNow`: senza aspettare, l'ultimo esito noto (o nessuno), e intanto la scansione parte se serve: per il grafo rapido.
+function ownersNow(directory) {
+  cachedOwners(directory)
+  return ownersCache.get(knowledge.key(directory))?.value || []
+}
+// Chi chiede mentre la scansione è in corso (il grafo rapido e quello completo partono insieme) ne attende l'esito invece di rifarla.
+const ownersCache = new Map() // chiave → { at, running, found: Promise, value: ultimo esito noto }
+const OWNERS_TTL = 60000
+function cachedOwners(directory, { force = false } = {}) {
+  const key = knowledge.key(directory)
+  const known = ownersCache.get(key)
+  if (known && (!force || known.running) && (known.running || Date.now() - known.at < OWNERS_TTL)) return known.found
+  const entry = { at: Date.now(), running: true, found: null, value: known?.value || null }
+  entry.found = findOwnersAsync(directory).catch(() => []).then((found) => { entry.at = Date.now(); entry.running = false; entry.value = found; return found })
+  ownersCache.set(key, entry)
+  return entry.found
+}
+// Statistiche di un progetto per il grafo: lette direttamente dal file dell'indice (millisecondi), altrimenti chieste al suo thread, dove aspettano in coda dietro
+// le scansioni. Se la lettura diretta non riesce (indice appena creato, rifatto, di un'altra versione o occupato) si chiude e si riprova alla prossima.
+let statsReader = null
+async function projectStats(directory) {
+  try {
+    statsReader ||= createStatsReader(path.join(app.getPath('userData'), 'knowledge.db'))
+    return statsReader.stats(knowledge.key(directory))
+  } catch {
+    try { statsReader?.close() } catch { /* già chiuso */ }
+    statsReader = null
+    return knowledge.stats(directory)
+  }
+}
+app.on('will-quit', () => { try { statsReader?.close() } catch { /* già chiuso */ } statsReader = null })
+// Una richiesta del grafo mentre la stessa finestra ne attende già una (all'apertura la Home ne fa due insieme) riceve la stessa risposta invece di rifare tutto.
+const graphInFlight = new Map() // id della pagina + refresh → Promise
+ipcMain.handle('projects:graph', (event, options = {}) => {
+  const key = `${event.sender.id}:${options?.refresh === true}:${options?.quick === true}`
+  if (graphInFlight.has(key)) return graphInFlight.get(key)
+  const job = projectGraph(options).finally(() => graphInFlight.delete(key))
+  graphInFlight.set(key, job)
+  return job
+})
+async function projectGraph(options = {}) {
   // Il grafo mostra i progetti dello spazio di lavoro attivo (e i membri temporanei, segnati dall'interfaccia).
   const temporaryMembers = workspacesStore.temporary()
   // Lo spazio di lavoro di questi dati: l'interfaccia dà a ogni spazio la sua disposizione delle bolle.
@@ -1606,23 +1706,24 @@ ipcMain.handle('projects:graph', async (_event, options = {}) => {
   const device = semanticAllowed() ? activeDevice() : null
   const model = device ? semanticPacks[device].id : ''
   const nodes = []
-  for (const item of list) {
+  // Le statistiche si chiedono all'indice tutte insieme (l'ordine dei nodi resta quello dell'elenco): una alla volta, ognuna aspettava il suo turno dietro le scansioni.
+  nodes.push(...await Promise.all(list.map(async (item) => {
     const base = { path: item.path, name: item.name, missing: Boolean(item.missing), openedAt: item.openedAt || null, ...(temporaryMembers.some((known) => samePath(known, item.path)) ? { temporary: true } : {}) }
-    if (item.missing) { nodes.push({ ...base, indexed: false, shared: false, files: 0, chunks: 0, updatedAt: null }); continue }
+    if (item.missing) return { ...base, indexed: false, shared: false, files: 0, chunks: 0, updatedAt: null }
     let file = null
     try { file = createProjectFile({ getProjectPath: () => item.path }) } catch { file = null }
     const indexed = Boolean(file?.searchIndexEnabled())
     const shared = Boolean(file?.sharedKnowledgeEnabled())
     let stats = { files: 0, chunks: 0, updatedAt: null }
-    if (indexed && knowledge.available) { try { stats = await knowledge.stats(item.path) } catch { /* senza statistiche il progetto resta senza linee */ } }
-    nodes.push({ ...base, indexed, shared, files: stats.files, chunks: stats.chunks, updatedAt: stats.updatedAt })
-  }
+    if (indexed && knowledge.available) { try { stats = await projectStats(item.path) } catch { /* senza statistiche il progetto resta senza linee */ } }
+    return { ...base, indexed, shared, files: stats.files, chunks: stats.chunks, updatedAt: stats.updatedAt }
+  })))
   // I sotto-progetti (cartelle con una `.ow` propria) dei progetti dell'elenco compaiono come satelliti anche se non sono mai stati aperti come progetti indipendenti.
   // Non si indicizzano per conto loro: il loro contenuto è già nell'indice del progetto che li contiene.
   for (const owner of [...nodes]) {
     if (owner.missing) continue
-    let found = []
-    try { found = findOwners(owner.path) } catch { found = [] }
+    // Il grafo rapido non aspetta la scansione (secondi su un disco meccanico): i sotto-progetti non ancora noti arrivano con il grafo completo.
+    const found = options?.quick === true ? ownersNow(owner.path) : await cachedOwners(owner.path, { force: options?.refresh === true })
     for (const directory of found) {
       if (nodes.some((node) => samePath(node.path, directory))) continue
       nodes.push({ path: directory, name: path.basename(directory), missing: false, openedAt: null, ...(owner.temporary ? { temporary: true } : {}), indexed: false, shared: false, files: 0, chunks: 0, updatedAt: null })
@@ -1635,6 +1736,15 @@ ipcMain.handle('projects:graph', async (_event, options = {}) => {
   const live = nodes.filter((node) => node.indexed && !node.missing)
   syncProjects(live.filter((node) => node.chunks === 0).map((node) => node.path), { force, every: 120000 })
   syncProjects(live.filter((node) => node.chunks > 0).map((node) => node.path), { force })
+  // Un sotto-progetto sta dentro la cartella di un altro progetto dell'elenco: `parent` è quello più vicino (il più interno), altrimenti null. Nel grafo è un satellite del padre.
+  const parents = parentProjects(nodes, { isSameOrInside, samePath })
+  for (const node of nodes) node.parent = parents.get(node.path) || null
+  // `quick`: solo le bolle, senza le linee di affinità, che chiedono i vettori medi dei progetti (all'avvio, con l'indice occupato, anche diversi secondi).
+  // La Home lo chiede per primo, così le bolle compaiono subito, e subito dopo chiede il grafo completo; `partial` dice che le linee mancano perché non sono state chieste.
+  if (options?.quick === true) {
+    for (const node of nodes) node.pendingVectors = false
+    return { nodes, edges: [], approximate: false, busy: knowledge.available && knowledge.syncing, semantic: false, workspace, partial: true }
+  }
   // I vettori si calcolano per i progetti dell'elenco corrente: se è cambiato dall'ultima configurazione, si riconfigura.
   if (knowledge.available && semanticAvailable()) {
     const wanted = semanticTargets().map((item) => knowledge.key(item)).sort().join('|')
@@ -1646,16 +1756,13 @@ ipcMain.handle('projects:graph', async (_event, options = {}) => {
   if (model && knowledge.available && sharing.length > 1) {
     try {
       ({ vectors, pending } = await collectVectors({
-        nodes: sharing, model, cache: centroidCache, key: (directory) => knowledge.key(directory),
+        nodes: sharing, model, cache: centroidCache, provisional: provisionalCentroids, key: (directory) => knowledge.key(directory),
         centroids: (paths) => knowledge.centroids(paths),
         status: async (directory) => { try { return await knowledge.semanticStatus([directory]) } catch { return null } },
       }))
     } catch (error) { console.error('Vettori medi dei progetti non calcolati:', error.message) }
   }
   for (const node of nodes) node.pendingVectors = pending.has(node.path)
-  // Un sotto-progetto sta dentro la cartella di un altro progetto dell'elenco: `parent` è quello più vicino (il più interno), altrimenti null. Nel grafo è un satellite del padre.
-  const parents = parentProjects(nodes, { isSameOrInside, samePath })
-  for (const node of nodes) node.parent = parents.get(node.path) || null
   let edges = []
   let approximate = false
   if (vectors.size > 1) edges = affinityEdges(sharing.filter((node) => vectors.has(node.path)).map((node) => ({ id: node.path, vector: vectors.get(node.path) })))
@@ -1666,7 +1773,7 @@ ipcMain.handle('projects:graph', async (_event, options = {}) => {
   edges = edges.filter((edge) => !satellites.has(edge.a) && !satellites.has(edge.b))
   const busy = pending.size > 0 || (knowledge.available && knowledge.syncing)
   return { nodes, edges, approximate, busy, semantic: vectors.size > 1, workspace }
-})
+}
 ipcMain.handle('tools:search-knowledge', (_event, args) => searchKnowledgeTool(args))
 // Gli strumenti di lettura valgono anche per le cartelle di riferimento: un percorso `@sigla/…` si legge dentro quella cartella (e solo lì).
 // `@sigla/…` → la radice: un riferimento, oppure un altro progetto che condivide la sua conoscenza.
@@ -1938,7 +2045,7 @@ async function readChatAttachment(filePath) {
 ipcMain.handle('chat:pick-attachments', async (_event, { images: allowImages = false, pdf = false } = {}) => {
   const extensions = [...(allowImages ? CHAT_IMAGE_EXTENSIONS : []), ...(pdf ? ['pdf'] : [])]
   if (!extensions.length) return []
-  const result = await dialog.showOpenDialog(currentWindow(), { defaultPath: windowContext.project || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: t('Attachments'), extensions }] })
+  const result = await openDialog({ kind: 'attachment', defaultPath: windowContext.project || undefined, properties: ['openFile', 'multiSelections'], filters: [{ name: t('Attachments'), extensions }] })
   return result.canceled ? [] : result.filePaths
 })
 ipcMain.handle('chat:read-attachment', (_event, filePath) => readChatAttachment(filePath))
@@ -2019,7 +2126,7 @@ ipcMain.handle('history:delete', (_event, { filePath, id }) => projectFile.delet
 ipcMain.handle('workspace:get-project', () => windowContext.project)
 ipcMain.handle('workspace:get-main', () => mainDirectory())
 ipcMain.handle('workspace:choose-project', async () => {
-  const result = await dialog.showOpenDialog(currentWindow(), { defaultPath: windowContext.project || undefined, properties: ['openDirectory', 'createDirectory'] })
+  const result = await openDialog({ defaultPath: windowContext.project || undefined, properties: ['openDirectory', 'createDirectory'] })
   return result.canceled ? windowContext.project : setProject(result.filePaths[0])
 })
 // L'elenco dei progetti dello spazio attivo; i membri temporanei (aperti da un agente) sono segnati.
@@ -2096,7 +2203,7 @@ ipcMain.handle('references:add', async (_event, directory) => {
   if (!windowContext.project) throw new Error(t('No project open'))
   let chosen = directory
   if (!chosen) {
-    const result = await dialog.showOpenDialog(currentWindow(), { title: t('Choose a reference folder'), properties: ['openDirectory'] })
+    const result = await openDialog({ title: t('Choose a reference folder'), properties: ['openDirectory'] })
     if (result.canceled || !result.filePaths[0]) return null
     chosen = result.filePaths[0]
   }
@@ -2206,7 +2313,7 @@ ipcMain.handle('workspace:create-entry', async (_event, { parent, name, type } =
 })
 ipcMain.handle('app:open-link', (_event, url) => (/^https?:\/\//i.test(String(url)) ? shell.openExternal(String(url)) : false))
 ipcMain.handle('images:pick', async () => {
-  const result = await dialog.showOpenDialog(currentWindow(), { defaultPath: windowContext.project || undefined, properties: ['openFile'], filters: [{ name: t('Image'), extensions: IMAGE_EXTENSIONS.map((extension) => extension.slice(1)) }] })
+  const result = await openDialog({ kind: 'image', defaultPath: windowContext.project || undefined, properties: ['openFile'], filters: [{ name: t('Image'), extensions: IMAGE_EXTENSIONS.map((extension) => extension.slice(1)) }] })
   return result.canceled ? null : result.filePaths[0]
 })
 // Porta un'immagine (file esistente o dati incollati) accanto al documento, nella sua sottocartella images/, e restituisce il percorso assoluto.
@@ -2479,7 +2586,7 @@ ipcMain.handle('document:export-markdown-embedded', async (_event, { markdown, d
 ipcMain.handle('document:extract-markdown-images', async (event, { source, directory } = {}) => {
   let file = source ? String(source) : null
   if (!file) {
-    const picked = await dialog.showOpenDialog(currentWindow(), { title: t('Markdown file with embedded images'), defaultPath: directory || windowContext.project || undefined, properties: ['openFile'], filters: [markdownFilter] })
+    const picked = await openDialog({ title: t('Markdown file with embedded images'), defaultPath: directory || windowContext.project || undefined, properties: ['openFile'], filters: [markdownFilter] })
     if (picked.canceled || !picked.filePaths[0]) return null
     file = picked.filePaths[0]
   }

@@ -61,35 +61,50 @@ function uniformEdges(ids, { cliqueUpTo = 5 } = {}) {
  * I vettori medi dei progetti che condividono, con una cache. Un centro calcolato mentre i vettori del progetto sono solo in parte pronti è provvisorio: si usa, ma non si
  * ricorda (la firma della cache, file e data dell'indice, non cambierebbe a vettori finiti e il progetto resterebbe "a metà").
  *
- * `nodes`: [{ path, chunks, updatedAt }]; `cache`: Map chiave → { signature, vector }; `key(path)`; `centroids(paths)` → { [chiave]: { vector } };
- * `status(path)` → { total, embedded } (i testi del progetto e quanti hanno già il vettore) o null.
+ * Un progetto già ricordato come finito, con la stessa firma, non si interroga più: i vettori si aggiungono soltanto, quindi resta finito. Il centro provvisorio
+ * sta a parte, in `provisional`, e si riusa finché non cambia quanti vettori ha il progetto: il grafo si chiede ogni pochi secondi mentre l'indice lavora, e
+ * rifare ogni volta stato e media di tutti i progetti costava secondi.
+ *
+ * `nodes`: [{ path, chunks, updatedAt }]; `cache`: Map chiave → { signature, vector }; `provisional`: Map chiave → { signature, embedded, vector }; `key(path)`;
+ * `centroids(paths)` → { [chiave]: { vector } }; `status(path)` → { total, embedded } (i testi del progetto e quanti hanno già il vettore) o null.
  * → { vectors: Map(path → vector), pending: Set(path) } (`pending`: vettori ancora da finire).
  */
-async function collectVectors({ nodes, model, cache, key, centroids, status }) {
+async function collectVectors({ nodes, model, cache, provisional = new Map(), key, centroids, status }) {
   const vectors = new Map()
   const pending = new Set()
   if (!model || !nodes.length) return { vectors, pending }
+  const signatureOf = (node) => `${model}|${node.chunks}|${node.updatedAt}`
+  const known = new Set(nodes.filter((node) => cache.get(key(node.path))?.signature === signatureOf(node)).map((node) => node.path))
   const statuses = new Map()
-  for (const node of nodes) statuses.set(node.path, await status(node.path))
+  for (const node of nodes) if (!known.has(node.path)) statuses.set(node.path, await status(node.path))
   const complete = (node) => {
+    if (known.has(node.path)) return true
     const state = statuses.get(node.path)
     return Boolean(state) && state.total > 0 && state.embedded >= state.total
   }
-  const signatureOf = (node) => `${model}|${node.chunks}|${node.updatedAt}`
-  const stale = nodes.filter((node) => cache.get(key(node.path))?.signature !== signatureOf(node))
+  const reusable = (node) => {
+    const entry = provisional.get(key(node.path))
+    const state = statuses.get(node.path)
+    return Boolean(entry && state && !complete(node) && entry.signature === signatureOf(node) && entry.embedded === state.embedded)
+  }
+  const stale = nodes.filter((node) => !known.has(node.path) && !reusable(node))
   const fresh = new Map()
   if (stale.length) {
     const found = await centroids(stale.map((node) => node.path))
     for (const node of stale) {
       const entry = found[key(node.path)]
+      provisional.delete(key(node.path))
       if (!entry) { cache.delete(key(node.path)); continue }
       fresh.set(node.path, entry.vector)
       if (complete(node)) cache.set(key(node.path), { signature: signatureOf(node), vector: entry.vector })
-      else cache.delete(key(node.path))
+      else {
+        cache.delete(key(node.path))
+        provisional.set(key(node.path), { signature: signatureOf(node), embedded: statuses.get(node.path)?.embedded ?? null, vector: entry.vector })
+      }
     }
   }
   for (const node of nodes) {
-    const vector = fresh.get(node.path) || cache.get(key(node.path))?.vector
+    const vector = fresh.get(node.path) || cache.get(key(node.path))?.vector || (reusable(node) ? provisional.get(key(node.path)).vector : null)
     if (vector) vectors.set(node.path, vector)
     if (!complete(node)) pending.add(node.path)
   }

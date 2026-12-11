@@ -122,3 +122,44 @@ test('collectVectors: un progetto senza vettori è in attesa e non ha vettore; s
   const none = await collectVectors({ nodes: [nodeOf('a')], model: '', cache: new Map(), key: (p) => p, centroids: async () => ({}), status: async () => null })
   assert.equal(none.vectors.size, 0)
 })
+
+test('collectVectors: un progetto ricordato come finito non si interroga più', async () => {
+  const asked = []
+  const cache = new Map()
+  const run = () => collectVectors({
+    nodes: [nodeOf('a')], model: 'm', cache, key: (path) => path,
+    centroids: async (paths) => Object.fromEntries(paths.map((p) => [p, { vector: unit(1, 0) }])),
+    status: async (path) => { asked.push(path); return { total: 10, embedded: 10 } },
+  })
+  await run()
+  const second = await run()
+  assert.deepEqual(asked, ['a'])
+  assert.equal(second.vectors.size, 1)
+  assert.equal(second.pending.size, 0)
+})
+
+test('collectVectors: la media provvisoria si riusa finché non cambia quanti vettori ha il progetto', async () => {
+  const state = { embedded: 4 }
+  const calls = []
+  const cache = new Map()
+  const provisional = new Map()
+  const run = () => collectVectors({
+    nodes: [nodeOf('b')], model: 'm', cache, provisional, key: (path) => path,
+    centroids: async (paths) => { calls.push(paths); return Object.fromEntries(paths.map((p) => [p, { vector: unit(0, 1) }])) },
+    status: async () => ({ total: 10, embedded: state.embedded }),
+  })
+  await run()
+  const again = await run()
+  assert.equal(calls.length, 1, 'stessi vettori: nessun nuovo calcolo')
+  assert.equal(again.vectors.size, 1)
+  assert.deepEqual([...again.pending], ['b'])
+  assert.ok(!cache.has('b'))
+  state.embedded = 7
+  await run()
+  assert.equal(calls.length, 2, 'più vettori: si ricalcola')
+  state.embedded = 10
+  const done = await run()
+  assert.equal(calls.length, 3)
+  assert.equal(done.pending.size, 0)
+  assert.ok(cache.has('b') && !provisional.has('b'))
+})
