@@ -182,6 +182,7 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
   - [project-graph.cjs.md](reference/electron/project-graph.cjs.md) ([project-graph.cjs](../electron/project-graph.cjs)) — Which projects of the Home network are connected (affinity by meaning)
   - [search-merge.cjs.md](reference/electron/search-merge.cjs.md) ([search-merge.cjs](../electron/search-merge.cjs)) — Merges the searches of a question and its synonyms
   - [workspaces-store.cjs.md](reference/electron/workspaces-store.cjs.md) ([workspaces-store.cjs](../electron/workspaces-store.cjs)) — Workspaces: a named set of projects that filters the list, the Home and the knowledge the assistant and agents reach
+  - [dialog-folders.cjs.md](reference/electron/dialog-folders.cjs.md) ([dialog-folders.cjs](../electron/dialog-folders.cjs)) — The last folder used in the Browse dialogs, one per project
   - [text-file.cjs.md](reference/electron/text-file.cjs.md) ([text-file.cjs](../electron/text-file.cjs)) — Reads and saves any text file faithfully (line endings, signature, size limit) for the text reader
   - [system-integration.cjs.md](reference/electron/system-integration.cjs.md) ([system-integration.cjs](../electron/system-integration.cjs)) — Markdown file association and folder entry of the file manager, per platform
   - [private-address.mjs.md](reference/electron/private-address.mjs.md) ([private-address.mjs](../electron/private-address.mjs)) — Network addresses the agents' browser may not reach (local, private, service)
