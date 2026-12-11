@@ -20,6 +20,7 @@ import { abbreviateEmbeddedImages } from '../lib/embeddedImages.js'
 import { MAX_MODEL_USER_IMAGES, MAX_MODEL_USER_PDFS, MAX_PENDING_ATTACHMENTS, blobToBase64, canAttach, formatBytes, formatTokens, prepareImage, readAttachmentFile, totalUsage } from '../lib/chatAttachments.js'
 import { canResumeMessages, prepareResume, RESUME_NOTE } from '../lib/chatResume.js'
 import useSharedChatRun from '../hooks/useSharedChatRun.js'
+import { getPreference } from '../lib/preferences.js'
 
 const api = window.electronAPI
 const ai = api?.ai
@@ -683,7 +684,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
   const stickRef = useRef(true)
   // "Approva per me": a fine lavoro le modifiche dell'assistente si accettano, i documenti si salvano e quelli che ha aperto lui si richiudono (la versione
   // precedente resta nella cronologia). Lo decide il progetto (impostazioni del progetto o questo menu); se non sceglie, vale la preferenza generale dell'app.
-  const [generalAutoApprove, setGeneralAutoApprove] = useState(() => api.preferences?.values?.['openwriter.autoApprove'] === 'on')
+  const [generalAutoApprove, setGeneralAutoApprove] = useState(() => getPreference('openwriter.autoApprove') === 'on')
   const projectApprove = projectSettings?.ai?.autoApprove || ''
   const autoApprove = projectApprove ? projectApprove === 'on' : generalAutoApprove
   const autoApproveRef = useRef(autoApprove)
@@ -764,7 +765,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
   useEffect(() => {
     if (!project) { setProjectSettings(null); return }
     api.getProjectSettings().then(setProjectSettings).catch(() => setProjectSettings(null))
-    setGeneralAutoApprove(api.preferences?.values?.['openwriter.autoApprove'] === 'on')
+    setGeneralAutoApprove(getPreference('openwriter.autoApprove') === 'on')
   }, [project, settingsVersion, instructionsVersion])
 
   // Contesto del documento attivo: cambia col documento (un sotto-progetto ha le sue istruzioni, oltre a quelle del padre).
