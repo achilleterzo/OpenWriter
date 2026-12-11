@@ -1588,5 +1588,21 @@
   "Default for all projects; each project can choose differently in its settings or from the chat options.": "Valor predeterminado para todos los proyectos; cada proyecto puede elegir otra cosa en sus ajustes o en las opciones del chat.",
   "This document is being edited in another window: here it is read-only and follows what is saved.": "Este documento se está editando en otra ventana: aquí es de solo lectura y sigue lo que se guarda.",
   "Bring that window to the front": "Traer esa ventana al frente",
-  "Another window is already working on this conversation: the message was not sent.": "Otra ventana ya está trabajando en esta conversación: el mensaje no se envió."
+  "Another window is already working on this conversation: the message was not sent.": "Otra ventana ya está trabajando en esta conversación: el mensaje no se envió.",
+  "Saved passwords are not used in an isolated agent tab": "Las contraseñas guardadas no se usan en una pestaña aislada de un agente",
+  "No page is open in your working tab yet: open one with web_open or web_search": "Todavía no hay ninguna página abierta en tu pestaña de trabajo: abre una con web_open o web_search",
+  "Isolated agent tab": "Pestaña aislada de un agente",
+  "Isolated agent tab: it does not share cookies, sign-ins or saved passwords with your browser, and is emptied when OpenWriter closes.": "Pestaña aislada de un agente: no comparte cookies, sesiones iniciadas ni contraseñas guardadas con tu navegador, y se vacía al cerrar OpenWriter.",
+  "Web isolation": "Aislamiento web",
+  "The tabs where the assistant and external agents (MCP) browse use a separate, empty session: they do not see your cookies, sign-ins or saved passwords, and it is emptied when OpenWriter closes. Turn it off only if the agents must reach sites where you are signed in. Default for all projects; each project can choose differently in its settings.": "Las pestañas en las que navegan el asistente y los agentes externos (MCP) usan una sesión aparte y vacía: no ven tus cookies, tus sesiones iniciadas ni tus contraseñas guardadas, y se vacía al cerrar OpenWriter. Desactívalo solo si los agentes deben llegar a sitios en los que has iniciado sesión. Vale para todos los proyectos; cada proyecto puede elegir otra cosa en su configuración.",
+  "Web isolation in this project": "Aislamiento web en este proyecto",
+  "The assistant and external agents (MCP) browse in a separate, empty session, without your cookies, sign-ins or saved passwords. Off: they browse with your browser's session, including the sites where you are signed in. Applies to the tabs they open from now on.": "El asistente y los agentes externos (MCP) navegan en una sesión aparte y vacía, sin tus cookies, tus sesiones iniciadas ni tus contraseñas guardadas. Desactivado: navegan con la sesión de tu navegador, incluidos los sitios en los que has iniciado sesión. Se aplica a las pestañas que abran a partir de ahora.",
+  "No web page is in front in OpenWriter: ask the user to bring the tab they mean forward": "No hay ninguna página web en primer plano en OpenWriter: pide al usuario que traiga al frente la pestaña a la que se refiere",
+  "An external agent took a screenshot of your tab “{title}”": "Un agente externo hizo una captura de pantalla de tu pestaña «{title}»",
+  "An external agent read your tab “{title}”": "Un agente externo leyó tu pestaña «{title}»",
+  "Allow for this page": "Permitir para esta página",
+  "Agent access to your tab": "Acceso de un agente a tu pestaña",
+  "Allow an external agent to take a screenshot of your tab “{title}”?": "¿Permitir que un agente externo haga una captura de pantalla de tu pestaña «{title}»?",
+  "Allow an external agent to read your tab “{title}”?": "¿Permitir que un agente externo lea tu pestaña «{title}»?",
+  "Web isolation is on, so the agents normally work in a separate session. This tab uses your own session: the agent will see what the page shows you, including what you see while signed in.": "El aislamiento web está activado, así que los agentes trabajan normalmente en una sesión separada. Esta pestaña usa tu propia sesión: el agente verá lo que la página te muestra, incluido lo que ves con tu sesión iniciada."
 }

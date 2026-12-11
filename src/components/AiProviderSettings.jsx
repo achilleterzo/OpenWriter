@@ -4,6 +4,8 @@ import { isCompatibleId, newServerId, reasoningByProvider } from '../lib/aiOptio
 import ParameterSlider, { InfoTip } from './ParameterSlider.jsx'
 import { t } from '../i18n/index.js'
 import { toolOptions } from '../lib/toolOptions.js'
+import { generalWebIsolation, WEB_ISOLATION_PREFERENCE } from '../lib/webIsolation.js'
+import { getPreference, setPreference } from '../lib/preferences.js'
 import ModelPicker from './ModelPicker.jsx'
 import Switch from './Switch.jsx'
 import ProviderCards, { providers, logos, serverCard } from './ProviderCards.jsx'
@@ -30,7 +32,8 @@ const buttonClass = 'rounded-md bg-slate-700 px-4 py-2.5 text-sm font-medium tex
 // del computer e si cambiano da entrambe; provider, modello e ragionamento, nel progetto, diventano la scelta di quel progetto (vedi model-choice.cjs).
 export default function AiProviderSettings({ project = null }) {
   const [settings, setSettings] = useState(null)
-  const [autoApprove, setAutoApprove] = useState(() => window.electronAPI?.preferences?.values?.['openwriter.autoApprove'] === 'on')
+  const [autoApprove, setAutoApprove] = useState(() => getPreference('openwriter.autoApprove') === 'on')
+  const [webIsolation, setWebIsolation] = useState(generalWebIsolation)
   const [models, setModels] = useState([])
   const [modelsLoading, setModelsLoading] = useState(false)
   // Cambia a ogni ricarica dei modelli, così il selettore rilegge anche cosa accettano.
@@ -568,8 +571,12 @@ export default function AiProviderSettings({ project = null }) {
               </label>
             ))}
             <label className="flex items-start gap-3 border-t border-slate-800 pt-3 text-sm text-slate-300">
-              <Switch checked={autoApprove} onChange={(value) => { setAutoApprove(value); window.electronAPI.preferences?.set('openwriter.autoApprove', value ? 'on' : 'off'); if (window.electronAPI.preferences?.values) window.electronAPI.preferences.values['openwriter.autoApprove'] = value ? 'on' : 'off' }} />
+              <Switch checked={autoApprove} onChange={(value) => { setAutoApprove(value); setPreference('openwriter.autoApprove', value ? 'on' : 'off') }} />
               <span>{t('Approve the assistant\'s edits for me')}<span className="block text-xs text-slate-500">{t('Default for all projects; each project can choose differently in its settings or from the chat options.')}</span></span>
+            </label>
+            <label className="flex items-start gap-3 border-t border-slate-800 pt-3 text-sm text-slate-300">
+              <Switch checked={webIsolation} onChange={(value) => { setWebIsolation(value); setPreference(WEB_ISOLATION_PREFERENCE, value ? 'on' : 'off') }} />
+              <span>{t('Web isolation')}<span className="block text-xs text-slate-500">{t('The tabs where the assistant and external agents (MCP) browse use a separate, empty session: they do not see your cookies, sign-ins or saved passwords, and it is emptied when OpenWriter closes. Turn it off only if the agents must reach sites where you are signed in. Default for all projects; each project can choose differently in its settings.')}</span></span>
             </label>
             <label className="flex items-start justify-between gap-3 border-t border-slate-800 pt-3 text-sm text-slate-300">
               <span>{t('Reasoning with the tools')}<span className="block text-xs text-slate-500">{t('After the result of a tool the plan is already made: reasoning less makes the work faster. The level set above applies to the first step of each request.')}</span>

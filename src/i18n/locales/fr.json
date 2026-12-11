@@ -1588,5 +1588,21 @@
   "Default for all projects; each project can choose differently in its settings or from the chat options.": "Valeur par défaut pour tous les projets ; chaque projet peut choisir autrement dans ses réglages ou dans les options du chat.",
   "This document is being edited in another window: here it is read-only and follows what is saved.": "Ce document est en cours de modification dans une autre fenêtre : ici il est en lecture seule et suit ce qui est enregistré.",
   "Bring that window to the front": "Mettre cette fenêtre au premier plan",
-  "Another window is already working on this conversation: the message was not sent.": "Une autre fenêtre travaille déjà sur cette conversation : le message n’a pas été envoyé."
+  "Another window is already working on this conversation: the message was not sent.": "Une autre fenêtre travaille déjà sur cette conversation : le message n’a pas été envoyé.",
+  "Saved passwords are not used in an isolated agent tab": "Les mots de passe enregistrés ne sont pas utilisés dans un onglet isolé d'agent",
+  "No page is open in your working tab yet: open one with web_open or web_search": "Aucune page n'est encore ouverte dans ton onglet de travail : ouvre-en une avec web_open ou web_search",
+  "Isolated agent tab": "Onglet isolé d'agent",
+  "Isolated agent tab: it does not share cookies, sign-ins or saved passwords with your browser, and is emptied when OpenWriter closes.": "Onglet isolé d'agent : il ne partage ni cookies, ni connexions, ni mots de passe enregistrés avec ton navigateur, et il est vidé à la fermeture d'OpenWriter.",
+  "Web isolation": "Isolement web",
+  "The tabs where the assistant and external agents (MCP) browse use a separate, empty session: they do not see your cookies, sign-ins or saved passwords, and it is emptied when OpenWriter closes. Turn it off only if the agents must reach sites where you are signed in. Default for all projects; each project can choose differently in its settings.": "Les onglets où naviguent l'assistant et les agents externes (MCP) utilisent une session à part et vide : ils ne voient ni tes cookies, ni tes connexions, ni tes mots de passe enregistrés, et elle est vidée à la fermeture d'OpenWriter. Désactive-le seulement si les agents doivent atteindre des sites où tu es connecté. Vaut pour tous les projets ; chaque projet peut choisir autrement dans ses paramètres.",
+  "Web isolation in this project": "Isolement web dans ce projet",
+  "The assistant and external agents (MCP) browse in a separate, empty session, without your cookies, sign-ins or saved passwords. Off: they browse with your browser's session, including the sites where you are signed in. Applies to the tabs they open from now on.": "L'assistant et les agents externes (MCP) naviguent dans une session à part et vide, sans tes cookies, tes connexions ni tes mots de passe enregistrés. Désactivé : ils naviguent avec la session de ton navigateur, y compris les sites où tu es connecté. S'applique aux onglets qu'ils ouvriront désormais.",
+  "No web page is in front in OpenWriter: ask the user to bring the tab they mean forward": "Aucune page web n'est au premier plan dans OpenWriter : demande à l'utilisateur d'amener au premier plan l'onglet qu'il veut dire",
+  "An external agent took a screenshot of your tab “{title}”": "Un agent externe a pris une capture d'écran de ton onglet « {title} »",
+  "An external agent read your tab “{title}”": "Un agent externe a lu ton onglet « {title} »",
+  "Allow for this page": "Autoriser pour cette page",
+  "Agent access to your tab": "Accès d'un agent à ton onglet",
+  "Allow an external agent to take a screenshot of your tab “{title}”?": "Autoriser un agent externe à prendre une capture d'écran de ton onglet « {title} » ?",
+  "Allow an external agent to read your tab “{title}”?": "Autoriser un agent externe à lire ton onglet « {title} » ?",
+  "Web isolation is on, so the agents normally work in a separate session. This tab uses your own session: the agent will see what the page shows you, including what you see while signed in.": "L'isolation web est activée : les agents travaillent donc normalement dans une session séparée. Cet onglet utilise ta propre session : l'agent verra ce que la page te montre, y compris ce que tu vois une fois connecté."
 }

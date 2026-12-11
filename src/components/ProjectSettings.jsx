@@ -17,6 +17,8 @@ import { SettingsHeaderActions } from './SettingsActions.jsx'
 import SettingsShell from './SettingsShell.jsx'
 import { t } from '../i18n/index.js'
 import { toolOptions } from '../lib/toolOptions.js'
+import { generalWebIsolation, resolveWebIsolation } from '../lib/webIsolation.js'
+import { getPreference } from '../lib/preferences.js'
 import Switch from './Switch.jsx'
 
 const electronAPI = window.electronAPI
@@ -110,7 +112,8 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
   const [generalTemperature, setGeneralTemperature] = useState('')
   // Strumenti accesi nelle impostazioni generali: il progetto li eredita finché non ne cambia uno.
   const [generalTools, setGeneralTools] = useState({})
-  const generalApprove = electronAPI.preferences?.values?.['openwriter.autoApprove'] === 'on'
+  const generalApprove = getPreference('openwriter.autoApprove') === 'on'
+  const generalIsolation = generalWebIsolation()
   const [info, setInfo] = useState({ available: false })
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
@@ -127,7 +130,7 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
     ;electronAPI.getProjectSettingsFor(projectPath).then((settings) => {
       setInfo(settings)
       // Senza un nome scelto, il campo parte dal nome della cartella (che resta il nome finché non lo si cambia).
-      setForm({ name: settings.name || folderOf(settings, projectPath), language: settings.ai.language, documentLanguage: settings.ai.documentLanguage || '', temperature: settings.ai.temperature ?? '', autoApprove: settings.ai.autoApprove || '', tools: settings.ai.tools || {}, context: settings.ai.context, autoVersions: settings.options.autoVersions, searchIndex: settings.options.searchIndex !== false, sharedKnowledge: settings.options.sharedKnowledge !== false, inherit: settings.inherit === true, spellcheck: settings.spellcheck.languages, editor: settings.editor })
+      setForm({ name: settings.name || folderOf(settings, projectPath), language: settings.ai.language, documentLanguage: settings.ai.documentLanguage || '', temperature: settings.ai.temperature ?? '', autoApprove: settings.ai.autoApprove || '', webIsolation: settings.ai.webIsolation || '', tools: settings.ai.tools || {}, context: settings.ai.context, autoVersions: settings.options.autoVersions, searchIndex: settings.options.searchIndex !== false, sharedKnowledge: settings.options.sharedKnowledge !== false, inherit: settings.inherit === true, spellcheck: settings.spellcheck.languages, editor: settings.editor })
     }).catch((reason) => setError(reason.message))
   }, [project, projectPath, reloadToken])
 
@@ -150,6 +153,7 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
     update({ tools: next })
   }
   const approveOn = form?.autoApprove ? form.autoApprove === 'on' : generalApprove
+  const isolationOn = resolveWebIsolation(form?.webIsolation, generalIsolation)
 
   function update(changes) {
     setSaved(false)
@@ -159,7 +163,7 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
   async function save() {
     try {
       // Il nome uguale a quello della cartella non si salva: il progetto continua a seguire la cartella (se la si rinomina o sposta).
-      const payload = ({ name: form.name.trim() === folderOf(info, projectPath) ? '' : form.name, ai: { context: form.context, language: form.language, documentLanguage: form.documentLanguage, temperature: form.temperature, autoApprove: form.autoApprove, tools: form.tools }, options: { autoVersions: form.autoVersions, searchIndex: form.searchIndex, sharedKnowledge: form.sharedKnowledge }, ...(info.parent ? { inherit: form.inherit } : {}), spellcheck: { languages: form.spellcheck }, editor: form.editor })
+      const payload = ({ name: form.name.trim() === folderOf(info, projectPath) ? '' : form.name, ai: { context: form.context, language: form.language, documentLanguage: form.documentLanguage, temperature: form.temperature, autoApprove: form.autoApprove, webIsolation: form.webIsolation, tools: form.tools }, options: { autoVersions: form.autoVersions, searchIndex: form.searchIndex, sharedKnowledge: form.sharedKnowledge }, ...(info.parent ? { inherit: form.inherit } : {}), spellcheck: { languages: form.spellcheck }, editor: form.editor })
       const result = await electronAPI.saveProjectSettingsFor(projectPath, payload)
       // Se è il progetto aperto, il carattere cambia subito.
       const open = await electronAPI.getProject()
@@ -321,6 +325,10 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
           <label className="flex items-start gap-3 border-t border-slate-800 pt-3 text-sm text-slate-300">
             <Switch checked={approveOn} onChange={(value) => update({ autoApprove: value === generalApprove ? '' : value ? 'on' : 'off' })} />
             <span>{t('Approve the assistant\'s edits for me')}<span className="block text-xs text-slate-500">{t('“Approve for me”: when the work is done the assistant\'s edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history.')}</span></span>
+          </label>
+          <label className="flex items-start gap-3 border-t border-slate-800 pt-3 text-sm text-slate-300">
+            <Switch checked={isolationOn} onChange={(value) => update({ webIsolation: value === generalIsolation ? '' : value ? 'on' : 'off' })} />
+            <span>{t('Web isolation in this project')}<span className="block text-xs text-slate-500">{t('The assistant and external agents (MCP) browse in a separate, empty session, without your cookies, sign-ins or saved passwords. Off: they browse with your browser\'s session, including the sites where you are signed in. Applies to the tabs they open from now on.')}</span></span>
           </label>
         </fieldset>
         </div>

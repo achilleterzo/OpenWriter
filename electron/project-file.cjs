@@ -236,7 +236,7 @@ function createProjectFile({ getProjectPath, getMainPath = () => null }) {
       // Sopra questo progetto c'è un altro progetto (`.ow`)? Se sì, si può scegliere di ereditarne il contesto.
       parent: parentProject(),
       inherit: settings.inherit === true,
-      ai: { context, extraContext: readExtraContext(), language: String(settings.ai.language || ''), documentLanguage: String(settings.ai.documentLanguage || ''), temperature: cleanTemperature(settings.ai.temperature), autoApprove: cleanAutoApprove(settings.ai.autoApprove), tools: cleanTools(settings.ai.tools), model: cleanModelChoice(settings.ai.model) },
+      ai: { context, extraContext: readExtraContext(), language: String(settings.ai.language || ''), documentLanguage: String(settings.ai.documentLanguage || ''), temperature: cleanTemperature(settings.ai.temperature), autoApprove: cleanAutoApprove(settings.ai.autoApprove), webIsolation: cleanAutoApprove(settings.ai.webIsolation), tools: cleanTools(settings.ai.tools), model: cleanModelChoice(settings.ai.model) },
       options: { autoVersions: settings.options.autoVersions !== false, searchIndex: settings.options.searchIndex !== false, sharedKnowledge: settings.options.sharedKnowledge !== false },
       spellcheck: { languages: cleanLanguages(settings.spellcheck.languages) },
       editor: cleanEditor(settings.editor),
@@ -255,6 +255,8 @@ function createProjectFile({ getProjectPath, getMainPath = () => null }) {
     if (ai && 'temperature' in ai) settings.ai.temperature = cleanTemperature(ai.temperature)
     // Idem per l'approvazione delle modifiche e per gli strumenti dell'assistente.
     if (ai && 'autoApprove' in ai) settings.ai.autoApprove = cleanAutoApprove(ai.autoApprove)
+    // Isolamento web delle schede degli agenti: '' segue le impostazioni generali, 'on'/'off' è la scelta del progetto.
+    if (ai && 'webIsolation' in ai) settings.ai.webIsolation = cleanAutoApprove(ai.webIsolation)
     if (ai && 'tools' in ai) settings.ai.tools = cleanTools(ai.tools)
     // Anche la scelta del modello si salva da sola (setModelChoice): il modulo delle impostazioni non la porta con sé.
     if (ai && 'model' in ai) settings.ai.model = cleanModelChoice(ai.model)
