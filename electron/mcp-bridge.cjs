@@ -13,7 +13,9 @@ const { samePath } = require('./path-compare.cjs')
  * Il server MCP legge quel file e chiama POST /call con il token. Ogni richiesta passa all'interfaccia (renderer), che esegue lo strumento
  * sull'editor e risponde. Si accettano solo gli strumenti elencati in ALLOWED e solo per il progetto aperto nell'app.
  */
-const ALLOWED = new Set(['read_open_document', 'replace_text', 'insert_text', 'replace_document', 'open_document', 'open_project', 'ask_agent', 'dirty_documents', 'search_knowledge', 'open_workspace', 'save_web_reference', 'refresh_web_reference'])
+// Navigazione web degli agenti: si fa nella scheda di lavoro dell'agente nell'app (vedi mcpRequests.js), non tocca i documenti.
+const BROWSING = new Set(['web_search', 'web_open', 'browser_read', 'browser_follow_link', 'browser_screenshot'])
+const ALLOWED = new Set(['read_open_document', 'replace_text', 'insert_text', 'replace_document', 'open_document', 'open_project', 'ask_agent', 'dirty_documents', 'search_knowledge', 'open_workspace', 'save_web_reference', 'refresh_web_reference', ...BROWSING])
 // Strumenti che l'app esegue da sé (`localTools`, nel processo principale: non passano dall'interfaccia) e che non toccano i documenti: valgono anche con le modifiche degli agenti spente.
 const LOCAL = new Set(['search_knowledge', 'open_workspace'])
 // Strumenti che non dipendono dal progetto aperto nell'app (anzi, lo cambiano).
@@ -87,7 +89,8 @@ function createMcpBridge({ directory, getWindow, getProjectPath, isEnabled = () 
     let message
     try { message = JSON.parse(body) } catch { reply(response, 400, { ok: false, error: 'Invalid JSON' }); return }
     if (!ALLOWED.has(message.tool)) { reply(response, 400, { ok: false, error: `Unknown tool: ${message.tool}` }); return }
-    if (!LOCAL.has(message.tool) && !isEnabled()) { reply(response, 403, { ok: false, error: 'Editing by agents is turned off in OpenWriter (Settings > Agents (MCP))' }); return }
+    // La navigazione non modifica nulla: vale anche con le modifiche degli agenti spente (la decide l'interruttore «Navigazione web» del progetto).
+    if (!LOCAL.has(message.tool) && !BROWSING.has(message.tool) && !isEnabled()) { reply(response, 403, { ok: false, error: 'Editing by agents is turned off in OpenWriter (Settings > Agents (MCP))' }); return }
     // Con più finestre il progetto «aperto» è quello che l'agente chiede, se una finestra lo mostra (altrimenti vale quello della finestra in primo piano).
     const open = getProjectPath(message.project)
     // Gli strumenti locali di sola lettura (la ricerca) non dipendono dal progetto aperto: ricevono quello da cui cerca l'agente e decidono da sé.
@@ -133,4 +136,4 @@ function createMcpBridge({ directory, getWindow, getProjectPath, isEnabled = () 
   return { start, stop, answer, rejectAll, bridgeFile }
 }
 
-module.exports = { createMcpBridge, ALLOWED }
+module.exports = { createMcpBridge, ALLOWED, BROWSING }
