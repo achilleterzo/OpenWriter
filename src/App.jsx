@@ -6,6 +6,7 @@ import BrowserPane from './components/BrowserPane.jsx'
 import ImagePane from './components/ImagePane.jsx'
 import TextPane from './components/TextPane.jsx'
 import { getPreference, setPreference } from './lib/preferences.js'
+import { webIsolationNow } from './lib/webIsolation.js'
 import { isImageFile } from './lib/imagePaths.js'
 import ContextMenu, { ContextMenuContext, modKey } from './components/ContextMenu.jsx'
 import DocumentPane from './components/DocumentPane.jsx'
@@ -114,6 +115,8 @@ const isDocument = (tab) => tab && tab.kind !== 'browser' && tab.kind !== 'image
 // Una scheda fissata chiusa resta al suo posto senza documento caricato (con il pulsante "Apri"): non ha editor.
 const isLive = (tab) => isDocument(tab) && !tab.closed
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+// La scheda di lavoro degli agenti MCP si chiude da sola dopo questo tempo senza chiamate (un agente esterno non ha una «fine risposta»).
+const MCP_BROWSER_IDLE_MS = 10 * 60 * 1000
 // Percorso assoluto (Windows, di rete o POSIX): l'assistente lo usa per i documenti aperti fuori dal progetto.
 const isAbsolutePath = (value) => /^([A-Za-z]:[\\/]|\\\\|\/)/.test(String(value || ''))
 
@@ -258,6 +261,8 @@ export default function App() {
   // Le schede del browser dell'assistente (`ids`) sono sue: ci naviga solo lì. Quelle dell'utente le può leggere e vedere, mai usare per navigare.
   // `touched`: schede che ha portato in primo piano; `previous`: quella che l'utente aveva davanti.
   const agentBrowsers = useRef({ ids: new Set(), previous: null, touched: new Set() })
+  // La scheda di lavoro degli agenti MCP (navigazione web dal server MCP): nascosta, tutta loro, separata da quelle dell'assistente; `timer` la chiude dopo un po' senza uso.
+  const mcpBrowser = useRef({ id: null, timer: null })
 
   // Le schede documento si montano (e costruiscono il loro editor) solo quando si guardano la prima volta, o se hanno modifiche da conservare: riaprire un progetto
   // con molte schede pesanti non le costruisce tutte insieme.
@@ -297,7 +302,7 @@ export default function App() {
       conversationId: latest.current.conversationId,
       chatContext: { includeActive: latest.current.contextPins.includeActive, pinnedIds: latest.current.contextPins.pinnedIds.filter((id) => currentTabs.some((tab) => tab.id === id)) },
       // Schede del browser: indirizzo attuale e posizione tra le schede. Si riaprono alla pagina dov'erano (non la cronologia di navigazione).
-      browser: currentTabs.map((tab, index) => ({ tab, index })).filter(({ tab }) => tab.kind === 'browser' && !tab.hidden).map(({ tab, index }) => ({ id: tab.id, title: tab.title, url: browserControllers.current.get(tab.id)?.info().url || tab.initialUrl || '', index, ...(tab.pinned ? { pinned: true } : {}) })),
+      browser: currentTabs.map((tab, index) => ({ tab, index })).filter(({ tab }) => tab.kind === 'browser' && !tab.hidden && !tab.isolated).map(({ tab, index }) => ({ id: tab.id, title: tab.title, url: browserControllers.current.get(tab.id)?.info().url || tab.initialUrl || '', index, ...(tab.pinned ? { pinned: true } : {}) })),
       activeBrowserId: currentTabs.some((tab) => tab.id === currentActive && tab.kind === 'browser') ? currentActive : null,
       // Schede del lettore testuale: il file, la posizione tra le schede e, se ci sono modifiche non salvate, il testo (bozza).
       texts: currentTabs.map((tab, index) => ({ tab, index })).filter(({ tab }) => tab.kind === 'text').map(({ tab, index }) => ({
@@ -928,8 +933,8 @@ export default function App() {
     },
     // Con un indirizzo (da «Riferimenti web») la scheda si apre su quella pagina; il pulsante «nuovo browser» chiama senza (e passa l'evento: non è un indirizzo).
     // `background`: la scheda si apre senza passarci sopra (come il clic centrale su un link); `afterId`: accanto alla scheda da cui parte, non in fondo.
-    openBrowser(url, { background = false, afterId = null } = {}) {
-      const tab = createBrowserTab(typeof url === 'string' ? url : undefined)
+    openBrowser(url, { background = false, afterId = null, isolated = false } = {}) {
+      const tab = { ...createBrowserTab(typeof url === 'string' ? url : undefined), ...(isolated ? { isolated: true } : {}) }
       if (!background) lastBrowserId.current = tab.id
       setTabs((current) => {
         const index = afterId ? current.findIndex((item) => item.id === afterId) : -1
@@ -1123,7 +1128,7 @@ export default function App() {
     // Schede del browser, con indirizzo e titolo attuali (anche se l'utente ha navigato per conto suo).
     async listBrowserTabs() {
       const { tabs: currentTabs, activeId: current } = latest.current
-      return currentTabs.filter((tab) => tab.kind === 'browser').map((tab, index) => ({
+      return currentTabs.filter((tab) => tab.kind === 'browser' && tab.id !== mcpBrowser.current.id).map((tab, index) => ({
         number: index + 1,
         id: tab.id.slice(0, 6),
         active: tab.id === current,
@@ -1135,10 +1140,19 @@ export default function App() {
     // riusata o aperta una volta e chiusa a fine risposta, mai in una scheda dell'utente, nemmeno se la indica; la lettura può riguardare qualsiasi scheda (indicata,
     // altrimenti la sua, altrimenti quella in primo piano, l'ultima usata o la prima). Senza `agent` (l'utente) si usa la scheda in primo piano o l'ultima, o una nuova con `newTab`.
     // `create` ne apre una nuova se non ce n'è; `activate` la porta in primo piano. Il risultato dice se la scheda è dell'assistente (`own`) e se quella indicata è stata lasciata stare (`skippedUserTab`).
-    async getBrowser({ tab: reference, newTab = false, create = true, activate = true, agent = false, navigate = false, hidden = false } = {}) {
-      const list = latest.current.tabs.filter((item) => item.kind === 'browser')
+    // `mcp`: la scheda di lavoro degli agenti MCP (vedi mcpBrowserTarget); le altre opzioni non contano.
+    // Le schede nuove dell'agente nascono nella sessione isolata se l'Isolamento web è acceso (vedi webIsolation.js); per navigare si riusa solo una scheda
+    // dell'agente nata con lo stesso isolamento.
+    // `userTab`: la scheda web che l'utente ha in primo piano (per un agente MCP che chiede di guardarla, vedi mcpRequests.js); nessun'altra.
+    async getBrowser({ tab: reference, newTab = false, create = true, activate = true, agent = false, navigate = false, hidden = false, mcp = false, userTab = false } = {}) {
+      if (mcp) return toolBridge.mcpBrowserTarget({ create, navigate })
+      if (userTab) return toolBridge.userBrowserTarget()
+      const list = latest.current.tabs.filter((item) => item.kind === 'browser' && item.id !== mcpBrowser.current.id)
       const isOwn = (item) => agentBrowsers.current.ids.has(item.id)
-      const ownTab = () => list.find(isOwn) || null
+      const isolated = agent ? await webIsolationNow(electronAPI) : false
+      const sameSession = (item) => Boolean(item.isolated) === isolated
+      // `matching`: per navigare, solo una scheda dell'agente nella sessione giusta.
+      const ownTab = (matching = false) => list.find((item) => isOwn(item) && (!matching || sameSession(item))) || null
       const userChoice = () => list.find((item) => item.id === latest.current.activeId) || list.find((item) => item.id === lastBrowserId.current) || list[0] || null
       const working = agent && (navigate || newTab)
       let target = null
@@ -1147,9 +1161,10 @@ export default function App() {
         const key = String(reference).trim().toLowerCase().replace(/^(scheda|tab)\s*#?/, '')
         target = (/^\d+$/.test(key) ? list[Number(key) - 1] : null) || list.find((item) => item.id.toLowerCase().startsWith(key)) || null
         if (!target) throw new Error(t('Browser tab "{reference}" not found: use browser_tabs to see the open ones', { reference }))
-        if (working && !isOwn(target)) { target = ownTab(); skippedUserTab = true }
+        if (working && !isOwn(target)) { target = ownTab(true); skippedUserTab = true }
+        else if (working && !sameSession(target)) target = ownTab(true)
       } else if (working) {
-        target = ownTab()
+        target = ownTab(true)
       } else if (!newTab) {
         target = (agent && ownTab()) || userChoice()
       }
@@ -1157,6 +1172,7 @@ export default function App() {
       if (!target) {
         if (!create && !newTab && !working) throw new Error(t('No browser tab is open: the user can open one (globe icon) or you can with web_open or web_search, if web browsing is enabled'))
         target = createBrowserTab()
+        if (agent && isolated) target = { ...target, isolated: true }
         // Navigazione nascosta: la scheda dell'assistente non compare tra le schede e non passa in primo piano (la pagina si carica comunque).
         if (agent && hidden) target = { ...target, hidden: true }
         number = list.length + 1
@@ -1180,6 +1196,50 @@ export default function App() {
       }
       throw new Error(t('The browser is not ready'))
     },
+    // La scheda web in primo piano, se è una pagina che l'utente vede (non una scheda nascosta né quella di lavoro degli agenti MCP).
+    async userBrowserTarget() {
+      const { tabs: currentTabs, activeId: current } = latest.current
+      const list = currentTabs.filter((item) => item.kind === 'browser' && item.id !== mcpBrowser.current.id)
+      const target = list.find((item) => item.id === current && !item.hidden)
+      if (!target) throw new Error(t('No web page is in front in OpenWriter: ask the user to bring the tab they mean forward'))
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        const controller = browserControllers.current.get(target.id)
+        if (controller) return { controller, id: target.id, shortId: target.id.slice(0, 6), number: list.indexOf(target) + 1, own: agentBrowsers.current.ids.has(target.id), skippedUserTab: false }
+        await sleep(50)
+      }
+      throw new Error(t('The browser is not ready'))
+    },
+    // La scheda di lavoro degli agenti MCP: nascosta, riusata tra una chiamata e l'altra, chiusa dopo MCP_BROWSER_IDLE_MS senza uso. Un agente MCP lavora solo
+    // qui: non legge né usa le schede dell'utente o dell'assistente. Se l'Isolamento web cambia, la scheda si riapre nella sessione giusta.
+    async mcpBrowserTarget({ create = true, navigate = false } = {}) {
+      const browsers = () => latest.current.tabs.filter((item) => item.kind === 'browser')
+      const isolated = await webIsolationNow(electronAPI)
+      let target = browsers().find((item) => item.id === mcpBrowser.current.id) || null
+      if (target && Boolean(target.isolated) !== isolated) {
+        mcpBrowser.current.id = null
+        await workspaceRef.current.closeTab(target.id)
+        target = null
+      }
+      if (!target) {
+        if (!create && !navigate) throw new Error(t('No page is open in your working tab yet: open one with web_open or web_search'))
+        target = { ...createBrowserTab(), hidden: true, ...(isolated ? { isolated: true } : {}) }
+        mcpBrowser.current.id = target.id
+        setTabs((current) => [...current, target])
+      }
+      clearTimeout(mcpBrowser.current.timer)
+      mcpBrowser.current.timer = setTimeout(() => {
+        const id = mcpBrowser.current.id
+        mcpBrowser.current.id = null
+        if (id && latest.current.tabs.some((item) => item.id === id)) workspaceRef.current.closeTab(id)
+      }, MCP_BROWSER_IDLE_MS)
+      const id = target.id
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        const controller = browserControllers.current.get(id)
+        if (controller) return { controller, id, shortId: id.slice(0, 6), number: Math.max(1, browsers().findIndex((item) => item.id === id) + 1), own: true, skippedUserTab: false }
+        await sleep(50)
+      }
+      throw new Error(t('The browser is not ready'))
+    },
     // Schermata della parte visibile del documento (se non è in primo piano lo porta davanti e attende il ridisegno).
     async captureDocument(relativePath) {
       const { tab } = toolBridge.getDocument(relativePath)
@@ -1197,19 +1257,29 @@ export default function App() {
     openUrl(url) {
       if (/^https?:\/\//i.test(String(url))) workspaceRef.current.openBrowser(String(url))
     },
-    async captureBrowser(reference) {
-      let target = await toolBridge.getBrowser({ tab: reference, create: false, activate: false, agent: true })
+    // `selector`: un elemento della pagina per intero (CSS; `body` = tutta la pagina), in una o più immagini (`images`, `element`); senza, l'area visibile (`image`).
+    // `mcp`: la scheda di lavoro degli agenti MCP (che non si porta mai in primo piano); `userTab`: la scheda web in primo piano dell'utente.
+    async captureBrowser(reference, { selector = '', mcp = false, userTab = false } = {}) {
+      const pick = (options) => toolBridge.getBrowser(userTab ? { userTab: true } : mcp ? { mcp: true, create: false } : { tab: reference, create: false, activate: false, agent: true, ...options })
+      let target = await pick()
       const info = target.controller.info()
+      const described = { number: target.number, shortId: target.shortId, title: info.title || t('untitled'), url: info.url }
+      if (String(selector).trim()) {
+        // L'errore del processo principale arriva con il prefisso di Electron ("Error invoking remote method…"): all'agente serve solo il motivo.
+        const shot = await electronAPI.captureElement(await target.controller.webContentsId(), String(selector).trim())
+          .catch((error) => { throw new Error(String(error?.message || error).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')) })
+        return { ...described, images: shot.images, element: { selector: String(selector).trim(), tag: shot.tag, width: shot.width, height: shot.height, truncated: shot.truncated } }
+      }
       const capture = async () => electronAPI.captureWebview(await target.controller.webContentsId())
       let image
       try {
         image = await capture()
       } catch {
-        target = await toolBridge.getBrowser({ tab: target.id, create: false, activate: true, agent: true, hidden: Boolean(latest.current.tabs.find((item) => item.id === target.id)?.hidden) })
+        target = mcp || userTab ? await pick() : await pick({ tab: target.id, activate: true, hidden: Boolean(latest.current.tabs.find((item) => item.id === target.id)?.hidden) })
         await sleep(600)
         image = await capture()
       }
-      return { number: target.number, shortId: target.shortId, title: info.title || t('untitled'), url: info.url, image }
+      return { ...described, image }
     },
     // Crea un progetto per l'assistente: l'utente conferma e sceglie la cartella (nel processo principale); i documenti indicati vi vengono collegati, non copiati.
     async createProject({ name, documents }) {
@@ -1765,7 +1835,7 @@ export default function App() {
               : tab.kind === 'text'
               ? <TextPane key={tab.id} tab={tab} active={tab.id === activeTab?.id} findRequest={findRequest} lineNumbers={textLineNumbers} onToggleLineNumbers={toggleTextLineNumbers} onRegister={registerTextBuffer} onDirty={workspace.markDirty} onClean={workspace.markClean} onSave={async () => { if (await workspace.saveText(tab.id)) setStatus(t('Saved')) }} onInteract={workspace.promoteTab} onStatus={setStatus} />
               : tab.kind === 'browser'
-              ? <BrowserPane key={tab.id} tab={tab} active={tab.id === activeTab?.id} onRegister={registerBrowser} onTitle={workspace.setTitle} onStatus={setStatus} onScreenshot={() => setExplorerRefresh((value) => value + 1)} onRegion={sendRegionToChat} onOpenTab={(url, options) => workspace.openBrowser(url, { ...options, afterId: tab.id })} onAskAboutText={(passage, newChat) => discussPassage(passage, { newChat })} onSaved={(saved) => { setExplorerRefresh((value) => value + 1); openFromExplorer(saved) }} webRefsVersion={webRefsVersion} onWebRefsChanged={() => setWebRefsVersion((value) => value + 1)} />
+              ? <BrowserPane key={tab.id} tab={tab} active={tab.id === activeTab?.id} onRegister={registerBrowser} onTitle={workspace.setTitle} onStatus={setStatus} onScreenshot={() => setExplorerRefresh((value) => value + 1)} onRegion={sendRegionToChat} onOpenTab={(url, options) => workspace.openBrowser(url, { ...options, afterId: tab.id, isolated: Boolean(tab.isolated) })} onAskAboutText={(passage, newChat) => discussPassage(passage, { newChat })} onSaved={(saved) => { setExplorerRefresh((value) => value + 1); openFromExplorer(saved) }} webRefsVersion={webRefsVersion} onWebRefsChanged={() => setWebRefsVersion((value) => value + 1)} />
               : (mountedTabs.current.has(tab.id) || tab.dirty || tab.pending)
               ? <DocumentPane key={tab.id} tab={tab} project={project} onReopen={() => workspace.reopenTab(tab.id)} onOpenFull={() => workspace.openFull(tab.id)} onFocusOwner={tab.heldElsewhere ? () => electronAPI.documents?.focusOwner(tab.filePath) : null} onExtractImages={() => workspace.extractImages(tab.sourcePath)} onSave={async () => { if (await workspace.saveWithReview(tab.id)) setStatus(t('Saved')) }} onOpenLink={openLink} onStatus={setStatus} active={tab.id === activeTab.id} findRequest={findRequest} onReady={registerEditor} onDirty={workspace.markDirty} onClean={workspace.markClean} onInteract={workspace.promoteTab} onPendingRestored={workspace.clearPendingData} onPendingChange={workspace.pendingChanged} onCheckAi={() => workspace.requestAiCheck(tab.id)} onNoteSelect={selectNote} onBookmarkSelect={selectBookmark} onDiscuss={discussPassage} />
               : null))}

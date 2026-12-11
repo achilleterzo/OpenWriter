@@ -60,6 +60,7 @@ const { mergeSearches, cleanTerms, markTerms } = require('./search-merge.cjs')
 // Un carattere UTF-8 occupa al massimo 4 byte: oltre, il file supera di sicuro il limite delle skill.
 const MAX_SKILL_FILE_BYTES = MAX_SKILL_CHARS * 4
 const images = require('./images.cjs')
+const { captureElement, withTimeout } = require('./page-capture.cjs')
 const { t, setLocale, getLocale } = require('./i18n.cjs')
 
 const isDevelopment = !app.isPackaged
@@ -139,6 +140,11 @@ for (const method of ['handle', 'on']) {
 const skillsStore = createSkillsStore({ getGlobalDirectory: () => path.join(app.getPath('userData'), 'skills') })
 const aiRequests = new Map()
 const BROWSER_PARTITION = 'persist:openwriter-browser'
+// Isolamento web: le schede di lavoro degli agenti (assistente interno e agenti MCP) possono usare questa sessione invece di quella dell'utente.
+// Senza "persist:" vive solo in memoria: parte vuota (niente cookie, accessi né dati dei siti dell'utente) e si svuota alla chiusura dell'app.
+// Le password salvate non si propongono né si compilano qui.
+const AGENT_PARTITION = 'openwriter-agent'
+const BROWSER_PARTITIONS = new Set([BROWSER_PARTITION, AGENT_PARTITION])
 const aiProviders = createAiProviders({
   app,
   safeStorage,
@@ -1071,13 +1077,13 @@ function createWindow(context) {
   if (windowState.maximized) win.maximize()
   trackWindowState(win, windowState)
 
-  // La scheda del browser è un <webview> isolato: niente preload, niente Node, partizione dedicata, solo http(s).
+  // La scheda del browser è un <webview> isolato: niente preload, niente Node, partizione dedicata (quella del browser o quella isolata degli agenti), solo http(s).
   win.webContents.on('will-attach-webview', (event, webPreferences, params) => {
     delete webPreferences.preload
     webPreferences.nodeIntegration = false
     webPreferences.contextIsolation = true
     webPreferences.sandbox = true
-    params.partition = BROWSER_PARTITION
+    if (!BROWSER_PARTITIONS.has(params.partition)) params.partition = BROWSER_PARTITION
     if (params.src && !/^(https?:|about:blank)/i.test(params.src)) event.preventDefault()
   })
 
@@ -1839,7 +1845,8 @@ ipcMain.handle('images:capture-page', async (_event, rect) => {
 ipcMain.handle('images:capture-webview', async (_event, contentsId, region) => {
   const contents = webContents.fromId(Number(contentsId))
   if (!contents || contents.getType() !== 'webview' || contents.hostWebContents !== currentWindow()?.webContents) throw new Error(t('Invalid browser tab'))
-  const image = await contents.capturePage()
+  // Una pagina che non si disegna (scheda fuori schermo) non risponderebbe mai: dopo un po' la cattura fallisce, e chi la chiede può riprovare.
+  const image = await withTimeout(contents.capturePage(), 10_000).catch((error) => { throw error.timeout ? new Error('The page did not produce an image in time') : error })
   if (!region?.rect || !region?.viewport?.width) return images.prepareImage(image)
   const size = image.getSize()
   const scale = size.width / Number(region.viewport.width)
@@ -1848,6 +1855,31 @@ ipcMain.handle('images:capture-webview', async (_event, contentsId, region) => {
   const width = Math.max(1, Math.min(Math.round(Number(region.rect.width) * scale), size.width - left))
   const height = Math.max(1, Math.min(Math.round(Number(region.rect.height) * scale), size.height - top))
   return images.prepareImage(image.crop({ x: left, y: top, width, height }))
+})
+// Schermata di un elemento della pagina (selettore CSS), per intero anche oltre l'area visibile: con `body` tutta la pagina, in più immagini se è alta (page-capture.cjs).
+ipcMain.handle('images:capture-element', async (_event, contentsId, selector) => {
+  const contents = webContents.fromId(Number(contentsId))
+  if (!contents || contents.getType() !== 'webview' || contents.hostWebContents !== currentWindow()?.webContents) throw new Error(t('Invalid browser tab'))
+  return captureElement(contents, selector, { prepare: images.prepareImage, createFromBitmap: (buffer, size) => nativeImage.createFromBitmap(buffer, size) })
+})
+// Un agente MCP chiede di leggere o fotografare la scheda web che l'utente ha in primo piano mentre l'Isolamento web è acceso: lo si chiede all'utente,
+// con il titolo e l'indirizzo della pagina. Risponde 'once', 'page' (per questa pagina, finché la scheda resta sullo stesso indirizzo) o 'no'.
+ipcMain.handle('browser:confirm-agent-access', async (event, { title = '', url = '', action = 'read' } = {}) => {
+  const owner = BrowserWindow.fromWebContents(event.sender) || currentWindow()
+  if (owner && !owner.isFocused()) owner.flashFrame(true)
+  const name = String(title).slice(0, 200)
+  const { response } = await dialog.showMessageBox(owner, {
+    type: 'question',
+    buttons: [t('Allow'), t('Allow for this page'), t("Don't allow")],
+    defaultId: 2,
+    cancelId: 2,
+    title: t('Agent access to your tab'),
+    message: action === 'screenshot' ? t('Allow an external agent to take a screenshot of your tab “{title}”?', { title: name }) : t('Allow an external agent to read your tab “{title}”?', { title: name }),
+    detail: `${String(url).slice(0, 500)}\n\n${t('Web isolation is on, so the agents normally work in a separate session. This tab uses your own session: the agent will see what the page shows you, including what you see while signed in.')}`,
+    noLink: true,
+  })
+  if (owner) owner.flashFrame(false)
+  return ['once', 'page', 'no'][response] || 'no'
 })
 // Le pagine del browser integrato seguono il tema del sistema operativo, non quello dell'app: con l'app in tema chiaro e il sistema scuro una pagina "scura" mostrava
 // testo chiaro su fondo bianco. Qui si fa sì che dichiarino lo stesso tema dell'app (prefers-color-scheme).
@@ -2720,7 +2752,12 @@ function passwords() {
 const PASSWORD_WORLD = 997
 // Una pagina con un modulo di accesso: lo script (in un mondo separato dagli script del sito) segnala l'invio; la proposta di salvataggio va all'interfaccia SENZA la password,
 // che resta qui finché l'utente non risponde.
+// Una scheda nella sessione isolata degli agenti: le password dell'utente non vi entrano mai (né proposte di salvataggio né compilazione).
+const isIsolatedBrowser = (contents) => {
+  try { return contents.session === session.fromPartition(AGENT_PARTITION) } catch { return false }
+}
 function watchPasswordForms(contents) {
+  if (isIsolatedBrowser(contents)) return
   const inject = () => { try { contents.executeJavaScriptInIsolatedWorld(PASSWORD_WORLD, [{ code: CAPTURE_SCRIPT }]).catch(() => {}) } catch { /* pagina chiusa */ } }
   contents.on('dom-ready', inject)
   // Il nome utente scritto in un passo precedente (accessi a più passi), per sito: vale pochi minuti.
@@ -2760,10 +2797,12 @@ ipcMain.handle('browser-passwords:for-page', (event, contentsId) => {
   const contents = ownGuest(event, contentsId)
   const origin = originOf(contents.getURL())
   const { store } = passwords()
+  if (isIsolatedBrowser(contents)) return { origin, available: false, isolated: true, entries: [] }
   return { origin, available: store.available(), entries: origin ? store.listFor(origin) : [] }
 })
 ipcMain.handle('browser-passwords:fill', async (event, { contentsId, id }) => {
   const contents = ownGuest(event, contentsId)
+  if (isIsolatedBrowser(contents)) throw new Error(t('Saved passwords are not used in an isolated agent tab'))
   const credential = passwords().store.get(String(id))
   // Solo nel sito a cui la password appartiene.
   if (!credential || originOf(contents.getURL()) !== credential.origin) throw new Error(t('This password belongs to another site'))
@@ -3226,6 +3265,10 @@ app.whenReady().then(async () => {
   browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   browserSession.on('will-download', (event) => event.preventDefault())
   keepBrowserLogins(browserSession)
+  // La sessione isolata degli agenti: stesse chiusure di quella del browser, ma gli accessi non si conservano (resta in memoria).
+  const agentSession = session.fromPartition(AGENT_PARTITION)
+  agentSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
+  agentSession.on('will-download', (event) => event.preventDefault())
   loadLanguage()
   const first = await openWindow()
   ambient.run({ window: first, context: lastEntry.context }, buildMenu)
