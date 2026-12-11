@@ -694,6 +694,11 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
     setProjectSettings((current) => (current ? { ...current, ai: { ...current.ai, autoApprove: next } } : current))
     api.setProjectAiOptions({ autoApprove: next }).catch((reason) => console.error(reason))
   }
+  // Navigazione web predefinita: quella degli strumenti (impostazioni generali, poi progetto). La scelta della conversazione la sovrascrive.
+  const defaultWebMode = ({ ...(settings?.tools || {}), ...(projectSettings?.ai?.tools || {}) }).web ? 'visible' : 'off'
+  // Scelta corrente, letta anche dal lavoro già in corso: le schede aperte dopo seguono la scelta fatta nel frattempo.
+  const webModeRef = useRef('')
+  webModeRef.current = current.webMode || ''
   const [showJump, setShowJump] = useState(false)
   const liveRef = useRef({ text: '', thinking: '', status: '' })
   const frameRef = useRef(null)
@@ -1267,7 +1272,8 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
         message = { ...message, usage }
         usageRef.current = { input: 0, output: 0 }
       }
-      conversation = { ...conversation, messages: [...conversation.messages, { at: new Date().toISOString(), ...message }] }
+      // La navigazione web può essere cambiata dall'utente mentre si lavora: si tiene la scelta più recente.
+      conversation = { ...conversation, webMode: webModeRef.current, messages: [...conversation.messages, { at: new Date().toISOString(), ...message }] }
       setCurrent(conversation)
       conversation = await persist(conversation)
       setCurrent(conversation)
@@ -1347,7 +1353,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
       getDocument: (path) => toolBridge.getDocument(path),
       getOpenDocumentText: (path) => toolBridge.getOpenDocumentText(path),
       listBrowserTabs: () => toolBridge.listBrowserTabs(),
-      getBrowser: (options) => toolBridge.getBrowser({ ...options, agent: true, hidden: webMode === 'hidden' }),
+      getBrowser: (options) => toolBridge.getBrowser({ ...options, agent: true, hidden: webModeRef.current ? webModeRef.current === 'hidden' : webMode === 'hidden' }),
       captureDocument: (path) => toolBridge.captureDocument(path),
       captureBrowser: (tab) => toolBridge.captureBrowser(tab),
       askUser,
@@ -1967,16 +1973,15 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
                 <label className="grid min-w-0 gap-0.5">{t('Web browsing')}
                   <select
                     aria-label={t('Web browsing')}
-                    disabled={busy}
-                    title={t('Off, on with the page in view (the assistant works in a browser tab you can watch), or on and hidden (no tab is shown; the links of its calls open the pages in the browser).')}
-                    value={current.webMode || ''}
-                    className="w-full min-w-0 rounded border border-slate-700 bg-slate-800 px-1.5 py-1 text-xs text-slate-100 outline-none focus:border-accent-400 disabled:opacity-50"
-                    onChange={(event) => updateConversation({ webMode: event.target.value })}
+                    title={t('Off, on with the page in view (the assistant works in a browser tab you can watch), or on and hidden (no tab is shown; the links of its calls open the pages in the browser). While the assistant is working, the choice between in view and hidden applies to the tabs it opens next.')}
+                    value={current.webMode || defaultWebMode}
+                    className="w-full min-w-0 rounded border border-slate-700 bg-slate-800 px-1.5 py-1 text-xs text-slate-100 outline-none focus:border-accent-400"
+                    // Nessuna voce "come nelle impostazioni": è selezionata quella predefinita del progetto, marcata. Anche durante il lavoro: vale per le schede aperte dopo.
+                    onChange={(event) => updateConversation({ webMode: event.target.value === defaultWebMode ? '' : event.target.value })}
                   >
-                    <option value="">{({ ...(settings.tools || {}), ...(projectSettings?.ai?.tools || {}) }).web ? t('As in the settings (on, page in view)') : t('As in the settings (off)')}</option>
-                    <option value="off">{t('Off')}</option>
-                    <option value="visible">{t('On, page in view')}</option>
-                    <option value="hidden">{t('On, hidden')}</option>
+                    {[['off', t('Off')], ['visible', t('On, page in view')], ['hidden', t('On, hidden')]].map(([value, label]) => (
+                      <option key={value} value={value}>{value === defaultWebMode ? t('{label} (default)', { label }) : label}</option>
+                    ))}
                   </select>
                 </label>
                 {project && !loose && (
@@ -1984,13 +1989,12 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
                     <select
                       aria-label={t('Edits to the documents')}
                       title={t('“Approve for me”: when the work is done the assistant\'s edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history.')}
-                      value={projectApprove ? (projectApprove === 'on' ? 'auto' : 'review') : 'inherit'}
+                      value={projectApprove ? (projectApprove === 'on' ? 'auto' : 'review') : (generalAutoApprove ? 'auto' : 'review')}
                       className="w-full min-w-0 rounded border border-slate-700 bg-slate-800 px-1.5 py-1 text-xs text-slate-100 outline-none focus:border-accent-400"
-                      onChange={(event) => changeAutoApprove(event.target.value)}
+                      onChange={(event) => changeAutoApprove(event.target.value === (generalAutoApprove ? 'auto' : 'review') ? 'inherit' : event.target.value)}
                     >
-                      <option value="inherit">{generalAutoApprove ? t('As in the general settings (Approve for me)') : t('As in the general settings (I review them)')}</option>
-                      <option value="review">{t('I review them')}</option>
-                      <option value="auto">{t('Approve for me')}</option>
+                      <option value="review">{generalAutoApprove ? t('I review them') : t('{label} (default)', { label: t('I review them') })}</option>
+                      <option value="auto">{generalAutoApprove ? t('{label} (default)', { label: t('Approve for me') }) : t('Approve for me')}</option>
                     </select>
                   </label>
                 )}
