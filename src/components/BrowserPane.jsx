@@ -1,13 +1,14 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ContextMenuContext, modKey } from './ContextMenu.jsx'
 import { subscribeAppearance } from '../appearance.js'
-import { ArrowLeft, ArrowRight, BookOpen, Camera, Check, Clock, Copy, Crop, Download, ExternalLink, FileDown, KeyRound, Loader2, Minus, Moon, Paperclip, Plus, RotateCw, Star, Sun, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Camera, Check, Clock, Copy, Crop, Download, ExternalLink, FileDown, KeyRound, Loader2, Minus, Moon, Paperclip, Plus, RotateCw, ShieldCheck, Star, Sun, X } from 'lucide-react'
 import { FloatingButton, FloatingDivider } from './FloatingToolbar.jsx'
 import { articleFileName, articleToMarkdown, extractArticle, readerDocument } from '../lib/readerMode.js'
 import { saveFromController } from '../lib/webReferences.js'
 import { rasterizeSvg } from '../lib/svgRaster.js'
 import { isPrivateHost } from '../lib/webAddress.js'
 import { t } from '../i18n/index.js'
+import { AGENT_PARTITION, BROWSER_PARTITION } from '../lib/webIsolation.js'
 
 const SETTLE_MS = 700
 const NAVIGATION_TIMEOUT_MS = 25000
@@ -529,8 +530,15 @@ export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved,
   const buttonClass = 'rounded p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-50 disabled:opacity-30 disabled:hover:bg-transparent'
 
   // Se non è la scheda attiva il <webview> resta renderizzato fuori schermo, così l'assistente può continuare a usarlo.
+  // Una scheda nascosta di un agente (navigazione nascosta, scheda degli agenti MCP) sta invece dentro la finestra, trasparente, dietro tutto e inerte:
+  // fuori schermo Chromium non la disegna, e le schermate (capturePage, DevTools) fallirebbero o non risponderebbero.
+  const place = active
+    ? 'flex min-h-0 flex-1 flex-col'
+    : tab.hidden
+      ? 'pointer-events-none fixed left-0 top-0 -z-10 flex h-[720px] w-[1100px] flex-col opacity-0'
+      : 'pointer-events-none fixed left-[-12000px] top-0 flex h-[720px] w-[1100px] flex-col'
   return (
-    <div className={active ? 'flex min-h-0 flex-1 flex-col' : 'pointer-events-none fixed left-[-12000px] top-0 flex h-[720px] w-[1100px] flex-col'}>
+    <div className={place} {...(!active && tab.hidden ? { inert: true, 'aria-hidden': 'true' } : {})}>
       <form className="relative flex items-center gap-1 border-b border-slate-800 bg-slate-950/40 p-2" onSubmit={submit}>
         <button type="button" aria-label={t('Back')} disabled={!history.back} className={buttonClass} onClick={() => viewRef.current.goBack()}><ArrowLeft size={16} /></button>
         <button type="button" aria-label={t('Forward')} disabled={!history.forward} className={buttonClass} onClick={() => viewRef.current.goForward()}><ArrowRight size={16} /></button>
@@ -553,7 +561,10 @@ export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved,
         />
         <button type="button" aria-label={t('History')} title={t('History')} aria-expanded={suggestOpen} className={`${buttonClass} ${suggestOpen ? 'bg-slate-800 text-accent-400' : ''}`} onMouseDown={(event) => event.preventDefault()} onClick={() => { if (suggestOpen) { closeSuggestions(); inputRef.current?.blur() } else { inputRef.current?.focus() } }}><Clock size={16} /></button>
         <button type="button" aria-label={t('Open in the system browser')} title={t('Open in the system browser')} className={buttonClass} onClick={() => { const url = viewRef.current?.getURL?.(); if (/^https?:\/\//i.test(url || '')) window.electronAPI.openLink(url) }}><ExternalLink size={16} /></button>
-        <button type="button" aria-label={t('Saved passwords')} title={t('Fill in a saved password')} className={buttonClass} onClick={openPasswordMenu}><KeyRound size={16} /></button>
+        {/* Scheda isolata di un agente: le password salvate non si usano qui, al posto della chiave c'è il segno dell'isolamento. */}
+        {tab.isolated
+          ? <span role="img" aria-label={t('Isolated agent tab')} title={t('Isolated agent tab: it does not share cookies, sign-ins or saved passwords with your browser, and is emptied when OpenWriter closes.')} className="p-1.5 text-accent-400"><ShieldCheck size={16} /></span>
+          : <button type="button" aria-label={t('Saved passwords')} title={t('Fill in a saved password')} className={buttonClass} onClick={openPasswordMenu}><KeyRound size={16} /></button>}
         <button type="button" aria-label={t('Save a screenshot')} title={t('Save a screenshot')} disabled={shotBusy || Boolean(reader)} className={buttonClass} onClick={saveScreenshot}>{shotBusy ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}</button>
         <button type="button" aria-label={t('Frame a region')} title={t('Frame a region')} aria-pressed={framing} disabled={frameBusy || Boolean(reader) || !onRegion} className={`${buttonClass} ${framing ? 'bg-slate-800 text-accent-400' : ''}`} onClick={toggleFraming}>{frameBusy ? <Loader2 size={16} className="animate-spin" /> : <Crop size={16} />}</button>
         <button type="button" aria-label={savedPage ? t('Remove from the context') : t('Add to the context')} title={savedPage ? t('Remove from the context') : t('Add to the context')} aria-pressed={Boolean(savedPage)} disabled={!canSave || starBusy} className={`${buttonClass} ${savedPage ? 'text-amber-400 hover:text-amber-300' : ''}`} onClick={toggleStar}>{starBusy ? <Loader2 size={16} className="animate-spin" /> : <Star size={16} className={savedPage ? 'fill-amber-400' : ''} />}</button>
@@ -580,7 +591,8 @@ export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved,
       {reader && <iframe title={t('Reading view')} sandbox="" srcDoc={readerDocument(reader, { dark: readerDark, size: readerSize })} className="min-h-0 flex-1 border-0" />}
       <div className={`relative min-h-0 flex-1 ${reader ? 'hidden' : 'flex'}`}>
         {/* allowpopups: senza, Chromium blocca target="_blank" e window.open prima che arrivino al gestore del processo principale (main.cjs), che li apre come schede. */}
-        <webview ref={viewRef} partition="persist:openwriter-browser" allowpopups="true" src={initialUrl.current} className="min-h-0 flex-1 bg-white" />
+        {/* La partizione si sceglie alla creazione e non cambia: la scheda isolata di un agente usa la sessione in memoria (vedi webIsolation.js). */}
+        <webview ref={viewRef} partition={tab.isolated ? AGENT_PARTITION : BROWSER_PARTITION} allowpopups="true" src={initialUrl.current} className="min-h-0 flex-1 bg-white" />
         {framing && (
           <div
             ref={frameOverlay}

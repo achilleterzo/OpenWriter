@@ -3,7 +3,6 @@ import { Bot, CheckCircle2, Plus, RefreshCw } from 'lucide-react'
 import { isCompatibleId, newServerId, reasoningByProvider } from '../lib/aiOptions.js'
 import ParameterSlider, { InfoTip } from './ParameterSlider.jsx'
 import { t } from '../i18n/index.js'
-import { toolOptions } from '../lib/toolOptions.js'
 import ModelPicker from './ModelPicker.jsx'
 import Switch from './Switch.jsx'
 import ProviderCards, { providers, logos, serverCard } from './ProviderCards.jsx'
@@ -30,7 +29,6 @@ const buttonClass = 'rounded-md bg-slate-700 px-4 py-2.5 text-sm font-medium tex
 // del computer e si cambiano da entrambe; provider, modello e ragionamento, nel progetto, diventano la scelta di quel progetto (vedi model-choice.cjs).
 export default function AiProviderSettings({ project = null }) {
   const [settings, setSettings] = useState(null)
-  const [autoApprove, setAutoApprove] = useState(() => window.electronAPI?.preferences?.values?.['openwriter.autoApprove'] === 'on')
   const [models, setModels] = useState([])
   const [modelsLoading, setModelsLoading] = useState(false)
   // Cambia a ogni ricarica dei modelli, così il selettore rilegge anche cosa accettano.
@@ -559,54 +557,6 @@ export default function AiProviderSettings({ project = null }) {
 
           {!project && (
             <>
-          <fieldset className="grid gap-3 rounded-lg border border-slate-800 p-4">
-            <legend className="px-1 text-sm text-slate-300">{t('Assistant tools')}</legend>
-            {toolOptions.map(({ key, label, help }) => (
-              <label key={key} className="flex items-start gap-3 text-sm text-slate-300">
-                <Switch checked={Boolean(settings.tools?.[key])} onChange={(value) => persist({ ...settings, tools: { ...settings.tools, [key]: value } })} />
-                <span>{label}<span className="block text-xs text-slate-500">{help}</span></span>
-              </label>
-            ))}
-            <label className="flex items-start gap-3 border-t border-slate-800 pt-3 text-sm text-slate-300">
-              <Switch checked={autoApprove} onChange={(value) => { setAutoApprove(value); window.electronAPI.preferences?.set('openwriter.autoApprove', value ? 'on' : 'off'); if (window.electronAPI.preferences?.values) window.electronAPI.preferences.values['openwriter.autoApprove'] = value ? 'on' : 'off' }} />
-              <span>{t('Approve the assistant\'s edits for me')}<span className="block text-xs text-slate-500">{t('Default for all projects; each project can choose differently in its settings or from the chat options.')}</span></span>
-            </label>
-            <label className="flex items-start justify-between gap-3 border-t border-slate-800 pt-3 text-sm text-slate-300">
-              <span>{t('Reasoning with the tools')}<span className="block text-xs text-slate-500">{t('After the result of a tool the plan is already made: reasoning less makes the work faster. The level set above applies to the first step of each request.')}</span>
-              </span>
-              <select className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-slate-100 outline-none focus:border-accent-400" value={settings.toolReasoning || 'reduced'} onChange={(event) => persist({ ...settings, toolReasoning: event.target.value })}>
-                <option value="reduced">{t('Reduced')}</option>
-                <option value="none">{t('Off, where possible')}</option>
-                <option value="same">{t('Same as set')}</option>
-              </select>
-            </label>
-            <label className="flex items-start justify-between gap-3 border-t border-slate-800 pt-3 text-sm text-slate-300">
-              <span>{t('Maximum steps with the tools')}<span className="block text-xs text-slate-500">{t('How many tool calls the assistant can chain for each request. At the limit it asks whether to continue.')}</span>
-              </span>
-              <select className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-slate-100 outline-none focus:border-accent-400" value={settings.maxToolSteps} onChange={(event) => persist({ ...settings, maxToolSteps: Number(event.target.value) })}>
-                {[...new Set([5, 8, 10, 15, 20, 30, 50, settings.maxToolSteps])].sort((left, right) => left - right).map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
-            </label>
-            <div className="grid gap-2 border-t border-slate-800 pt-3 text-sm text-slate-300">
-              <label className="flex items-start gap-2">
-                <Switch checked={Boolean(settings.autoContinue)} onChange={(value) => persist({ ...settings, autoContinue: value })} />
-                <span>{t('Continue automatically after a countdown')}<span className="block text-xs text-slate-500">{t('When the step limit is reached, the assistant continues by itself after the countdown, so unattended work does not stay waiting for you. Click the question to stop the countdown.')}</span></span>
-              </label>
-              {settings.autoContinue && (
-                <label className="flex items-center justify-between gap-3 pl-6">
-                  <span>{t('Countdown')}</span>
-                  <select className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-slate-100 outline-none focus:border-accent-400" value={settings.autoContinueSeconds} onChange={(event) => persist({ ...settings, autoContinueSeconds: Number(event.target.value) })}>
-                    {[...new Set([5, 10, 20, 30, 60, 120, settings.autoContinueSeconds])].sort((left, right) => left - right).map((value) => <option key={value} value={value}>{t('{count} seconds', { count: value })}</option>)}
-                  </select>
-                </label>
-              )}
-            </div>
-            {settings.tools?.vision && capabilities && !capabilities.vision && (
-              <p className="text-xs text-amber-400">{capabilities.known ? t('The selected model does not support images: the image and screenshot tools stay off.') : t('I cannot check whether the model supports images: the image and screenshot tools stay off.')}</p>
-            )}
-            <p className="text-xs text-slate-500">{t('The tools work with every provider, but small models may use them less reliably.')}</p>
-          </fieldset>
-
           <fieldset className="grid gap-3 rounded-lg border border-slate-800 p-4">
             <legend className="px-1 text-sm font-medium text-slate-200">{t('Research assistant')}</legend>
             <label className="flex items-start gap-2 text-sm text-slate-300">

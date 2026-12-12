@@ -191,6 +191,9 @@ function TreeNode({ entry, depth, activePath, refreshToken, expandedPaths, onTog
             data-depth={depth + 1}
             style={{ paddingLeft: 8 + (depth + 1) * 14 }}
             title={`${original.path} · ${t('Original, read-only')}`}
+            draggable
+            onDragStart={(event) => drop.start(event, { ...original, isDirectory: false })}
+            onDragEnd={drop.end}
             className={`${rowClass} ${menu.isSelected(original.path) ? 'bg-accent-500/25 text-slate-50' : original.path === activePath ? 'bg-slate-800 text-slate-50' : 'text-slate-500'}`}
             onClick={(event) => { if (menu.pick(event, { ...original, isDirectory: false })) return; onOpenFile(original.path, { original: true, preview: true }) }}
             onDoubleClick={() => onOpenFile(original.path, { original: true, permanent: true })}

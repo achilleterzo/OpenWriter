@@ -2,7 +2,7 @@
 
 Source: [`src/components/BrowserPane.jsx`](../../../../../src/components/BrowserPane.jsx)
 
-Browser tab content: an isolated `<webview>` (dedicated persistent partition `persist:openwriter-browser`) with a toolbar above it. A tab restored after a restart opens at the page it was on.
+Browser tab content: an isolated `<webview>` (dedicated persistent partition `persist:openwriter-browser`, or the in-memory `openwriter-agent` for a tab an agent opened under Web isolation, [webIsolation.js](../../lib/webIsolation.js.md)) with a toolbar above it. An isolated tab shows a shield in the toolbar instead of the saved-passwords key. A tab restored after a restart opens at the page it was on.
 
 The toolbar has back, forward and reload (turning into a spinner while loading), the address field, the button that opens the history, the screenshot button, and the reading view button with, once active, smaller/larger text, the light/dark switch, and "Save as Markdown".
 
@@ -14,6 +14,6 @@ The toolbar has back, forward and reload (turning into a spinner while loading),
 - A private or local address is handled by [webAddress.js](../../lib/webAddress.js.md), so the assistant's own restrictions on private hosts apply to what is opened here.
 - The reading view extracts the article with [readerMode.js](../../lib/readerMode.js.md), shows it in a sandboxed iframe (`sandbox=""`, so the web content cannot run scripts), follows the application theme until the switch is used, and saves it as Markdown with the title and source, into the project. Navigating to a new page leaves the reading view.
 
-A component that is not the active tab stays rendered off screen, so the assistant keeps being able to use it. The pane registers a controller per tab — navigate, back, forward, reload, evaluate JavaScript, web contents id, and current address and title — which the assistant uses for tab reading and screenshots.
+A component that is not the active tab stays rendered off screen (the hidden working tab of the external agents stays on screen but transparent, behind everything and inert, because a tab off screen is not drawn and could not be captured), so the assistant keeps being able to use it. The pane registers a controller per tab — navigate, back, forward, reload, evaluate JavaScript, web contents id, and current address and title — which the assistant uses for tab reading and screenshots.
 
 **Star (add to the context)**: a star button next to the reading view. Clicking it saves the page as a **web reference** of the project: the page is read like the reading view does (the article, or the plain text if there is none), converted to Markdown and stored by `webRefs.save` in `.ow/web` ([web-references.cjs](../../../electron/web-references.cjs.md)); the star turns yellow while the page is saved (matched by its normalized address, so a `#anchor` or `utm_*` parameters do not matter) and clicking it again removes the page from the context. It is disabled on pages that are not http or https. The saved pages are listed in the side tab [WebReferencesPanel.jsx](WebReferencesPanel.jsx.md); the assistant can search and read them (`@web/…`).

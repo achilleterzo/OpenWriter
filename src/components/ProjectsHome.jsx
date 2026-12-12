@@ -156,13 +156,23 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
   }
 
   // `silent`: riletture in secondo piano (ritorno alla Home, indice che lavora): niente rotellina sul pulsante. `refresh`: il pulsante Aggiorna, che riallinea anche l'indice dei progetti mai aperti.
+  // Finché non c'è un grafo completo si chiede prima quello rapido (le bolle, senza le linee di affinità, che possono costare secondi mentre l'indice lavora):
+  // le bolle compaiono subito e le linee arrivano con la risposta completa. Una risposta rapida arrivata dopo una completa si scarta.
+  const complete = useRef(false)
   const load = useCallback(async ({ silent = false, refresh = false } = {}) => {
     if (!silent) setLoading(true)
     setError('')
+    const apply = (next) => setGraph((current) => (current && JSON.stringify(current) === JSON.stringify(next) ? current : next))
     try {
+      if (!complete.current && !refresh) {
+        electronAPI.getProjectGraph({ quick: true })
+          .then((quick) => { if (!complete.current) apply(quick) })
+          .catch(() => { /* la risposta completa dirà l'errore */ })
+      }
       const next = await electronAPI.getProjectGraph(refresh ? { refresh: true } : undefined)
+      complete.current = true
       // Se nulla è cambiato si tiene il grafo di prima: la rete non si ricompone e le bolle restano dove sono.
-      setGraph((current) => (current && JSON.stringify(current) === JSON.stringify(next) ? current : next))
+      apply(next)
     } catch (reason) { setError(reason.message) } finally { setLoading(false) }
   }, [])
   useEffect(() => { load() }, [load, project])
@@ -382,7 +392,7 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
         {!graph && loading && <div className="flex flex-1 items-center justify-center text-slate-500"><Loader2 className="animate-spin" size={20} aria-label={t('Loading…')} /></div>}
 
         {/* Una nota in basso solo quando c'è qualcosa da sapere: le connessioni sono approssimate, mancano testi, o nessun progetto condivide. Nel caso normale non c'è nulla da dire. */}
-        {graph && (() => {
+        {graph && !graph.partial && (() => {
           const hint = sharing > 1
             ? (graph.approximate ? t('Connections are approximate: the meaning model is not available.') : graph.semantic ? null : t('Not enough indexed text to connect the projects yet.'))
             : t('Connect projects by turning on knowledge sharing in their settings.')

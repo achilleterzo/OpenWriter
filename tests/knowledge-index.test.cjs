@@ -564,3 +564,25 @@ test('buildMatchQuery e search con exact («Parole intere»): una frase, parole 
   assert.ok(index.search(P, 'gatt').results.length > 0)
   index.close()
 })
+
+test('createStatsReader legge le stesse statistiche dell\'indice, in sola lettura', () => {
+  const { createStatsReader } = require('../electron/knowledge-index.cjs')
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-stats-'))
+  const file = path.join(directory, 'knowledge.db')
+  const index = createKnowledgeIndex({ file })
+  try {
+    index.indexFile('p', 'a.md', '# Uno\n\nTesto del primo file.\n')
+    index.indexFile('p', 'b.md', '# Due\n\nTesto del secondo file.\n')
+    const reader = createStatsReader(file)
+    try {
+      assert.deepEqual(reader.stats('p'), index.stats('p'))
+      assert.equal(reader.stats('p').files, 2)
+      assert.deepEqual(reader.stats('altro'), { files: 0, chunks: 0, updatedAt: null })
+    } finally { reader.close() }
+  } finally { index.close(); fs.rmSync(directory, { recursive: true, force: true }) }
+})
+
+test('createStatsReader senza indice è un errore (chi chiama ripiega sul thread dell\'indice)', () => {
+  const { createStatsReader } = require('../electron/knowledge-index.cjs')
+  assert.throws(() => createStatsReader(path.join(os.tmpdir(), 'ow-no-index-here', 'knowledge.db')))
+})

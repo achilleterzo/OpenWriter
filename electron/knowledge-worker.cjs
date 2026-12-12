@@ -176,6 +176,21 @@ function serialized(project, task) {
   return next
 }
 
+// Le scansioni complete (un progetto intero) passano una alla volta anche tra progetti diversi, nell'ordine in cui arrivano: all'avvio se ne chiedono molte
+// insieme e, tutte in parallelo, si contendevano il disco (lentissimo se meccanico) e il thread, così le richieste brevi (statistiche, stato, ricerca)
+// aspettavano secondi. Gli aggiornamenti per percorsi restano liberi: sono piccoli e l'utente ne vede subito l'effetto.
+const FULL_SCANS = new Set(['sync', 'rebuild'])
+let scanTail = Promise.resolve()
+function oneScanAtATime(task) {
+  const next = scanTail.then(task)
+  scanTail = next.catch(() => {})
+  return next
+}
+const runQueued = (op, request, run) => {
+  if (!MUTATES_FILES.has(op)) return run(request)
+  return serialized(request.project, () => (FULL_SCANS.has(op) ? oneScanAtATime(() => run(request)) : run(request)))
+}
+
 // Dopo ogni operazione che cambia i frammenti (o la configurazione) si riprende a calcolare i vettori mancanti.
 const REFRESHES_EMBEDDINGS = new Set(['sync', 'paths', 'rebuild', 'semantic'])
 
@@ -192,7 +207,7 @@ parentPort.on('message', async (message) => {
   try {
     const run = operations[op]
     if (!run) throw new Error(`Unknown operation ${op}`)
-    parentPort.postMessage({ id, result: await (MUTATES_FILES.has(op) ? serialized(request.project, () => run(request)) : run(request)) })
+    parentPort.postMessage({ id, result: await runQueued(op, request, run) })
     if (REFRESHES_EMBEDDINGS.has(op)) embedPending()
   } catch (error) {
     parentPort.postMessage({ id, error: String(error?.message || error) })

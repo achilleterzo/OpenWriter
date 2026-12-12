@@ -14,10 +14,14 @@ export default function IndexProgress({ project }) {
     setActivity(null)
     if (!project || !electronAPI.getIndexActivity) return undefined
     let cancelled = false
-    const load = () => electronAPI.getIndexActivity().then((value) => { if (!cancelled) setActivity(value) }).catch(() => {})
+    let timer = null
+    // La prossima domanda parte solo dopo la risposta: con l'indice occupato una risposta può superare l'intervallo, e le domande non devono accumularsi.
+    const load = () => electronAPI.getIndexActivity()
+      .then((value) => { if (!cancelled) setActivity(value) })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) timer = setTimeout(load, 2000) })
     load()
-    const timer = setInterval(load, 2000)
-    return () => { cancelled = true; clearInterval(timer) }
+    return () => { cancelled = true; clearTimeout(timer) }
   }, [project])
 
   const vectors = activity?.vectors

@@ -49,6 +49,27 @@ function findOwners(project) {
   return found
 }
 
+// Come findOwners, ma senza bloccare il processo: per chi scorre molti progetti insieme (il grafo della Home), dove la scansione
+// sincrona di cartelle grandi, soprattutto su un disco meccanico, fermava l'app per secondi.
+async function findOwnersAsync(project) {
+  const root = path.resolve(project)
+  const found = []
+  const exists = async (target) => { try { return (await fs.promises.stat(target)).isDirectory() } catch { return false } }
+  const walk = async (directory, depth) => {
+    if (depth > MAX_SCAN_DEPTH) return
+    let entries = []
+    try { entries = await fs.promises.readdir(directory, { withFileTypes: true }) } catch { return }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.') || SKIPPED_DIRECTORIES.has(entry.name)) continue
+      const full = path.join(directory, entry.name)
+      if (await exists(path.join(full, DIRECTORY_NAME))) found.push(full)
+      await walk(full, depth + 1)
+    }
+  }
+  await walk(root, 0)
+  return found
+}
+
 // La `.ow` più vicina sopra `directory` (anche fuori dal progetto aperto), per l'ereditarietà del contesto; null se non ce n'è.
 function parentOwner(directory) {
   let current = path.dirname(path.resolve(directory))
@@ -81,4 +102,4 @@ function looseFromKey(key) {
   return rootId === 'root' ? `/${rest.join('/')}` : null
 }
 
-module.exports = { ownerRoot, findOwners, parentOwner, isInside, looseKey, looseFromKey, LOOSE_DIRECTORY }
+module.exports = { ownerRoot, findOwners, findOwnersAsync, parentOwner, isInside, looseKey, looseFromKey, LOOSE_DIRECTORY }

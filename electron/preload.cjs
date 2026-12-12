@@ -240,6 +240,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   copyImage: (image) => ipcRenderer.invoke('images:copy', image),
   saveImage: (image) => ipcRenderer.invoke('images:save', image),
   captureWebview: (contentsId, region) => ipcRenderer.invoke('images:capture-webview', contentsId, region),
+  // Un elemento della pagina per intero (selettore CSS; `body` = tutta la pagina): { images, tag, width, height, truncated }.
+  captureElement: (contentsId, selector) => ipcRenderer.invoke('images:capture-element', contentsId, selector),
+  // Un agente MCP chiede di guardare la scheda in primo piano dell'utente (con l'Isolamento web acceso): 'once', 'page' o 'no'.
+  confirmAgentTabAccess: (request) => ipcRenderer.invoke('browser:confirm-agent-access', request),
   webRefs: {
     list: () => ipcRenderer.invoke('webrefs:list'),
     find: (url) => ipcRenderer.invoke('webrefs:find', url),

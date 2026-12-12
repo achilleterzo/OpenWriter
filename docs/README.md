@@ -182,9 +182,11 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
   - [project-graph.cjs.md](reference/electron/project-graph.cjs.md) ([project-graph.cjs](../electron/project-graph.cjs)) — Which projects of the Home network are connected (affinity by meaning)
   - [search-merge.cjs.md](reference/electron/search-merge.cjs.md) ([search-merge.cjs](../electron/search-merge.cjs)) — Merges the searches of a question and its synonyms
   - [workspaces-store.cjs.md](reference/electron/workspaces-store.cjs.md) ([workspaces-store.cjs](../electron/workspaces-store.cjs)) — Workspaces: a named set of projects that filters the list, the Home and the knowledge the assistant and agents reach
+  - [dialog-folders.cjs.md](reference/electron/dialog-folders.cjs.md) ([dialog-folders.cjs](../electron/dialog-folders.cjs)) — The last folder used in the Browse dialogs, one per project
   - [text-file.cjs.md](reference/electron/text-file.cjs.md) ([text-file.cjs](../electron/text-file.cjs)) — Reads and saves any text file faithfully (line endings, signature, size limit) for the text reader
   - [system-integration.cjs.md](reference/electron/system-integration.cjs.md) ([system-integration.cjs](../electron/system-integration.cjs)) — Markdown file association and folder entry of the file manager, per platform
   - [private-address.mjs.md](reference/electron/private-address.mjs.md) ([private-address.mjs](../electron/private-address.mjs)) — Network addresses the agents' browser may not reach (local, private, service)
+  - [page-capture.cjs.md](reference/electron/page-capture.cjs.md) ([page-capture.cjs](../electron/page-capture.cjs)) — Screenshot of a whole element of a browser page (the whole page with `body`), in several images
   - [gpu-context.cjs.md](reference/electron/gpu-context.cjs.md) ([gpu-context.cjs](../electron/gpu-context.cjs)) — Hidden WebGPU window that computes vectors on the graphics card
   - [gpu-embedder/](reference/electron/gpu-embedder/gpu-embedder.md) ([gpu-embedder/](../electron/gpu-embedder/)) — The page inside the hidden window, with its own preload bridge
   - [semantic-pack.cjs.md](reference/electron/semantic-pack.cjs.md) ([semantic-pack.cjs](../electron/semantic-pack.cjs)) — Downloadable model and runtime for the search by meaning
@@ -301,6 +303,9 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
     - [toasts.js.md](reference/src/lib/toasts.js.md) ([toasts.js](../src/lib/toasts.js)) — Notification store: four levels, de-duplication, console diagnostics
     - [toolOptions.js.md](reference/src/lib/toolOptions.js.md) ([toolOptions.js](../src/lib/toolOptions.js)) — The assistant tool groups as the settings show them
     - [updateSchedule.js.md](reference/src/lib/updateSchedule.js.md) ([updateSchedule.js](../src/lib/updateSchedule.js)) — When the app checks for a new version
+    - [agentTabAccess.js.md](reference/src/lib/agentTabAccess.js.md) ([agentTabAccess.js](../src/lib/agentTabAccess.js)) — Saved permissions for external agents to look at the user's tab, by page or by domain
+    - [pageOutline.js.md](reference/src/lib/pageOutline.js.md) ([pageOutline.js](../src/lib/pageOutline.js)) — Outline of a web page: its parts with their CSS selectors, for a screenshot of one part
+    - [webIsolation.js.md](reference/src/lib/webIsolation.js.md) ([webIsolation.js](../src/lib/webIsolation.js)) — Web isolation: the separate browser session of the agents' tabs
     - [webAddress.js.md](reference/src/lib/webAddress.js.md) ([webAddress.js](../src/lib/webAddress.js)) — Which web addresses the assistant and the agents may open
     - [webReferences.js.md](reference/src/lib/webReferences.js.md) ([webReferences.js](../src/lib/webReferences.js)) — Save and refresh web pages as references of the project
   - [components/](reference/src/components/)
