@@ -303,6 +303,7 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
     - [toasts.js.md](reference/src/lib/toasts.js.md) ([toasts.js](../src/lib/toasts.js)) — Notification store: four levels, de-duplication, console diagnostics
     - [toolOptions.js.md](reference/src/lib/toolOptions.js.md) ([toolOptions.js](../src/lib/toolOptions.js)) — The assistant tool groups as the settings show them
     - [updateSchedule.js.md](reference/src/lib/updateSchedule.js.md) ([updateSchedule.js](../src/lib/updateSchedule.js)) — When the app checks for a new version
+    - [agentTabAccess.js.md](reference/src/lib/agentTabAccess.js.md) ([agentTabAccess.js](../src/lib/agentTabAccess.js)) — Saved permissions for external agents to look at the user's tab, by page or by domain
     - [pageOutline.js.md](reference/src/lib/pageOutline.js.md) ([pageOutline.js](../src/lib/pageOutline.js)) — Outline of a web page: its parts with their CSS selectors, for a screenshot of one part
     - [webIsolation.js.md](reference/src/lib/webIsolation.js.md) ([webIsolation.js](../src/lib/webIsolation.js)) — Web isolation: the separate browser session of the agents' tabs
     - [webAddress.js.md](reference/src/lib/webAddress.js.md) ([webAddress.js](../src/lib/webAddress.js)) — Which web addresses the assistant and the agents may open

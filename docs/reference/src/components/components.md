@@ -7,7 +7,10 @@ React UI components. Each file has its own reference page under [`docs/reference
 - [ActivityBar.jsx](pages/ActivityBar.jsx.md) — Side rail with the panel buttons and the assistant toggle
 - [AnchorsPanel.jsx](pages/AnchorsPanel.jsx.md) — Panel listing the HTML anchors of the document, with a jump to each
 - [AiChatPanel.jsx](pages/AiChatPanel.jsx.md) — Assistant panel: conversation, composer, tools, attachments
-- [AiProviderSettings.jsx](pages/AiProviderSettings.jsx.md) — AI provider settings: keys, models, parameters, tools
+- [AgentTabAccessDialog.jsx](pages/AgentTabAccessDialog.jsx.md) — Window of the pages and domains external agents may look at in the user's tab: search, add in advance, remove
+- [AiProviderSettings.jsx](pages/AiProviderSettings.jsx.md) — AI provider settings: keys, models, parameters, research assistant
+- [AssistantToolsFields.jsx](pages/AssistantToolsFields.jsx.md) — Groups shared by the general and the project Tools tabs: tool switches, Web isolation with the allowed tabs
+- [AssistantToolsSettings.jsx](pages/AssistantToolsSettings.jsx.md) — Settings section Tools: assistant tool groups, approval of edits, Web isolation and allowed tabs, tool-chain limits
 - [AppearanceSettings.jsx](pages/AppearanceSettings.jsx.md) — Theme, accent color, typography, and live preview
 - [BookmarksPanel.jsx](pages/BookmarksPanel.jsx.md) — Bookmarks: named points of the document and of the project
 - [BrowserPane.jsx](pages/BrowserPane.jsx.md) — Browser tab and reading view
