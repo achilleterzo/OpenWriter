@@ -1863,23 +1863,34 @@ ipcMain.handle('images:capture-element', async (_event, contentsId, selector) =>
   return captureElement(contents, selector, { prepare: images.prepareImage, createFromBitmap: (buffer, size) => nativeImage.createFromBitmap(buffer, size) })
 })
 // Un agente MCP chiede di leggere o fotografare la scheda web che l'utente ha in primo piano mentre l'Isolamento web è acceso: lo si chiede all'utente,
-// con il titolo e l'indirizzo della pagina. Risponde 'once', 'page' (per questa pagina, finché la scheda resta sullo stesso indirizzo) o 'no'.
-ipcMain.handle('browser:confirm-agent-access', async (event, { title = '', url = '', action = 'read' } = {}) => {
+// con il titolo e l'indirizzo della pagina. Risponde 'once', 'page' (questo indirizzo), 'domain' (questo host; solo se `domain` è dato) o 'no': il renderer salva
+// i permessi per pagina e per dominio (src/lib/agentTabAccess.js).
+// Se l'utente non risponde entro CONSENT_TIMEOUT_MS il dialogo si chiude da solo e la risposta è 'timeout': il ponte MCP smette di aspettare dopo 120 secondi,
+// e un dialogo rimasto aperto oltre quel limite chiederebbe un consenso che nessuno userebbe più.
+const CONSENT_TIMEOUT_MS = 90_000
+ipcMain.handle('browser:confirm-agent-access', async (event, { title = '', url = '', domain = '', action = 'read' } = {}) => {
   const owner = BrowserWindow.fromWebContents(event.sender) || currentWindow()
   if (owner && !owner.isFocused()) owner.flashFrame(true)
   const name = String(title).slice(0, 200)
+  const host = String(domain).slice(0, 253)
+  const answers = host ? ['once', 'page', 'domain', 'no'] : ['once', 'page', 'no']
+  const expiry = new AbortController()
+  const timer = setTimeout(() => expiry.abort(), CONSENT_TIMEOUT_MS)
   const { response } = await dialog.showMessageBox(owner, {
     type: 'question',
-    buttons: [t('Allow'), t('Allow for this page'), t("Don't allow")],
-    defaultId: 2,
-    cancelId: 2,
+    buttons: answers.map((answer) => ({ once: t('Allow'), page: t('Allow for this page'), domain: t('Always allow on {domain}', { domain: host }), no: t("Don't allow") })[answer]),
+    defaultId: answers.length - 1,
+    cancelId: answers.length - 1,
     title: t('Agent access to your tab'),
     message: action === 'screenshot' ? t('Allow an external agent to take a screenshot of your tab “{title}”?', { title: name }) : t('Allow an external agent to read your tab “{title}”?', { title: name }),
-    detail: `${String(url).slice(0, 500)}\n\n${t('Web isolation is on, so the agents normally work in a separate session. This tab uses your own session: the agent will see what the page shows you, including what you see while signed in.')}`,
+    detail: `${String(url).slice(0, 500)}\n\n${t('Web isolation is on, so the agents normally work in a separate session. This tab uses your own session: the agent will see what the page shows you, including what you see while signed in.')}\n\n${t('The pages and domains you always allow are remembered: you can remove them in Settings > Tools.')}`,
     noLink: true,
+    signal: expiry.signal,
   })
+  clearTimeout(timer)
   if (owner) owner.flashFrame(false)
-  return ['once', 'page', 'no'][response] || 'no'
+  if (expiry.signal.aborted) return 'timeout'
+  return answers[response] || 'no'
 })
 // Le pagine del browser integrato seguono il tema del sistema operativo, non quello dell'app: con l'app in tema chiaro e il sistema scuro una pagina "scura" mostrava
 // testo chiaro su fondo bianco. Qui si fa sì che dichiarino lo stesso tema dell'app (prefers-color-scheme).
