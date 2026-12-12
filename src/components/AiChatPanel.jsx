@@ -1304,6 +1304,9 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
     let mcpOffer = { tools: [], problems: [] }
     if (project && !loose && api.mcp) { try { mcpOffer = await api.mcp.tools() } catch { /* senza servizi si lavora comunque */ } }
     const mcpTools = mcpOffer.tools || []
+    // Un servizio in uso che non risponde non deve passare sotto silenzio: lo vede anche l'utente, oltre al modello.
+    const unreachable = (mcpOffer.problems || []).filter((problem) => problem.error)
+    if (unreachable.length) setError(unreachable.map((problem) => t('The service “{name}” is not reachable: {error}', { name: problem.server, error: problem.error })).join('\n'))
     // Gli strumenti dell'assistente richiedono un progetto aperto: senza, restano tutti disattivati.
     const toolsOn = {
       mcp: mcpTools.length > 0,

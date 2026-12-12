@@ -24,11 +24,11 @@ const sections = [
   { id: 'tools', label: t('Tools'), icon: Hammer },
   { id: 'actions', label: t('Quick actions'), icon: Zap },
   { id: 'skills', label: t('Skills'), icon: Wand2 },
-  { id: 'services', label: t('Services'), icon: Puzzle },
   { id: 'passwords', label: t('Passwords'), icon: KeyRound },
   { id: 'associations', label: t('Associations'), icon: FileSymlink },
   { id: 'models', label: t('Local models'), icon: Cpu },
   { id: 'agents', label: t('Agents (MCP)'), icon: Plug },
+  { id: 'services', label: t('Services'), icon: Puzzle },
   { id: 'about', label: t('About'), icon: Info },
 ]
 
