@@ -19,7 +19,7 @@ The projects view lists the known projects with an avatar (the project's icon, o
 - **Any file.** Dragging, dropping and pasting accept every kind of file, not only the supported formats: the assistant can read what the app cannot open and turn it into a Markdown document.
 - **Folders** work like files: they can be dragged inside the tree, dropped from the file manager (copied with their content), copied, cut, and pasted.
 - **System clipboard.** Copy or cut in OpenWriter and paste in the file manager or another program, and the other way round. Dragging also hands files and folders to the system.
-- **DOCX and PDF originals.** A converted document keeps its original under it; deleting the document moves the original to the trash with it, and renaming or moving the document carries the original along.
+- **DOCX and PDF.** Opening one from the file list shows it as it is, read-only, and creates no file. The bar above it offers **Convert to Markdown** (it creates the `.md` with the same name next to it and switches to it; if one exists already, that one is opened and never overwritten) and, for a PDF, **View the PDF** (the PDF viewer in a browser tab). The assistant, when it needs to edit one, converts it by itself. A converted document keeps its original under it; deleting the document moves the original to the trash with it, and renaming or moving the document carries the original along.
 - Changes made by other programs (a file pasted, created, moved, or deleted) appear in the tree by themselves.
 - Confirmations (delete, move) use the application's own dialogs, not the system's.
 

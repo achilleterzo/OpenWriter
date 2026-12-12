@@ -62,7 +62,7 @@ const DocumentLink = Link.configure({ openOnClick: false }).extend({
   },
 })
 
-function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onExtractImages, findRequest, onReady, onDirty, onClean, onInteract, onCheckAi, onPendingRestored, onPendingChange, onNoteSelect, onBookmarkSelect, onStatus, onOpenLink, onSave, onDiscuss }) {
+function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onExtractImages, onConvert, onViewPdf, findRequest, onReady, onDirty, onClean, onInteract, onCheckAi, onPendingRestored, onPendingChange, onNoteSelect, onBookmarkSelect, onStatus, onOpenLink, onSave, onDiscuss }) {
   // Vista sorgente: il Markdown grezzo del documento in un campo di testo. È solo un modo di lavorare o copiare il testo:
   // note, assistente e ricerca restano sull'editor visuale, che si aggiorna man mano che si scrive.
   const [sourceOpen, setSourceOpen] = useState(false)
@@ -316,13 +316,21 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
 
   if (!editor) return null
 
+  // Originale DOCX/PDF in sola lettura: niente barra di modifica, solo i pulsanti di conversione.
+  const isOriginal = tab.readOnly && !tab.heldElsewhere && !tab.largeFile && /\.(docx|pdf)$/i.test(tab.sourcePath || '')
   return (
     <div className={active ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-      <DocumentToolbar editor={editor} onSave={onSave} dirty={tab.dirty} sourceOpen={sourceOpen} onToggleSource={toggleSource} aiScore={tab.aiScore} onCheckAi={onCheckAi} onCopySource={() => navigator.clipboard.writeText(sourceLatest.current)} onImage={pickImage} onLink={() => { editor.commands.focus(); setLinkRequest((value) => value + 1) }} onFind={() => { if (findOpen) closeFind(); else { setFindOpen(true); setFocusToken((value) => value + 1) } }} findOpen={findOpen} />
+      {!isOriginal && <DocumentToolbar editor={editor} onSave={onSave} dirty={tab.dirty} sourceOpen={sourceOpen} onToggleSource={toggleSource} aiScore={tab.aiScore} onCheckAi={onCheckAi} onCopySource={() => navigator.clipboard.writeText(sourceLatest.current)} onImage={pickImage} onLink={() => { editor.commands.focus(); setLinkRequest((value) => value + 1) }} onFind={() => { if (findOpen) closeFind(); else { setFindOpen(true); setFocusToken((value) => value + 1) } }} findOpen={findOpen} />}
       {tab.heldElsewhere && (
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-800 bg-amber-400/10 px-4 py-2 text-xs text-slate-200">
           <span>{t('This document is being edited in another window: here it is read-only and follows what is saved.')}</span>
           {onFocusOwner && <button type="button" className="rounded border border-amber-400/50 bg-amber-400/15 px-2 py-1 font-medium text-amber-300 transition hover:bg-amber-400/30" onClick={onFocusOwner}>{t('Bring that window to the front')}</button>}
+        </div>
+      )}
+      {isOriginal && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-800 bg-slate-800/60 px-4 py-2 text-xs text-slate-300">
+          {onConvert && <button type="button" className="rounded bg-accent-600 px-2 py-1 font-medium text-white transition hover:bg-accent-500" onClick={onConvert}>{t('Convert to Markdown')}</button>}
+          {onViewPdf && /\.pdf$/i.test(tab.sourcePath) && <button type="button" className="rounded border border-slate-600 px-2 py-1 font-medium text-slate-200 transition hover:bg-slate-700" onClick={onViewPdf}>{t('View the PDF')}</button>}
         </div>
       )}
       {tab.largeFile && (

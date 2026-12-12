@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Loader2, X } from 'lucide-react'
 import ActivityBar, { sideTabs } from './components/ActivityBar.jsx'
 import AiChatPanel from './components/AiChatPanel.jsx'
 import BrowserPane from './components/BrowserPane.jsx'
@@ -20,6 +20,7 @@ import MemoryPanel from './components/MemoryPanel.jsx'
 import WebReferencesPanel from './components/WebReferencesPanel.jsx'
 import { WEB_REFERENCES_CHANGED } from './lib/webReferences.js'
 import AboutDialog from './components/AboutDialog.jsx'
+import ExportDocumentsDialog from './components/ExportDocumentsDialog.jsx'
 import FirstRunModelsDialog from './components/FirstRunModelsDialog.jsx'
 import { SettingsActionsContext } from './components/SettingsActions.jsx'
 import { useDialogs } from './components/Dialogs.jsx'
@@ -1475,6 +1476,27 @@ export default function App() {
     }
   }, [tabs, editors])
 
+  // «Converti in Markdown» sull'originale DOCX/PDF aperto in sola lettura: si crea il Markdown con lo stesso nome (se esiste già, si apre quello, senza toccarlo)
+  // e la scheda passa a quel file (vedi l'effetto qui sopra, che salva appena l'editor è pronto).
+  const convertOriginal = useCallback(async (id) => {
+    const tab = latest.current.tabs.find((item) => item.id === id)
+    if (!tab?.sourcePath || !/\.(docx|pdf)$/i.test(tab.sourcePath)) return
+    const markdownPath = tab.sourcePath.replace(/\.[^.\\/]+$/, '.md')
+    // Il processo principale restituisce il Markdown già esistente con quel nome (da non sovrascrivere), altrimenti l'originale.
+    const found = await electronAPI.openDocumentPath(tab.sourcePath).catch(() => null)
+    if (!found) { setStatus(t('Could not open the file')); return }
+    if (found.format === 'markdown') { await workspaceRef.current.openLoaded(found); setStatus(t('A Markdown with this name already exists: it was opened')); return }
+    setTabs((current) => current.map((item) => (item.id === id ? { ...item, convertTo: markdownPath, readOnly: undefined } : item)))
+  }, [])
+  // Il PDF originale nel lettore del browser (scheda del browser con un indirizzo file://).
+  const viewPdfFile = useCallback((filePath) => {
+    const local = String(filePath).replace(/\\/g, '/').replace(/^\/+/, '')
+    workspaceRef.current.openBrowser(`file:///${encodeURI(local).replace(/#/g, '%23').replace(/\?/g, '%3F')}`)
+  }, [])
+  const viewPdf = useCallback((tab) => viewPdfFile(tab.sourcePath), [viewPdfFile])
+  // Dal pulsante della scheda del browser su un PDF locale: crea (o apre, se esiste già) il Markdown con lo stesso nome.
+  const convertPdfFromBrowser = useCallback((filePath) => { openFileRef.current?.(filePath, { asDocument: true }) }, [])
+
   const selectBookmark = useCallback((id) => {
     setActiveBookmarkId(id)
     setSideTab('bookmarks')
@@ -1547,7 +1569,9 @@ export default function App() {
     return electronAPI.onBrowserPointerDown(() => setContextMenu(null))
   }, [])
 
-  useDocumentFileCommands({ activeTab, getEditor, workspace, onStatusChange: setStatus, onSelectAll: selectAllInActivePane })
+  const [exportDocumentsOpen, setExportDocumentsOpen] = useState(false)
+  const openExportDocuments = useCallback(() => setExportDocumentsOpen(true), [])
+  useDocumentFileCommands({ activeTab, getEditor, workspace, onStatusChange: setStatus, onSelectAll: selectAllInActivePane, onExportDocuments: openExportDocuments })
 
   const openFileRef = useRef(null)
 
@@ -1688,8 +1712,12 @@ export default function App() {
   // `options`: { preview, permanent } valgono per le schede (vedi openDocument); il resto (es. { original }) va al processo principale.
   async function openFromExplorer(filePath, options) {
     const { preview, permanent, asDocument, ...ipcOptions } = options || {}
+    // L'assistente e gli agenti (`asDocument`) lavorano sul testo: per un DOCX/PDF serve un Markdown modificabile, che l'utente invece non ottiene finché non lo chiede.
+    if (asDocument) ipcOptions.convert = true
     // Un'immagine si apre nella scheda di visualizzazione, senza passare dal lettore dei documenti.
     if (isImageFile(filePath)) { workspace.openImage(filePath, { preview, permanent }); return }
+    // Un PDF si apre come anteprima nel lettore del browser; il Markdown si crea solo con «Converti in Markdown» (o se lo chiede l'assistente).
+    if (!asDocument && /\.pdf$/i.test(filePath)) { viewPdfFile(filePath); return }
     // Un file che non è un documento si apre nel lettore testuale; chi lavora sui documenti (l'assistente, gli agenti: `asDocument`) lo apre come prima.
     if (!asDocument && !DOCUMENT_FILE.test(filePath)) { await workspace.openText(filePath, { preview, permanent }); return }
     // Se la lettura (o la conversione di un DOCX/PDF) richiede tempo, dopo un attimo compare il riquadro di attesa.
@@ -1835,9 +1863,9 @@ export default function App() {
               : tab.kind === 'text'
               ? <TextPane key={tab.id} tab={tab} active={tab.id === activeTab?.id} findRequest={findRequest} lineNumbers={textLineNumbers} onToggleLineNumbers={toggleTextLineNumbers} onRegister={registerTextBuffer} onDirty={workspace.markDirty} onClean={workspace.markClean} onSave={async () => { if (await workspace.saveText(tab.id)) setStatus(t('Saved')) }} onInteract={workspace.promoteTab} onStatus={setStatus} />
               : tab.kind === 'browser'
-              ? <BrowserPane key={tab.id} tab={tab} active={tab.id === activeTab?.id} onRegister={registerBrowser} onTitle={workspace.setTitle} onStatus={setStatus} onScreenshot={() => setExplorerRefresh((value) => value + 1)} onRegion={sendRegionToChat} onOpenTab={(url, options) => workspace.openBrowser(url, { ...options, afterId: tab.id, isolated: Boolean(tab.isolated) })} onAskAboutText={(passage, newChat) => discussPassage(passage, { newChat })} onSaved={(saved) => { setExplorerRefresh((value) => value + 1); openFromExplorer(saved) }} webRefsVersion={webRefsVersion} onWebRefsChanged={() => setWebRefsVersion((value) => value + 1)} />
+              ? <BrowserPane key={tab.id} tab={tab} onConvertPdf={convertPdfFromBrowser} active={tab.id === activeTab?.id} onRegister={registerBrowser} onTitle={workspace.setTitle} onStatus={setStatus} onScreenshot={() => setExplorerRefresh((value) => value + 1)} onRegion={sendRegionToChat} onOpenTab={(url, options) => workspace.openBrowser(url, { ...options, afterId: tab.id, isolated: Boolean(tab.isolated) })} onAskAboutText={(passage, newChat) => discussPassage(passage, { newChat })} onSaved={(saved) => { setExplorerRefresh((value) => value + 1); openFromExplorer(saved) }} webRefsVersion={webRefsVersion} onWebRefsChanged={() => setWebRefsVersion((value) => value + 1)} />
               : (mountedTabs.current.has(tab.id) || tab.dirty || tab.pending)
-              ? <DocumentPane key={tab.id} tab={tab} project={project} onReopen={() => workspace.reopenTab(tab.id)} onOpenFull={() => workspace.openFull(tab.id)} onFocusOwner={tab.heldElsewhere ? () => electronAPI.documents?.focusOwner(tab.filePath) : null} onExtractImages={() => workspace.extractImages(tab.sourcePath)} onSave={async () => { if (await workspace.saveWithReview(tab.id)) setStatus(t('Saved')) }} onOpenLink={openLink} onStatus={setStatus} active={tab.id === activeTab.id} findRequest={findRequest} onReady={registerEditor} onDirty={workspace.markDirty} onClean={workspace.markClean} onInteract={workspace.promoteTab} onPendingRestored={workspace.clearPendingData} onPendingChange={workspace.pendingChanged} onCheckAi={() => workspace.requestAiCheck(tab.id)} onNoteSelect={selectNote} onBookmarkSelect={selectBookmark} onDiscuss={discussPassage} />
+              ? <DocumentPane key={tab.id} tab={tab} project={project} onReopen={() => workspace.reopenTab(tab.id)} onOpenFull={() => workspace.openFull(tab.id)} onFocusOwner={tab.heldElsewhere ? () => electronAPI.documents?.focusOwner(tab.filePath) : null} onExtractImages={() => workspace.extractImages(tab.sourcePath)} onConvert={() => convertOriginal(tab.id)} onViewPdf={() => viewPdf(tab)} onSave={async () => { if (await workspace.saveWithReview(tab.id)) setStatus(t('Saved')) }} onOpenLink={openLink} onStatus={setStatus} active={tab.id === activeTab.id} findRequest={findRequest} onReady={registerEditor} onDirty={workspace.markDirty} onClean={workspace.markClean} onInteract={workspace.promoteTab} onPendingRestored={workspace.clearPendingData} onPendingChange={workspace.pendingChanged} onCheckAi={() => workspace.requestAiCheck(tab.id)} onNoteSelect={selectNote} onBookmarkSelect={selectBookmark} onDiscuss={discussPassage} />
               : null))}
           </section>
           </div>
@@ -1890,10 +1918,11 @@ export default function App() {
             <span className="block text-xs text-slate-400">{t('You are using v{current}.', { current: appVersion })}</span>
           </div>
           <button type="button" className="shrink-0 rounded-md bg-accent-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-accent-500" onClick={() => electronAPI.openRelease(updateRelease.url)}>{t('Download latest build')}</button>
-          <button type="button" aria-label={t('Dismiss')} className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-50" onClick={() => setUpdateNoticeVisible(false)}>×</button>
+          <button type="button" aria-label={t('Dismiss')} title={t('Dismiss')} className="shrink-0 text-slate-400 transition hover:text-accent-400" onClick={() => setUpdateNoticeVisible(false)}><X size={20} /></button>
         </div>
       )}
       {modelsIntroOpen && <FirstRunModelsDialog onClose={closeModelsIntro} />}
+      {exportDocumentsOpen && <ExportDocumentsDialog onClose={() => setExportDocumentsOpen(false)} onDone={(result) => setStatus(t('Exported {count} documents to {path}', { count: result.files, path: result.path }))} />}
       {aboutOpen && <AboutDialog version={appVersion} release={updateRelease} checkOnOpen={aboutCheck} onCheck={() => checkForUpdate(false)} onClose={() => setAboutOpen(false)} />}
       {projectSettingsOpen && project && (
         <ProjectSettings
