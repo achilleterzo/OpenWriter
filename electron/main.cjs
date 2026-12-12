@@ -18,7 +18,7 @@ const { AsyncLocalStorage } = require('node:async_hooks')
 const { createMcpServersStore } = require('./mcp-servers-store.cjs')
 const { createPasswordStore, originOf, parseCapture, fillScript, CAPTURE_SCRIPT } = require('./browser-passwords.cjs')
 const { createMcpClient } = require('./mcp-client.cjs')
-const { createMcpService } = require('./mcp-service.cjs')
+const { createMcpService, slugOf, MAX_TOOLS_PER_SERVER } = require('./mcp-service.cjs')
 const mcpOauth = require('./mcp-oauth.cjs')
 const { cleanTemperature } = require('./temperature.cjs')
 const { createProjectsStore } = require('./projects.cjs')
@@ -43,6 +43,7 @@ const { createReferencesStore } = require('./project-references.cjs')
 const { webFolderOf } = require('./web-references.cjs')
 const projectPack = require('./project-pack.cjs')
 const { embedImages } = require('./markdown-embed.cjs')
+const { createDocumentExporter } = require('./export-documents.cjs')
 const { extractImages } = require('./markdown-extract.cjs')
 const fileClipboard = require('./file-clipboard.cjs')
 const { checkedPaths, writeLinksTo } = require('./project-links.cjs')
@@ -185,6 +186,8 @@ function textToHtml(text) {
 const documentExtensions = ['.md', '.markdown', '.mdown', '.docx', '.pdf']
 // Quel che l'albero dei file mostra: i documenti e le immagini (che si aprono in una scheda di visualizzazione).
 const listedExtensions = [...documentExtensions, ...IMAGE_EXTENSIONS]
+// Un PDF locale si può vedere in una scheda del browser (il lettore PDF di Chromium); nessun altro file locale.
+const PDF_FILE_URL = /^file:\/\/\/[^?#]*\.pdf(?:#.*)?$/i
 const hiddenDirectories = new Set(['node_modules', 'dist', 'out'])
 // File di testo aperti nel lettore testuale fuori dal progetto: solo quelli che l'utente ha scelto con la finestra di apertura (o che erano nella sessione).
 const userTextPaths = new Set()
@@ -939,9 +942,19 @@ function printableHtml(html) {
   </style></head><body>${html}</body></html>`
 }
 
+// Un indirizzo data: troppo lungo (molte immagini incorporate, o tanti documenti) non si carica (ERR_INVALID_URL): oltre questa soglia la pagina passa da un file temporaneo.
+const MAX_PRINT_DATA_URL = 1500000
 async function loadPrintable(html) {
   const printWindow = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
-  await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(printableHtml(html))}`)
+  const page = printableHtml(html)
+  const address = `data:text/html;charset=utf-8,${encodeURIComponent(page)}`
+  if (address.length <= MAX_PRINT_DATA_URL) await printWindow.loadURL(address)
+  else {
+    const file = path.join(require('node:os').tmpdir(), `openwriter-print-${require('node:crypto').randomUUID()}.html`)
+    await fs.writeFile(file, page, 'utf8')
+    printWindow.once('closed', () => { fs.rm(file, { force: true }).catch(() => {}) })
+    try { await printWindow.loadFile(file) } catch (error) { printWindow.close(); throw error }
+  }
   // Le immagini (anche quelle del progetto, servite da ow-file://) devono essere caricate prima di stampare.
   await printWindow.webContents.executeJavaScript('Promise.all(Array.from(document.images).map((image) => (image.complete ? 1 : new Promise((resolve) => { image.onload = image.onerror = resolve }))))')
   return printWindow
@@ -1084,7 +1097,7 @@ function createWindow(context) {
     webPreferences.contextIsolation = true
     webPreferences.sandbox = true
     if (!BROWSER_PARTITIONS.has(params.partition)) params.partition = BROWSER_PARTITION
-    if (params.src && !/^(https?:|about:blank)/i.test(params.src)) event.preventDefault()
+    if (params.src && !/^(https?:|about:blank)/i.test(params.src) && !PDF_FILE_URL.test(params.src)) event.preventDefault()
   })
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -1131,7 +1144,7 @@ ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs })
   textFiles.writeTextFile(target, String(text ?? ''), { eol: eol === 'crlf' ? 'crlf' : 'lf', bom: Boolean(bom) })
   return target
 })
-ipcMain.handle('document:open-path', async (_event, filePath, { original = false } = {}) => {
+ipcMain.handle('document:open-path', async (_event, filePath, { original = false, convert = false } = {}) => {
   // Un documento collegato al progetto sta fuori dalla sua cartella ma si apre (e si modifica) lì dov'è.
   const target = linksStore.has(filePath) ? path.resolve(filePath) : resolveInProject(filePath)
   const stats = await fs.stat(target).catch(() => null)
@@ -1141,10 +1154,13 @@ ipcMain.handle('document:open-path', async (_event, filePath, { original = false
   // L'originale (DOCX/PDF) sotto un Markdown si apre così com'è, in sola lettura, senza convertirlo.
   if (original) return { ...document, readOnly: true }
   if (document.format === 'markdown') return document
-  // DOCX e PDF del progetto diventano subito un Markdown con lo stesso nome, così l'assistente può lavorarci: se esiste già, si apre quello.
+  // Se il DOCX/PDF ha già un Markdown con lo stesso nome (fatto dall'utente), si apre quello.
   const markdownPath = target.replace(/\.[^.\\/]+$/, '.md')
   if (fsSync.existsSync(markdownPath)) return readDocument(markdownPath)
-  return { ...document, convertTo: markdownPath }
+  // L'utente che apre un DOCX/PDF lo vede com'è, in sola lettura, e non si crea nessun file: la conversione la sceglie lui («Converti in Markdown»).
+  // Chi ci lavora sopra (l'assistente, gli agenti: `convert`) ha bisogno di un Markdown modificabile con lo stesso nome, che si crea subito.
+  if (convert) return { ...document, convertTo: markdownPath }
+  return { ...document, readOnly: true }
 })
 ipcMain.handle('document:reopen', (_event, filePath) => readSessionDocument(filePath))
 // L'insieme dei documenti che questa finestra vuole modificare: → { refused } (quelli che un'altra finestra sta già modificando). Chiamata a ogni cambio delle schede.
@@ -2333,6 +2349,25 @@ ipcMain.handle('tools:move-path', async (_event, { from, to } = {}) => {
   applyImageMove(imagePlan)
   return { from: source.target, to: destination.target, path: destination.relative }
 })
+// Più documenti Markdown del progetto in un solo PDF o DOCX (strumento dell'assistente): il file nuovo sta nel progetto e non ne sovrascrive uno esistente.
+const documentExporter = createDocumentExporter({
+  resolvePath: (relativePath) => projectTools.resolvePath(relativePath),
+  renderPdf: (html, filePath) => exportPdf(html, filePath),
+  renderDocx: (html, title) => require('html-to-docx')(`<html><body>${html}</body></html>`, null, { title }),
+})
+ipcMain.handle('tools:export-documents', (_event, request = {}) => documentExporter.exportDocuments({ ...request, tocTitle: t('Contents') }))
+// Dalla finestra «Esporta più documenti»: l'utente ha scelto i file e il loro ordine; il file nuovo lo sceglie con la finestra di salvataggio del sistema (che chiede conferma se esiste già).
+ipcMain.handle('document:export-documents', async (_event, { files, format, title, toc, pageBreaks } = {}) => {
+  const extension = format === 'docx' ? '.docx' : '.pdf'
+  const targetPath = await chooseSavePath({
+    defaultPath: startingPath(`${exportName(title || t('Documents'))}${extension}`, windowContext.project ? path.join(windowContext.project, 'x.md') : null),
+    filters: [format === 'docx' ? { name: 'Word', extensions: ['docx'] } : { name: 'PDF', extensions: ['pdf'] }],
+  })
+  if (!targetPath) return null
+  const output = new RegExp(`\\${extension}$`, 'i').test(targetPath) ? targetPath : `${targetPath}${extension}`
+  const result = await documentExporter.exportDocuments({ files, absoluteOutput: output, title, toc: toc === true, pageBreaks: pageBreaks !== false, tocTitle: t('Contents') })
+  return { path: result.absolute, files: result.files.length, missingImages: result.missingImages.length }
+})
 ipcMain.handle('tools:create-directory', (_event, relativePath) => projectTools.createDirectory(relativePath))
 ipcMain.handle('tools:create-file', (_event, { path: relativePath, content } = {}) => projectTools.createFile(relativePath, content))
 // Dal file manager: nuova cartella, nuovo documento Markdown vuoto (type 'file') o nuovo file di testo vuoto (type 'text': .txt se manca l'estensione, altrimenti
@@ -2526,7 +2561,7 @@ ipcMain.handle('workspace:reveal-path', (_event, target) => { shell.showItemInFo
 ipcMain.handle('workspace:list-directory', (_event, directory) => listDirectory(directory))
 // Tutti i documenti Markdown del progetto (percorsi assoluti), per proporli mentre si scrive un collegamento.
 const MAX_LINKABLE_DOCUMENTS = 5000
-ipcMain.handle('workspace:list-documents', async () => {
+const listProjectDocuments = async (extensions = ['.md', '.markdown', '.mdown']) => {
   if (!windowContext.project) return []
   const found = []
   const walk = async (directory) => {
@@ -2538,13 +2573,21 @@ ipcMain.handle('workspace:list-documents', async () => {
       const full = path.join(directory, entry.name)
       if (entry.isDirectory()) {
         if (!hiddenDirectories.has(entry.name)) await walk(full)
-      } else if (['.md', '.markdown', '.mdown'].includes(path.extname(entry.name).toLowerCase())) {
+      } else if (extensions.includes(path.extname(entry.name).toLowerCase())) {
         found.push(full)
       }
     }
   }
   await walk(windowContext.project)
   return found
+}
+ipcMain.handle('workspace:list-documents', () => listProjectDocuments())
+// I documenti che si possono unire in un'esportazione (percorsi relativi al progetto, ordinati), per la finestra «Esporta più documenti».
+ipcMain.handle('document:export-candidates', async () => {
+  const project = windowContext.project
+  if (!project) return { project: null, files: [] }
+  const files = (await listProjectDocuments(['.md', '.markdown', '.mdown', '.txt'])).map((file) => path.relative(project, file).split(path.sep).join('/'))
+  return { project, files: files.sort((left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' })) }
 })
 // Le immagini incorporate nel testo (data:, per esempio quelle di un PDF o di un DOCX aperto) diventano file nella cartella images/ accanto al documento:
 // il Markdown resta leggibile e le immagini seguono il documento. Il nome deriva dal contenuto, quindi salvare più volte non crea doppioni.
@@ -2699,12 +2742,19 @@ ${detail}`,
     })
     return response === 0
   }
-  mcpParts = { store, client, service: createMcpService({ store, client, confirm, oauth: mcpOauth, openExternal: (url) => (/^https:\/\//.test(url) ? shell.openExternal(url) : false), log: (message) => aiProviders.log?.(message) }) }
+  mcpParts = { store, client, service: createMcpService({ store, client, confirm, eagerLimit: () => aiProviders.getSettings().mcpEagerTools, oauth: mcpOauth, openExternal: (url) => (/^https:\/\//.test(url) ? shell.openExternal(url) : false), log: (message) => aiProviders.log?.(message) }) }
   return mcpParts
 }
 const mcpProject = (directory) => (directory ? path.resolve(String(directory)) : windowContext.project)
 const mcpKeys = (id) => [`g:${id}`, `p:${id}`]
-ipcMain.handle('mcp:list', (_event, { directory } = {}) => mcp().store.list(mcpProject(directory)))
+// Ogni server porta anche il prefisso con cui l'assistente ne vede gli strumenti («prefisso__strumento»).
+ipcMain.handle('mcp:list', (_event, { directory } = {}) => {
+  const data = mcp().store.list(mcpProject(directory))
+  const withSlug = (server) => ({ ...server, slug: slugOf(server.name) })
+  return { ...data, toolLimit: Math.min(MAX_TOOLS_PER_SERVER, aiProviders.getSettings().mcpEagerTools), global: data.global.map(withSlug), project: data.project.map(withSlug) }
+})
+// Controlla se i server rispondono (e ne rilegge gli strumenti): la schermata si aggiorna a ogni esito.
+ipcMain.handle('mcp:check-server', (_event, { directory = null, id } = {}) => mcp().service.check(directory ? mcpProject(directory) : windowContext.project, id))
 ipcMain.handle('mcp:save-server', async (_event, { directory = null, server, credentials } = {}) => {
   const { store, service } = mcp()
   const saved = store.save({ project: directory ? mcpProject(directory) : null, server, credentials })
@@ -2718,6 +2768,7 @@ ipcMain.handle('mcp:remove-server', async (_event, { directory = null, id } = {}
   await Promise.all(mcpKeys(id).map((key) => service.forget(key)))
   return removed
 })
+ipcMain.handle('mcp:set-project-tools', (_event, { directory, id, names } = {}) => mcp().store.setProjectTools(mcpProject(directory), id, names))
 ipcMain.handle('mcp:set-use', (_event, { directory, ids } = {}) => mcp().store.setUse(mcpProject(directory), ids))
 // La conferma arriva dall'utente che ha visto comando o indirizzo per intero (la schermata lo mostra), mai da un'azione dell'assistente.
 ipcMain.handle('mcp:trust-server', (_event, { directory, id } = {}) => mcp().store.trust(mcpProject(directory), id))
@@ -2838,7 +2889,7 @@ app.on('web-contents-created', (_event, contents) => {
     if (/^https?:/i.test(url)) events.toHostOf(contents, 'browser:open-tab', { contentsId: contents.id, url, background: disposition === 'background-tab' })
     return { action: 'deny' }
   })
-  contents.on('will-navigate', (event, url) => { if (!/^(https?:|about:blank)/i.test(url)) event.preventDefault() })
+  contents.on('will-navigate', (event, url) => { if (!/^(https?:|about:blank)/i.test(url) && !PDF_FILE_URL.test(url)) event.preventDefault() })
   watchPasswordForms(contents)
   // Un clic (o la rotella) dentro la pagina non arriva alla finestra dell'app: la si avvisa, così i menu aperti si chiudono come con un clic altrove.
   contents.on('input-event', (_event, input) => {

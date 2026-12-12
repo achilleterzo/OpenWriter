@@ -47,6 +47,7 @@ Depending on the enabled settings, the assistant can:
 - Save a web page into the project as a Markdown copy and refresh it later (`save_web_reference`, `refresh_web_reference`).
 - Hand an exploration to the research assistant, a second model that searches and reads the project on its own and returns a short report with paths and line numbers.
 - Create directories and new Markdown or text files without overwriting existing files.
+- Put several documents together into one PDF or Word file (for example a book or a report made of chapters): you give the files and their order, and the assistant creates the new file in the project, each document on a new page. It uses the saved files on disk, so save your open documents first. It can also add a title page and a table of contents. You can do the same yourself with File > Export several documents…, where you pick the documents from the list of the project and put them in order by dragging them or with the arrows.
 - Edit open documents (replace or insert text, or rewrite the whole document), with every change undoable.
 - Add, update, and remove anchored notes and suggested replacements.
 - Save and recall project memory.

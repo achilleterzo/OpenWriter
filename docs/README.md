@@ -199,6 +199,7 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
   - [markdown-plain.cjs.md](reference/electron/markdown-plain.cjs.md) ([markdown-plain.cjs](../electron/markdown-plain.cjs)) — Plain text of a document, for anchoring quotations
   - [markdown-tokens.cjs.md](reference/electron/markdown-tokens.cjs.md) ([markdown-tokens.cjs](../electron/markdown-tokens.cjs)) — Markdown tokenizer with the editor's extensions
   - [markdown-images.cjs.md](reference/electron/markdown-images.cjs.md) ([markdown-images.cjs](../electron/markdown-images.cjs)) — Images of a document found and rewritten through the tokens
+  - [export-documents.cjs.md](reference/electron/export-documents.cjs.md) ([export-documents.cjs](../electron/export-documents.cjs)) — Several Markdown documents into one PDF or DOCX (assistant tool)
   - [markdown-embed.cjs.md](reference/electron/markdown-embed.cjs.md) ([markdown-embed.cjs](../electron/markdown-embed.cjs)) — Self-contained Markdown export with embedded images
   - [markdown-extract.cjs.md](reference/electron/markdown-extract.cjs.md) ([markdown-extract.cjs](../electron/markdown-extract.cjs)) — The reverse: base64 images become files beside the document
   - [openai-chat.cjs.md](reference/electron/openai-chat.cjs.md) ([openai-chat.cjs](../electron/openai-chat.cjs)) — Codec of the OpenAI-compatible chat protocol: request body, messages and stream reading
