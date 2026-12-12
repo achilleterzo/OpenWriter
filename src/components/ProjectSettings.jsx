@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bot, Camera, Check, FolderCog, Palette, Puzzle, SlidersHorizontal, Wand2, Wrench, X, Zap } from 'lucide-react'
+import { Bot, Camera, Check, FolderCog, Hammer, Palette, Puzzle, SlidersHorizontal, Wand2, Wrench, X, Zap } from 'lucide-react'
 import { ProjectAvatar } from './ProjectIcon.jsx'
 import SkillsManager from './SkillsManager.jsx'
 import { ProjectQuickActions } from './QuickActionsSettings.jsx'
@@ -16,10 +16,10 @@ import { samePath } from '../lib/pathCompare.js'
 import { SettingsHeaderActions } from './SettingsActions.jsx'
 import SettingsShell from './SettingsShell.jsx'
 import { t } from '../i18n/index.js'
-import { toolOptions } from '../lib/toolOptions.js'
 import { generalWebIsolation, resolveWebIsolation } from '../lib/webIsolation.js'
 import { getPreference } from '../lib/preferences.js'
 import Switch from './Switch.jsx'
+import { FieldGroup, SwitchRow, ToolSwitches, WebIsolationFields } from './AssistantToolsFields.jsx'
 
 const electronAPI = window.electronAPI
 const languages = ['Italiano', 'English', 'Español', 'Français', 'Deutsch', 'Português']
@@ -95,6 +95,7 @@ const sections = [
   { id: 'general', label: t('General'), icon: SlidersHorizontal },
   { id: 'appearance', label: t('Appearance'), icon: Palette },
   { id: 'ai', label: 'AI', icon: Bot },
+  { id: 'tools', label: t('Tools'), icon: Hammer },
   { id: 'actions', label: t('Quick actions'), icon: Zap },
   { id: 'skills', label: t('Skills'), icon: Wand2 },
   { id: 'services', label: t('Services'), icon: Puzzle },
@@ -314,23 +315,25 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
 
         <ParameterSlider id="project-temperature" label={t('Temperature in this project')} value={form.temperature} inherited={generalTemperature} onChange={(value) => update({ temperature: value })} min={TEMPERATURE_MIN} max={TEMPERATURE_MAX} step={TEMPERATURE_STEP} format={formatTemperature} />
 
-        <fieldset className="grid gap-3 rounded-lg border border-slate-800 p-4">
-          <legend className="px-1 text-sm text-slate-300">{t('Assistant tools in this project')}</legend>
-          {toolOptions.map(({ key, label, help }) => (
-            <label key={key} className="flex items-start gap-3 text-sm text-slate-300">
-              <Switch checked={toolOn(key)} onChange={(value) => setTool(key, value)} />
-              <span>{label}<span className="block text-xs text-slate-500">{help}</span></span>
-            </label>
-          ))}
-          <label className="flex items-start gap-3 border-t border-slate-800 pt-3 text-sm text-slate-300">
-            <Switch checked={approveOn} onChange={(value) => update({ autoApprove: value === generalApprove ? '' : value ? 'on' : 'off' })} />
-            <span>{t('Approve the assistant\'s edits for me')}<span className="block text-xs text-slate-500">{t('“Approve for me”: when the work is done the assistant\'s edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history.')}</span></span>
-          </label>
-          <label className="flex items-start gap-3 border-t border-slate-800 pt-3 text-sm text-slate-300">
-            <Switch checked={isolationOn} onChange={(value) => update({ webIsolation: value === generalIsolation ? '' : value ? 'on' : 'off' })} />
-            <span>{t('Web isolation in this project')}<span className="block text-xs text-slate-500">{t('The assistant and external agents (MCP) browse in a separate, empty session, without your cookies, sign-ins or saved passwords. Off: they browse with your browser\'s session, including the sites where you are signed in. Applies to the tabs they open from now on.')}</span></span>
-          </label>
-        </fieldset>
+        </div>
+      )}
+      {section === 'tools' && (
+        <div className="grid grid-cols-1 gap-5">
+        <FieldGroup legend={t('Tools')} help={t('Each switch starts from the general settings (Settings → Tools); changing it applies to this project only.')}>
+          <ToolSwitches isOn={toolOn} onChange={setTool} />
+        </FieldGroup>
+        <FieldGroup legend={t('Web isolation')}>
+          <WebIsolationFields
+            inProject
+            checked={isolationOn}
+            onChange={(value) => update({ webIsolation: value === generalIsolation ? '' : value ? 'on' : 'off' })}
+            label={t('Browse in a separate session in this project')}
+            help={t('The assistant and external agents (MCP) browse in a separate, empty session, without your cookies, sign-ins or saved passwords. Off: they browse with your browser\'s session, including the sites where you are signed in. Applies to the tabs they open from now on.')}
+          />
+        </FieldGroup>
+        <FieldGroup legend={t('Edits and steps')} help={t('The reasoning with the tools, the step limit and the automatic continuation are the same for every project: Settings → Tools.')}>
+          <SwitchRow checked={approveOn} onChange={(value) => update({ autoApprove: value === generalApprove ? '' : value ? 'on' : 'off' })} label={t('Approve the assistant\'s edits for me')} help={t('“Approve for me”: when the work is done the assistant\'s edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history.')} />
+        </FieldGroup>
         </div>
       )}
       {section === 'actions' && (

@@ -120,7 +120,7 @@ const GROUP_HELP = {
 function disabledNotice(disabled) {
   const list = (Array.isArray(disabled) ? disabled : []).filter((item) => GROUP_HELP[item.group])
   if (!list.length) return ''
-  return `The user has turned off these tools in Settings → AI: ${list.map((item) => `"${item.label}" (${GROUP_HELP[item.group]})`).join('; ')}. If the task needs one of them, do not pretend to do it and do not work around it: tell the user which option to turn on in Settings → AI (name it exactly as written here) and that you will go on afterwards.`
+  return `The user has turned off these tools in Settings → Tools: ${list.map((item) => `"${item.label}" (${GROUP_HELP[item.group]})`).join('; ')}. If the task needs one of them, do not pretend to do it and do not work around it: tell the user which option to turn on in Settings → Tools (name it exactly as written here) and that you will go on afterwards.`
 }
 
 // I parametri di uno strumento MCP come righe di testo, dallo schema JSON del server.
