@@ -147,6 +147,19 @@ test('mcp: la credenziale arriva al processo del server come variabile d\'ambien
   const result = await service.tools(project)
   assert.ok(result.problems.some((problem) => problem.server === 'Broken' && problem.error), 'un server che si chiude subito è un problema, non un blocco')
   assert.ok(result.tools.length >= 1, 'gli altri server restano')
+
+  // L'esito di ogni collegamento resta salvato: strumenti già letti per il server che risponde, errore per quello spento (con gli strumenti di prima).
+  const listed = store.list(project).project
+  const okStatus = listed.find((server) => server.id === saved.id).status
+  assert.equal(okStatus.ok, true)
+  assert.ok(okStatus.tools.some((tool) => tool.name === 'echo'), 'gli strumenti letti si conservano per le impostazioni')
+  const badStatus = listed.find((server) => server.id === broken.id).status
+  assert.equal(badStatus.ok, false)
+  assert.ok(badStatus.error)
+  assert.equal(await service.check(project, broken.id), true)
+  assert.equal(store.list(project).project.find((server) => server.id === broken.id).status.ok, false)
+  store.remove({ project, id: broken.id })
+  assert.equal(store.list(project).project.some((server) => server.id === broken.id), false)
 })
 
 test('mcp-client: un avvio con la vecchia configurazione non si presta a chi ne ha una nuova', async () => {
@@ -167,4 +180,72 @@ test('mcp-client: un avvio con la vecchia configurazione non si presta a chi ne 
   assert.deepEqual(opened, ['old', 'new'], 'la configurazione nuova ha aperto il suo collegamento')
   assert.equal(client.openConnections(), 1, 'resta solo quello nuovo')
   await client.closeAll()
+})
+
+test('mcp-client: una sessione dimenticata dal server si riapre e la richiesta si ripete una volta', async () => {
+  let opened = 0
+  class FakeClient {
+    constructor() { this.id = (opened += 1) }
+    async connect() {}
+    async close() {}
+    async listTools() { if (this.id === 1) throw new Error('Streamable HTTP error: Error POSTing to endpoint: {"error":"MCP session not found"}'); return { tools: [{ name: 'a' }] } }
+  }
+  const client = createMcpClient({ loadSdkImpl: () => ({ Client: FakeClient, stdio: {}, http: class {} }) })
+  const entry = { key: 'g:x', hash: 'h', server: { type: 'http', url: 'http://127.0.0.1:1/mcp' }, headers: {} }
+  assert.deepEqual((await client.listTools(entry)).map((tool) => tool.name), ['a'])
+  assert.equal(opened, 2, 'la connessione scaduta è stata sostituita')
+})
+
+test('mcp: un progetto sceglie gli strumenti di un server del computer al posto della selezione generale', async (context) => {
+  const { store, project } = setup()
+  const client = createMcpClient()
+  context.after(() => client.closeAll())
+  const service = createMcpService({ store, client, confirm: async () => true })
+  const global = store.save({ server: stdio({ name: 'Shared', enabledTools: ['echo', 'write'] }), credentials: { env: { FAKE_TOKEN: 'tok' } } })
+  store.setUse(project, [global.id])
+  const names = async () => (await service.tools(project)).tools.map((tool) => tool.name).sort()
+  assert.deepEqual(await names(), ['shared__echo', 'shared__write'], 'senza scelta del progetto vale quella generale')
+  assert.equal(store.list(project).global[0].projectTools, null)
+
+  store.setProjectTools(project, global.id, ['echo'])
+  assert.deepEqual(await names(), ['shared__echo'])
+  await assert.rejects(service.call(project, 'shared__write', {}), /not available/)
+  const listed = store.list(project).global[0]
+  assert.deepEqual(listed.projectTools, ['echo'])
+  assert.deepEqual(listed.effectiveTools, ['echo'])
+  assert.deepEqual(listed.enabledTools, ['echo', 'write'], 'la selezione generale non cambia')
+  assert.deepEqual(store.list(null).global[0].effectiveTools, ['echo', 'write'], 'fuori dal progetto vale la generale')
+
+  store.setProjectTools(project, global.id, [])
+  assert.deepEqual(await names(), [], 'una scelta vuota non offre nulla')
+  store.setProjectTools(project, global.id, null)
+  assert.deepEqual(await names(), ['shared__echo', 'shared__write'])
+  assert.equal(JSON.parse(fs.readFileSync(path.join(project, '.ow', 'mcp.json'), 'utf8')).tools, undefined)
+  assert.throws(() => store.setProjectTools(project, 'nope-nope', []), /not found/)
+})
+
+test('mcp: un servizio con molti strumenti accesi si offre a richiesta (elenca e chiama), con le stesse regole di conferma', async (context) => {
+  const { store, project } = setup()
+  const client = createMcpClient()
+  context.after(() => client.closeAll())
+  const asked = []
+  const service = createMcpService({ store, client, confirm: async (request) => { asked.push(request.tool); return true }, eagerLimit: () => 2 })
+  const saved = store.save({ project, server: stdio({ name: 'Big', enabledTools: ['echo', 'write', 'big', 'fail'] }), credentials: { env: { FAKE_TOKEN: 't' } } })
+  store.trust(project, saved.id)
+  const offered = await service.tools(project)
+  assert.deepEqual(offered.tools.map((tool) => tool.name).sort(), ['big__call_tool', 'big__list_tools'], 'due strumenti al posto di quattro')
+
+  const all = await service.call(project, 'big__list_tools', {})
+  assert.match(all, /4 of 4 tools/)
+  assert.match(all, /- echo/)
+  assert.doesNotMatch(all, /- env/, "uno strumento spento non si elenca")
+  assert.match(await service.call(project, 'big__list_tools', { query: 'echo' }), /1 of 4 tools/)
+  assert.match(await service.call(project, 'big__list_tools', { tool: 'echo' }), /Parameters \(JSON schema\)/)
+  await assert.rejects(service.call(project, 'big__list_tools', { tool: 'env' }), /No tool named/)
+
+  assert.ok((await service.call(project, 'big__call_tool', { tool: 'echo', arguments: { text: 'ciao' } })).includes('ciao'))
+  assert.deepEqual(asked, [], 'echo si dichiara di sola lettura: nessuna conferma')
+  await service.call(project, 'big__call_tool', { tool: 'write', arguments: { value: 'x' } })
+  assert.deepEqual(asked, ['write'], 'uno strumento che può modificare chiede conferma anche dal "call_tool"')
+  await assert.rejects(service.call(project, 'big__call_tool', { tool: 'env', arguments: {} }), /not available/, 'uno strumento non acceso non si chiama')
 })

@@ -3,7 +3,10 @@
  * Decide quali strumenti il modello vede (server in uso, fidati, con credenziali, e solo quelli accesi dall'utente), come si chiamano,
  * quando serve chiedere conferma prima di una chiamata e quanto può essere lungo un risultato.
  */
+// Fino a questo numero di strumenti accesi un servizio si offre per intero; oltre, l'assistente li elenca a richiesta (due strumenti: elenca e chiama).
 const MAX_TOOLS_PER_SERVER = 30
+const DEFAULT_EAGER_TOOLS = 15
+const MAX_LISTED_TOOLS = 200
 const MAX_RESULT_CHARS = 20000
 const MAX_DESCRIPTION_CHARS = 1000
 const MAX_SCHEMA_CHARS = 6000
@@ -23,7 +26,7 @@ function toolName(slug, tool) {
  */
 const needsConfirmation = (server, tool) => server.alwaysAsk === true || tool.readOnly !== true
 
-function createMcpService({ store, client, confirm, oauth = null, openExternal = async () => {}, log = () => {} }) {
+function createMcpService({ store, client, confirm, oauth = null, openExternal = async () => {}, log = () => {}, eagerLimit = () => DEFAULT_EAGER_TOOLS }) {
   // Rinnovi del token in corso, per server: due richieste insieme ne aspettano uno solo.
   const refreshing = new Map()
 
@@ -54,9 +57,45 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
   async function toolsOf(entry) {
     const cached = listed.get(entry.key)
     if (cached && cached.hash === entry.hash && Date.now() - cached.at < 5 * 60 * 1000) return cached.tools
-    const tools = await client.listTools(entry)
+    let tools
+    try {
+      tools = await client.listTools(entry)
+    } catch (error) {
+      // Ogni collegamento lascia il suo esito: le impostazioni mostrano se il server risponde.
+      store.setStatus?.(entry.server.id, { error: error.message || 'The server could not be reached' })
+      throw error
+    }
     listed.set(entry.key, { hash: entry.hash, at: Date.now(), tools })
+    store.setStatus?.(entry.server.id, { tools: tools.map((tool) => ({ name: tool.name, description: tool.description.slice(0, 300), readOnly: tool.readOnly })) })
     return tools
+  }
+
+  // Chiede conferma quando serve, chiama lo strumento e accorcia il risultato.
+  async function runTool(entry, tool, args) {
+    if (needsConfirmation(entry.server, tool)) {
+      const allowed = await confirm({ server: entry.server.name, tool: tool.name, args, readOnly: tool.readOnly, alwaysAsk: entry.server.alwaysAsk })
+      if (!allowed) throw new Error('The user did not allow this call. Do not retry it; ask the user how to proceed if the task needs it.')
+    }
+    const { text, isError } = await client.callTool(entry, tool.name, args)
+    const clipped = text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n[…result cut at ${MAX_RESULT_CHARS} characters]` : text
+    if (isError) throw new Error(clipped || 'The tool reported an error')
+    return clipped || '(no output)'
+  }
+
+  // L'elenco a richiesta degli strumenti accesi di un servizio: tutti (nome e riga di descrizione), quelli che corrispondono a una ricerca, o i parametri di uno.
+  function listServiceTools(entry, available, { query, tool: wanted } = {}) {
+    const chosen = available.filter((item) => entry.server.enabledTools.includes(item.name))
+    if (wanted !== undefined && wanted !== null && wanted !== '') {
+      const found = chosen.find((item) => item.name === String(wanted))
+      if (!found) throw new Error(`No tool named "${wanted}" in this service: call the list without "tool" to see them.`)
+      const schema = JSON.stringify(found.inputSchema)
+      return `${found.name}${found.readOnly ? ' (only reads)' : ' (may change things: the user is asked first)'}\n${found.description}\nParameters (JSON schema): ${schema.length > MAX_SCHEMA_CHARS ? `${schema.slice(0, MAX_SCHEMA_CHARS)}…` : schema}`
+    }
+    const words = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    const matching = words.length ? chosen.filter((item) => words.every((word) => `${item.name} ${item.description}`.toLowerCase().includes(word))) : chosen
+    if (!matching.length) return `No tool matches "${query}". The service has ${chosen.length} tools: call the list without "query" to see them all.`
+    const lines = matching.slice(0, MAX_LISTED_TOOLS).map((item) => `- ${item.name}${item.readOnly ? '' : ' (may change things)'}: ${item.description.replace(/\s+/g, ' ').slice(0, 160)}`)
+    return `${matching.length} of ${chosen.length} tools:\n${lines.join('\n')}\nFor the parameters of one, call this list with "tool". To use one, call the "call_tool" of this service.`
   }
 
   return {
@@ -80,7 +119,30 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
         let slug = slugOf(server.name)
         for (let n = 2; slugs.has(slug); n += 1) slug = `${slugOf(server.name).slice(0, 17)}_${n}`
         slugs.add(slug)
-        for (const tool of available.filter((item) => server.enabledTools.includes(item.name)).slice(0, MAX_TOOLS_PER_SERVER)) {
+        const chosen = available.filter((item) => server.enabledTools.includes(item.name))
+        const limit = Math.min(MAX_TOOLS_PER_SERVER, Math.max(1, Math.round(Number(eagerLimit())) || DEFAULT_EAGER_TOOLS))
+        if (chosen.length > limit) {
+          // Servizio grande: invece di mandare al modello tutti gli schemi a ogni messaggio, due strumenti: uno elenca (per nome o ricerca, o i parametri di uno), l'altro chiama.
+          const listName = toolName(slug, 'list_tools')
+          const callName = toolName(slug, 'call_tool')
+          table.set(listName, { entry, meta: 'list' })
+          table.set(callName, { entry, meta: 'call' })
+          tools.push({
+            name: listName,
+            server: server.name,
+            readOnly: true,
+            description: `[${server.name}] This service has ${chosen.length} tools, not listed one by one. Lists them (name and short description); pass "query" to search them, or "tool" to get the full description and parameters of one. Then use ${callName}.`,
+            inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Optional words to search in the names and descriptions of the tools' }, tool: { type: 'string', description: 'Optional name of one tool: returns its full description and parameters' } } },
+          }, {
+            name: callName,
+            server: server.name,
+            readOnly: false,
+            description: `[${server.name}] Calls a tool of this service by its name (see ${listName}); "arguments" are the parameters of that tool.`,
+            inputSchema: { type: 'object', properties: { tool: { type: 'string', description: 'The name of the tool, as given by the list' }, arguments: { type: 'object', description: 'The parameters of the tool', additionalProperties: true } }, required: ['tool'] },
+          })
+          continue
+        }
+        for (const tool of chosen) {
           let name = toolName(slug, tool.name)
           for (let n = 2; table.has(name); n += 1) name = `${toolName(slug, tool.name).slice(0, MAX_NAME_CHARS - 3)}_${n}`
           const oversized = JSON.stringify(tool.inputSchema).length > MAX_SCHEMA_CHARS
@@ -94,6 +156,10 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
           })
         }
       }
+      // Servizi del computer con strumenti accesi che questo progetto non usa: l'assistente lo sa e può dirlo all'utente, invece di sembrare che non esistano.
+      for (const server of store.list(project).global) {
+        if (server.effectiveTools.length && !store.active(project).some((entry) => entry.server.id === server.id)) problems.push({ server: server.name, state: 'not-used' })
+      }
       tables.set(project, table)
       return { tools, problems }
     },
@@ -103,16 +169,17 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
       let found = tables.get(project)?.get(name)
       if (!found) { await this.tools(project); found = tables.get(project)?.get(name) }
       if (!found) throw new Error(`Tool not available: ${name}`)
-      const { entry, tool } = found
-      if (!entry.server.enabledTools.includes(tool.name)) throw new Error(`Tool not available: ${name}`)
-      if (needsConfirmation(entry.server, tool)) {
-        const allowed = await confirm({ server: entry.server.name, tool: tool.name, args, readOnly: tool.readOnly, alwaysAsk: entry.server.alwaysAsk })
-        if (!allowed) throw new Error('The user did not allow this call. Do not retry it; ask the user how to proceed if the task needs it.')
+      const { entry, meta } = found
+      let { tool } = found
+      const given = args && typeof args === 'object' ? args : {}
+      if (meta === 'list') return listServiceTools(entry, await toolsOf(entry), given)
+      if (meta === 'call') {
+        tool = (await toolsOf(entry)).find((item) => item.name === String(given.tool ?? ''))
+        if (!tool || !entry.server.enabledTools.includes(tool.name)) throw new Error(`Tool not available: ${given.tool}. Use the list tool of this service to see the ones you can call.`)
+        return runTool(entry, tool, given.arguments && typeof given.arguments === 'object' ? given.arguments : {})
       }
-      const { text, isError } = await client.callTool(entry, tool.name, args)
-      const clipped = text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n[…result cut at ${MAX_RESULT_CHARS} characters]` : text
-      if (isError) throw new Error(clipped || 'The tool reported an error')
-      return clipped || '(no output)'
+      if (!entry.server.enabledTools.includes(tool.name)) throw new Error(`Tool not available: ${name}`)
+      return runTool(entry, tool, given)
     },
 
     /** Prova un server e ne elenca gli strumenti, per le impostazioni. Un server di progetto non confermato non si avvia. */
@@ -125,6 +192,17 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
       const tools = await toolsOf(entry)
       log(`mcp: provato ${entry.key}, ${tools.length} strumenti`)
       return tools.map((tool) => ({ name: tool.name, description: tool.description.slice(0, 300), readOnly: tool.readOnly }))
+    },
+
+    /**
+     * Controlla se un server risponde, senza mai lanciare un errore: l'esito (con l'elenco degli strumenti) si salva e si restituisce.
+     * Un server non confermato o senza credenziali non si avvia: non è «spento», aspetta l'utente.
+     */
+    async check(project, id) {
+      const entry = store.resolve(project, id)
+      if (!entry || entry.state !== 'ready') return false
+      try { await this.test(project, id) } catch { /* l'esito è già registrato da toolsOf */ }
+      return true
     },
 
     /** Accesso OAuth: apre il browser e salva i token (cifrati) a consenso dato. */
@@ -156,4 +234,4 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
   }
 }
 
-module.exports = { createMcpService, toolName, needsConfirmation, slugOf, MAX_TOOLS_PER_SERVER, MAX_RESULT_CHARS }
+module.exports = { createMcpService, toolName, needsConfirmation, slugOf, MAX_TOOLS_PER_SERVER, DEFAULT_EAGER_TOOLS, MAX_RESULT_CHARS }
