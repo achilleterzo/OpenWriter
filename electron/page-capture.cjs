@@ -12,6 +12,7 @@ const MAX_WIDTH = 4000
 const CAPTURE_WORLD = 998
 const SETTLE_MS = 80 // dopo i due fotogrammi, un margine per il ridisegno
 const SHOT_TIMEOUT_MS = 10_000
+const IMAGE_WAIT_MS = 2500 // per pezzo: quanto si aspettano le immagini visibili ancora in caricamento (lazy loading) prima di catturare comunque
 
 function withTimeout(promise, ms) {
   let timer
@@ -46,6 +47,11 @@ const rectScript = (selector) => `(() => {
 
 // Scorre e dice dove si è arrivati davvero (in fondo alla pagina il browser si ferma prima). Con `mark` ([r, g, b]) mette nell'angolo un segno di quel
 // colore: la cattura che lo mostra è di sicuro successiva allo scorrimento (la scheda nascosta può dare un fotogramma vecchio). Senza, toglie il segno.
+// Con il segno (cioè prima di catturare) si aspettano anche le immagini che ora sono nell'area visibile e non sono ancora arrivate: con il caricamento
+// differito (loading="lazy", o uno script che mette src quando l'immagine entra in vista) partono solo adesso, e senza attesa la cattura mostrerebbe
+// riquadri vuoti. Al più IMAGE_WAIT_MS; quelle che non si caricano (errore) non si aspettano. Gli script di caricamento differito (WP Rocket, lazysizes…)
+// mettono in src un segnaposto `data:` già "completo" e l'indirizzo vero in un attributo (data-src, data-lazy-src…): finché il segnaposto c'è, l'immagine
+// conta come ancora da caricare, e si aspetta il load che segue lo scambio.
 const scrollScript = (x, y, mark) => `new Promise((resolve) => {
   // instant: una pagina con scroll-behavior: smooth scorrerebbe a poco a poco, e il fotogramma catturato sarebbe a metà strada.
   window.scrollTo({ left: ${Number(x) || 0}, top: ${Number(y) || 0}, behavior: 'instant' })
@@ -59,8 +65,26 @@ const scrollScript = (x, y, mark) => `new Promise((resolve) => {
     sign.style.cssText = 'all: initial; position: fixed; left: 0; top: 0; width: ${MARK_SIZE}px; height: ${MARK_SIZE}px; z-index: 2147483647; pointer-events: none; background: rgb(${(mark || []).map(Number).join(',')})'
   } else if (sign) sign.remove()
   const done = () => resolve({ x: window.scrollX, y: window.scrollY })
-  requestAnimationFrame(() => requestAnimationFrame(done))
-  setTimeout(done, 500)
+  const frames = () => new Promise((settle) => { requestAnimationFrame(() => requestAnimationFrame(settle)); setTimeout(settle, 500) })
+  const LAZY = ['data-src', 'data-lazy-src', 'data-srcset', 'data-lazy-srcset', 'data-original']
+  const placeholder = (image) => /^data:/i.test(image.getAttribute('src') || '') && LAZY.some((name) => image.hasAttribute(name))
+  const pending = () => Array.from(document.images).filter((image) => {
+    if (image.complete && !placeholder(image)) return false
+    const box = image.getBoundingClientRect()
+    return box.width > 0 && box.height > 0 && box.bottom > 0 && box.right > 0 && box.top < window.innerHeight && box.left < window.innerWidth
+  })
+  frames()
+    .then(() => {
+      const waiting = ${mark ? 'pending()' : '[]'}
+      if (!waiting.length) return null
+      const loaded = Promise.all(waiting.map((image) => new Promise((settle) => {
+        if (image.complete && !placeholder(image)) { settle(); return }
+        image.addEventListener('load', settle, { once: true })
+        image.addEventListener('error', settle, { once: true })
+      }).then(() => (image.decode ? image.decode().catch(() => {}) : null))))
+      return Promise.race([loaded, new Promise((settle) => { setTimeout(settle, ${IMAGE_WAIT_MS}) })]).then(frames)
+    })
+    .then(done, done)
 })`
 
 // Nasconde (o rimette) gli elementi fissi e appiccicosi: si ricordano in questo mondo isolato, che resta lo stesso tra una chiamata e l'altra. Si ripete a
