@@ -32,6 +32,7 @@ import ChangeMarkers from './ChangeMarkers.jsx'
 import SourceEditor from './SourceEditor.jsx'
 import { displaySource, isInside, dirname, resolveDocumentLink, sourceForImage } from '../lib/imagePaths.js'
 import { t } from '../i18n/index.js'
+import { Placeholder } from '@tiptap/extensions'
 
 const electronAPI = window.electronAPI
 const IMAGE_PATTERN = /\.(png|jpe?g|gif|webp|bmp)$/i
@@ -149,6 +150,8 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
       MarkdownItalic,
       AlignedParagraph,
       TextAlign,
+      // Suggerimento nel documento vuoto: è solo grafico (CSS), non entra mai nel testo.
+      Placeholder.configure({ placeholder: () => t('Start writing…') }),
       AlignedBlocks,
       AlertBlockquote,
       MarkdownListItem,

@@ -94,7 +94,7 @@ const ownSaveTimes = new Map()
 function createTab(document = null, id = crypto.randomUUID()) {
   if (!document) {
     untitledCounter += 1
-    return { id, filePath: null, sourcePath: null, untitled: untitledCounter, title: t('Untitled {untitledCounter}', { untitledCounter }), content: t('<h2>Start writing</h2><p>This is your new document.</p>'), contentType: 'html', dirty: false }
+    return { id, filePath: null, sourcePath: null, untitled: untitledCounter, title: t('Untitled {untitledCounter}', { untitledCounter }), content: '', contentType: 'html', dirty: false }
   }
   // Anteprima di un Markdown molto grande: sola lettura, e mai risalvabile (contiene solo l'inizio del file).
   if (document.format === 'markdown' && !document.full && String(document.content).length > LARGE_DOCUMENT_CHARS) {
