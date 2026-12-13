@@ -573,14 +573,34 @@ body {
   padding-left: 0.75rem;
 }
 
-/* Formule: testo grezzo (non si disegnano), in carattere a spaziatura fissa. */
+/* Formule: disegnate con KaTeX; in blocco il testo grezzo resta modificabile sopra il disegno. */
 .document-editor .tiptap .ow-math {
   border-radius: 0.25rem;
-  background: rgb(var(--slate-800));
-  padding: 0 0.25rem;
+  padding: 0 0.125rem;
+  cursor: default;
+}
+.document-editor .tiptap .ow-math.ow-math-error,
+.document-editor .tiptap .ow-math-preview.ow-math-error {
+  color: rgb(248 113 113);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.9em;
 }
+.document-editor .tiptap .ow-math.ProseMirror-selectednode { outline: 1px solid rgb(var(--accent-400)); }
+.document-editor .tiptap .ow-math-input {
+  border: 1px solid rgb(var(--accent-400));
+  border-radius: 0.25rem;
+  background: rgb(var(--slate-800));
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  outline: none;
+}
+.document-editor .tiptap .ow-math-preview { overflow-x: auto; padding: 0.25rem 0 0.75rem; text-align: center; }
+.document-editor .tiptap .ow-math-preview[hidden] { display: none; }
+.document-editor .tiptap .ow-math-wrap > pre.ow-math-block { margin-bottom: 0; }
+/* Testo grezzo nascosto (ma ancora raggiungibile col cursore) finché non si modifica la formula. */
+.document-editor .tiptap .ow-math-wrap:not(.ow-math-open) > pre.ow-math-block { height: 0; margin: 0; padding: 0; overflow: hidden; opacity: 0; }
+.document-editor .tiptap .ow-math-wrap:not(.ow-math-open) > .ow-math-preview { padding-top: 0; }
 
 /* Avvisi di GitHub: citazione con etichetta colorata. */
 .document-editor .tiptap blockquote[data-alert] {
@@ -696,3 +716,12 @@ body {
 }
 .graph-label[data-active='true'] { font-weight: 600; border-color: rgb(var(--accent-400)); }
 .graph-label[data-muted='true'] { color: rgb(var(--label-fg) / 0.62); }
+
+/* Suggerimento del documento vuoto (estensione Placeholder): decorazione, non fa parte del testo. */
+.document-editor .tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: rgb(var(--slate-300) / 0.45);
+  pointer-events: none;
+}
