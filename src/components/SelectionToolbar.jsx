@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { getMarkRange } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
-import { Anchor as AnchorIcon, Asterisk, Bold, Check, Code, ExternalLink, Image as ImageIcon, Italic, Maximize2, Link as LinkIcon, MessageSquarePlus, MessageSquareText, Pencil, Search, Strikethrough, Trash2, Unlink, X } from 'lucide-react'
+import { Anchor as AnchorIcon, Asterisk, Bold, Check, Code, ExternalLink, Image as ImageIcon, Italic, FileDown, Maximize2, Link as LinkIcon, MessageSquarePlus, MessageSquareText, Pencil, Search, Strikethrough, Trash2, Unlink, X } from 'lucide-react'
 import FloatingToolbar, { FloatingButton, FloatingDivider } from './FloatingToolbar.jsx'
 import { isInside, linkForDocument, resolveDocumentLink } from '../lib/imagePaths.js'
 import { pathKey } from '../lib/pathCompare.js'
 import { anchorIds, anchorRaw, isAnchorHtml } from '../lib/rawMarkdownExtensions.js'
 import { selectedText } from '../lib/selectionText.js'
 import { t } from '../i18n/index.js'
+import { notify } from '../lib/toasts.js'
 
 const SETTLE_MS = 350
 const MAX_SUGGESTIONS = 8
@@ -103,13 +104,16 @@ export default function SelectionToolbar({ editor, containerRef, request, docume
         // Ancora HTML selezionata: blocco (più nomi, uno per riga) o in linea (uno solo).
         anchor: current.state.selection.node?.type.name === 'htmlAnchor' ? { kind: 'block', ids: anchorIds(current.state.selection.node.attrs.raw) }
           : current.state.selection.node?.type.name === 'htmlInline' && isAnchorHtml(current.state.selection.node.attrs.html) ? { kind: 'inline', ids: anchorIds(current.state.selection.node.attrs.html) } : null,
+        // Formula selezionata (nel testo) o con il cursore dentro (in blocco): si può esportare in SVG.
+        math: current.state.selection.node?.type.name === 'mathInline' ? { display: false, source: current.state.selection.node.attrs.source }
+          : current.state.selection.$from.parent.type.name === 'mathBlock' ? { display: true, source: current.state.selection.$from.parent.textContent } : null,
         empty: current.state.selection.empty,
         bold: current.isActive('bold'),
         italic: current.isActive('italic'),
         strike: current.isActive('strike'),
         code: current.isActive('code'),
       }
-      : { link: false, image: false, anchor: null, href: '', imageHref: '', empty: true, bold: false, italic: false, strike: false, code: false }),
+      : { link: false, image: false, anchor: null, math: null, href: '', imageHref: '', empty: true, bold: false, italic: false, strike: false, code: false }),
   })
   const settled = useSettledSelection(editor)
   // In modifica: { mode: 'link' | 'selection' | 'create', range, originalText, text, url } oppure, per un'immagine, { mode: 'image', range, alt, title } (descrizione) o { mode: 'imageLink', range, url } (collegamento).
@@ -185,7 +189,7 @@ export default function SelectionToolbar({ editor, containerRef, request, docume
   }, [editing?.mode, editing?.range.from])
 
   // In modifica la barra resta; altrimenti compare solo a selezione ferma.
-  const open = Boolean(editing) || (settled && (state.link || !state.empty))
+  const open = Boolean(editing) || (settled && (state.link || state.math || !state.empty))
 
   function finish() {
     setEditing(null)
@@ -270,6 +274,14 @@ export default function SelectionToolbar({ editor, containerRef, request, docume
 
   let content
   // L'immagine selezionata si guarda in un visualizzatore con zoom: l'indirizzo è quello già caricabile nel DOM (file, incorporata o remota).
+  async function exportFormula(math) {
+    try {
+      if (await electronAPI.exportFormulaSvg({ source: math.source, display: math.display, documentPath })) notify('success', t('Formula exported as SVG'))
+    } catch (error) {
+      notify('error', t('The formula could not be exported'), { detail: String(error?.message || error).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') })
+    }
+  }
+
   function viewImage() {
     const dom = editor.view.nodeDOM(editor.state.selection.from)
     const image = dom?.tagName === 'IMG' ? dom : dom?.querySelector?.('img')
@@ -378,6 +390,11 @@ export default function SelectionToolbar({ editor, containerRef, request, docume
         <FloatingButton label={t('Edit anchor')} onClick={startAnchor}><Pencil size={14} /></FloatingButton>
         <FloatingButton label={t('Remove anchor')} danger onClick={() => editor.chain().focus().deleteSelection().run()}><Trash2 size={14} /></FloatingButton>
       </>
+    )
+  } else if (state.math) {
+    // Una formula: l'unico strumento è l'esportazione in SVG.
+    content = (
+      <FloatingButton label={t('Export formula as SVG')} onClick={() => exportFormula(state.math)}><FileDown size={14} /></FloatingButton>
     )
   } else if (state.image) {
     // Un'immagine selezionata: gli strumenti del testo non servono; si può sceglierne un'altra o toglierla.
