@@ -2,6 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { Marked } = require('marked')
 const { embedImages } = require('./markdown-embed.cjs')
+const { extractMath, restoreMath } = require('./math-render.cjs')
 
 /**
  * Esporta in un solo PDF o DOCX più documenti Markdown del progetto, nell'ordine dato (strumento `export_documents` dell'assistente).
@@ -58,7 +59,9 @@ function createDocumentExporter({ resolvePath, renderPdf, renderDocx }) {
       const embedded = embedImages(withoutFrontMatter(text), source.target)
       report.embeddedImages += embedded.embedded
       report.missingImages.push(...embedded.missing.map((image) => `${file}: ${image}`))
-      parts.push(cleanHtml(marked.parse(embedded.markdown)))
+      // Le formule escono dal Markdown prima di marked (che ne cambierebbe `_` e `*`) e tornano dopo, per essere disegnate in PDF e DOCX.
+      const math = extractMath(embedded.markdown)
+      parts.push(restoreMath(cleanHtml(marked.parse(math.markdown)), math.items))
       report.files.push(source.relative)
     }
 

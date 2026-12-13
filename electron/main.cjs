@@ -44,6 +44,7 @@ const { webFolderOf } = require('./web-references.cjs')
 const projectPack = require('./project-pack.cjs')
 const { embedImages } = require('./markdown-embed.cjs')
 const { createDocumentExporter } = require('./export-documents.cjs')
+const { withMathMl, withMathImages, inlineBody, blockBody } = require('./math-render.cjs')
 const { extractImages } = require('./markdown-extract.cjs')
 const fileClipboard = require('./file-clipboard.cjs')
 const { checkedPaths, writeLinksTo } = require('./project-links.cjs')
@@ -946,7 +947,7 @@ function printableHtml(html) {
 const MAX_PRINT_DATA_URL = 1500000
 async function loadPrintable(html) {
   const printWindow = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
-  const page = printableHtml(html)
+  const page = printableHtml(withMathMl(html))
   const address = `data:text/html;charset=utf-8,${encodeURIComponent(page)}`
   if (address.length <= MAX_PRINT_DATA_URL) await printWindow.loadURL(address)
   else {
@@ -959,6 +960,45 @@ async function loadPrintable(html) {
   await printWindow.webContents.executeJavaScript('Promise.all(Array.from(document.images).map((image) => (image.complete ? 1 : new Promise((resolve) => { image.onload = image.onerror = resolve }))))')
   return printWindow
 }
+
+// Le formule per il DOCX: Word non legge KaTeX, quindi ognuna diventa un'immagine PNG, disegnata da una pagina nascosta con gli stili e i caratteri di KaTeX.
+async function renderFormulaImages(formulas) {
+  const katex = require('katex')
+  const win = new BrowserWindow({ show: false, width: 1400, height: 700, backgroundColor: '#ffffff', webPreferences: { sandbox: true, offscreen: true } })
+  const file = path.join(require('node:os').tmpdir(), `openwriter-math-${require('node:crypto').randomUUID()}.html`)
+  try {
+    const stylesheet = require('node:url').pathToFileURL(require.resolve('katex/dist/katex.min.css')).href
+    const items = formulas.map(({ tex, display }, index) => `<div class="f" id="f${index}">${katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: 'ignore', trust: false })}</div>`)
+    await fs.writeFile(file, `<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="${stylesheet}"><style>
+      body { margin: 0; background: #fff; color: #111827; font-size: 16px; }
+      .f { display: none; position: absolute; left: 0; top: 0; padding: 4px 6px; background: #fff; }
+      .f .katex-display { margin: 0; }
+    </style></head><body>${items.join('')}</body></html>`, 'utf8')
+    await win.loadFile(file)
+    await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)')
+    const images = []
+    for (let index = 0; index < formulas.length; index += 1) {
+      const rect = await win.webContents.executeJavaScript(`(() => { document.querySelectorAll('.f').forEach((node) => { node.style.display = node.id === 'f${index}' ? 'block' : 'none' }); const box = document.getElementById('f${index}'); box.style.width = 'max-content'; const r = box.getBoundingClientRect(); return { width: Math.ceil(r.width), height: Math.ceil(r.height) } })()`)
+      if (!rect.width || !rect.height || rect.width > 1400 || rect.height > 700) { images.push(null); continue }
+      // La prima immagine dopo il caricamento (o dopo un cambio di formula) può non essere ancora disegnata: si riprova per poco.
+      let picture = null
+      for (let attempt = 0; attempt < 8 && !picture; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        try { picture = await win.webContents.capturePage({ x: 0, y: 0, width: rect.width, height: rect.height }) } catch { picture = null }
+      }
+      if (!picture) { images.push(null); continue }
+      images.push(picture.isEmpty() ? null : { src: `data:image/png;base64,${picture.toPNG().toString('base64')}`, width: rect.width, height: rect.height })
+    }
+    return images
+  } catch (error) {
+    console.error('Formule non disegnate:', error)
+    return formulas.map(() => null)
+  } finally {
+    win.close()
+    fs.rm(file, { force: true }).catch(() => {})
+  }
+}
+const toDocx = async (html, title) => require('html-to-docx')(`<html><body>${await withMathImages(html, renderFormulaImages)}</body></html>`, null, { title })
 
 async function exportPdf(html, filePath) {
   const printWindow = await loadPrintable(html)
@@ -2353,7 +2393,7 @@ ipcMain.handle('tools:move-path', async (_event, { from, to } = {}) => {
 const documentExporter = createDocumentExporter({
   resolvePath: (relativePath) => projectTools.resolvePath(relativePath),
   renderPdf: (html, filePath) => exportPdf(html, filePath),
-  renderDocx: (html, title) => require('html-to-docx')(`<html><body>${html}</body></html>`, null, { title }),
+  renderDocx: (html, title) => toDocx(html, title),
 })
 ipcMain.handle('tools:export-documents', (_event, request = {}) => documentExporter.exportDocuments({ ...request, tocTitle: t('Contents') }))
 // Dalla finestra «Esporta più documenti»: l'utente ha scelto i file e il loro ordine; il file nuovo lo sceglie con la finestra di salvataggio del sistema (che chiede conferma se esiste già).
@@ -2649,8 +2689,7 @@ ipcMain.handle('document:export-docx', async (_event, { html, documentPath, name
   if (!targetPath) return null
   const docxPath = /\.docx$/i.test(targetPath) ? targetPath : `${targetPath}.docx`
   // Caricato solo all'esportazione: html-to-docx dipende da un modulo che emette l'avviso di deprecazione di punycode.
-  const htmlToDocx = require('html-to-docx')
-  const document = await htmlToDocx(`<html><body>${html}</body></html>`, null, { title: t('New document') })
+  const document = await toDocx(html, t('New document'))
   await fs.writeFile(docxPath, document)
   return docxPath
 })
@@ -2689,6 +2728,17 @@ ipcMain.handle('document:extract-markdown-images', async (event, { source, direc
   const result = extractImages(text, { directory: path.join(path.dirname(markdownPath), 'images'), stem: base })
   await fs.writeFile(markdownPath, result.markdown, 'utf8')
   return { path: markdownPath, count: result.count, bytes: result.bytes }
+})
+// Una formula selezionata come file SVG (tracciati, senza caratteri esterni). `source`: la formula com'è nel documento, con i `$`.
+ipcMain.handle('document:export-formula-svg', async (_event, { source, display, documentPath } = {}) => {
+  const tex = display ? blockBody(String(source || '')) : inlineBody(String(source || '').trim())
+  // La formula si disegna prima di chiedere dove salvarla: se è sbagliata, l'errore arriva subito.
+  const svg = require('./math-svg.cjs').formulaToSvg(tex, { display: Boolean(display) })
+  const targetPath = await chooseSavePath({ defaultPath: startingPath(`${t('Formula')}.svg`, documentPath), filters: [{ name: 'SVG', extensions: ['svg'] }] })
+  if (!targetPath) return null
+  const svgPath = /\.svg$/i.test(targetPath) ? targetPath : `${targetPath}.svg`
+  await fs.writeFile(svgPath, svg, 'utf8')
+  return svgPath
 })
 ipcMain.handle('document:print', (_event, { html }) => printDocument(String(html || '')))
 ipcMain.handle('document:export-pdf', async (_event, { html, documentPath, name }) => {

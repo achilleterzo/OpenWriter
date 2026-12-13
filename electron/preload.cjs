@@ -332,6 +332,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   extractMarkdownImages: (request) => ipcRenderer.invoke('document:extract-markdown-images', request),
   exportMarkdownEmbedded: (request) => ipcRenderer.invoke('document:export-markdown-embedded', request),
   exportDocx: (html, options) => ipcRenderer.invoke('document:export-docx', { html, ...options }),
+  exportFormulaSvg: (request) => ipcRenderer.invoke('document:export-formula-svg', request),
   printDocument: (html) => ipcRenderer.invoke('document:print', { html }),
   listExportCandidates: () => ipcRenderer.invoke('document:export-candidates'),
   exportDocuments: (request) => ipcRenderer.invoke('document:export-documents', request),
