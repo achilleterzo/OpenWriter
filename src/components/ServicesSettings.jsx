@@ -152,6 +152,11 @@ function ToolPicker({ server, directory, projectLevel = false, onChanged }) {
   const needle = filter.trim().toLowerCase()
   const shown = needle ? tools.filter((tool) => `${tool.name} ${tool.description}`.toLowerCase().includes(needle)) : tools
 
+  async function revoke(name) {
+    setError('')
+    try { await electronAPI.mcp.revokeTool(directory, server.id, name); onChanged() } catch (reason) { setError(reason.message) }
+  }
+
   async function save(next) {
     setError('')
     try {
@@ -203,7 +208,8 @@ function ToolPicker({ server, directory, projectLevel = false, onChanged }) {
                 <Switch checked={enabled.has(tool.name)} disabled={locked} onChange={(value) => toggle(tool.name, value)} label={tool.name} />
                 <span className="min-w-0">
                   <span className="font-mono text-slate-200"><span className="text-slate-500">{server.slug}__</span>{tool.name}</span>
-                  <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] ${tool.readOnly ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{tool.readOnly ? t('only reads') : t('may change things: asks first')}</span>
+                  <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] ${tool.readOnly ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{tool.readOnly ? t('only reads') : (server.allowedTools || []).includes(tool.name) ? t('may change things: always allowed') : t('may change things: asks first')}</span>
+                  {(server.allowedTools || []).includes(tool.name) && <button type="button" className="ml-2 text-[11px] text-slate-400 underline hover:text-slate-100" onClick={() => revoke(tool.name)}>{t('Ask again')}</button>}
                   {tool.description && <span className="mt-0.5 block text-xs leading-5 text-slate-400">{tool.description}</span>}
                 </span>
               </li>

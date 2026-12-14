@@ -1353,7 +1353,8 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
       loose,
       enabled: toolsOn,
       mcpTools,
-      callMcp: (name, args) => api.mcp.callTool(name, args),
+      // Con «Approva per me» le chiamate ai servizi non chiedono conferma (tranne i servizi impostati su «chiedi ogni volta»).
+      callMcp: (name, args) => api.mcp.callTool(name, args, { autoApprove: autoApproveRef.current }),
       getDocument: (path) => toolBridge.getDocument(path),
       getOpenDocumentText: (path) => toolBridge.getOpenDocumentText(path),
       listBrowserTabs: () => toolBridge.listBrowserTabs(),
