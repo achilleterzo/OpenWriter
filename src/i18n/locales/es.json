@@ -1696,5 +1696,11 @@
   "Documents": "Documentos",
   "Convert to Markdown": "Convertir a Markdown",
   "View the PDF": "Ver el PDF",
-  "A Markdown with this name already exists: it was opened": "Ya existe un Markdown con este nombre: se ha abierto"
+  "A Markdown with this name already exists: it was opened": "Ya existe un Markdown con este nombre: se ha abierto",
+  "Notifications": "Notificaciones",
+  "Pop-up messages you can switch on to see what happens behind the scenes. Off, the details stay in the terminal of the app.": "Mensajes emergentes que puedes activar para ver qué ocurre entre bastidores. Desactivados, los detalles quedan en el terminal de la aplicación.",
+  "Failed service calls": "Llamadas a servicios fallidas",
+  "A message when a call to a service (MCP) fails, for example because the assistant sent wrong parameters. The assistant sees the error and usually corrects itself.": "Un mensaje cuando falla una llamada a un servicio (MCP), por ejemplo porque el asistente envió parámetros erróneos. El asistente ve el error y normalmente se corrige solo.",
+  "Every service call": "Cada llamada a servicios",
+  "A message for each call to a service (MCP), with its parameters. Useful for debugging; it can be a lot.": "Un mensaje por cada llamada a un servicio (MCP), con sus parámetros. Útil para depurar; pueden ser muchos."
 }
