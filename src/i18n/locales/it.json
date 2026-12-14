@@ -1284,7 +1284,7 @@
   "Edits to the documents": "Modifiche ai documenti",
   "I review them": "Le rivedo io",
   "Approve for me": "Approva per me",
-  "“Approve for me”: when the work is done the assistant's edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history.": "«Approva per me»: a lavoro finito le modifiche dell'assistente si accettano e si salvano, e i documenti che ha aperto lui si richiudono. La versione precedente resta nella cronologia.",
+  "“Approve for me”: when the work is done the assistant's edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history. Calls to services that may change things are also made without asking, except for services set to ask before every call.": "«Approva per me»: a lavoro finito le modifiche dell'assistente si accettano e si salvano, e i documenti che ha aperto lui si richiudono. La versione precedente resta nella cronologia. Anche le chiamate ai servizi che possono cambiare qualcosa partono senza chiedere, tranne quelle dei servizi impostati su «chiedi prima di ogni chiamata».",
   "Researching… (report)": "Ricerca… (rapporto)",
   "Research assistant": "Assistente di ricerca",
   "Maximum research steps": "Passi massimi della ricerca",

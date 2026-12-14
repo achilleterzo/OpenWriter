@@ -1993,7 +1993,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
                   <label className="grid min-w-0 gap-0.5">{t('Edits to the documents')}
                     <select
                       aria-label={t('Edits to the documents')}
-                      title={t('“Approve for me”: when the work is done the assistant\'s edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history.')}
+                      title={t('“Approve for me”: when the work is done the assistant\'s edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history. Calls to services that may change things are also made without asking, except for services set to ask before every call.')}
                       value={projectApprove ? (projectApprove === 'on' ? 'auto' : 'review') : (generalAutoApprove ? 'auto' : 'review')}
                       className="w-full min-w-0 rounded border border-slate-700 bg-slate-800 px-1.5 py-1 text-xs text-slate-100 outline-none focus:border-accent-400"
                       onChange={(event) => changeAutoApprove(event.target.value === (generalAutoApprove ? 'auto' : 'review') ? 'inherit' : event.target.value)}

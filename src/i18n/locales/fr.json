@@ -1284,7 +1284,7 @@
   "Edits to the documents": "Modifications des documents",
   "I review them": "Je les relis",
   "Approve for me": "Approuver pour moi",
-  "“Approve for me”: when the work is done the assistant's edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history.": "« Approuver pour moi » : à la fin du travail, les modifications de l'assistant sont acceptées et enregistrées, et les documents qu'il a ouverts sont refermés. La version précédente reste dans l'historique.",
+  "“Approve for me”: when the work is done the assistant's edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history. Calls to services that may change things are also made without asking, except for services set to ask before every call.": "« Approuver pour moi » : à la fin du travail, les modifications de l'assistant sont acceptées et enregistrées, et les documents qu'il a ouverts sont refermés. La version précédente reste dans l'historique. Les appels aux services qui peuvent modifier quelque chose se font aussi sans demander, sauf pour les services réglés pour demander avant chaque appel.",
   "Researching… (report)": "Recherche… (rapport)",
   "Research assistant": "Assistant de recherche",
   "Maximum research steps": "Étapes maximales de la recherche",

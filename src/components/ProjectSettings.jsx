@@ -332,7 +332,7 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
           />
         </FieldGroup>
         <FieldGroup legend={t('Edits and steps')} help={t('The reasoning with the tools, the step limit and the automatic continuation are the same for every project: Settings → Tools.')}>
-          <SwitchRow checked={approveOn} onChange={(value) => update({ autoApprove: value === generalApprove ? '' : value ? 'on' : 'off' })} label={t('Approve the assistant\'s edits for me')} help={t('“Approve for me”: when the work is done the assistant\'s edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history.')} />
+          <SwitchRow checked={approveOn} onChange={(value) => update({ autoApprove: value === generalApprove ? '' : value ? 'on' : 'off' })} label={t('Approve the assistant\'s edits for me')} help={t('“Approve for me”: when the work is done the assistant\'s edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history. Calls to services that may change things are also made without asking, except for services set to ask before every call.')} />
         </FieldGroup>
         </div>
       )}
