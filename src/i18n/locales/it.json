@@ -1123,6 +1123,8 @@
   "Formula exported as SVG": "Formula esportata in SVG",
   "The formula could not be exported": "Impossibile esportare la formula",
   "Formula": "Formula",
+  "Always allow this tool": "Consenti sempre questo strumento",
+  "may change things: always allowed": "può cambiare cose: sempre consentito",
   "Insert table": "Inserisci tabella",
   "Add row below": "Aggiungi riga sotto",
   "Add column to the right": "Aggiungi colonna a destra",
