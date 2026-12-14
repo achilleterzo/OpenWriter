@@ -77,6 +77,9 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
   const globalFile = path.join(directory, 'mcp-servers.json')
   const secretsFile = path.join(directory, 'mcp-secrets.json')
   const trustFile = path.join(directory, 'mcp-trust.json')
+  // Gli strumenti che l'utente ha scelto di consentire sempre: { chiave del server: { hash, tools } }. Solo sul computer, mai nel progetto (un file di progetto potrebbe
+  // portarsi dietro consensi non dati dall'utente); se cambia ciò che fa partire il server, il consenso decade.
+  const allowedFile = path.join(directory, 'mcp-allowed.json')
   const projectFile = (project) => path.join(project, '.ow', 'mcp.json')
   // Ultimo esito del collegamento a ciascun server: { ok, at, error?, tools: [{ name, description, readOnly }] }. Sul computer, mai nel progetto:
   // serve a mostrare nelle impostazioni gli strumenti già letti e se il server risponde, senza riavviarlo a ogni apertura.
@@ -155,8 +158,13 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
   }
   const usedGlobalIds = (project) => [...new Set(getChain(project).flatMap(readUse))]
 
+  const allowedOf = (key, hash) => {
+    const saved = readJson(allowedFile, {})[key]
+    return saved && saved.hash === hash && Array.isArray(saved.tools) ? saved.tools.map((item) => plain(item, 128)).filter(Boolean).slice(0, 500) : []
+  }
   const withState = (server, origin) => ({
     ...server,
+    allowedTools: allowedOf(`${origin ? 'p' : 'g'}:${server.id}`, launchHash(server)),
     scope: origin ? 'project' : 'global',
     ...(origin ? { origin, trusted: isTrusted(origin, server) } : { trusted: true }),
     missingCredentials: missingCredentials(server),
@@ -257,6 +265,32 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
       fs.mkdirSync(directory, { recursive: true })
       writeFileAtomic(statusFile, JSON.stringify(all))
       return readStatus(id)
+    },
+
+    /** Gli strumenti di un server che l'utente consente sempre (valgono finché il server non cambia). */
+    allowedTools(key, hash) { return allowedOf(key, hash) },
+
+    /** «Consenti sempre» per uno strumento. */
+    allowTool(key, hash, tool) {
+      const all = readJson(allowedFile, {})
+      const tools = new Set(allowedOf(key, hash))
+      tools.add(plain(tool, 128))
+      all[key] = { hash, tools: [...tools] }
+      fs.mkdirSync(directory, { recursive: true })
+      writeFileAtomic(allowedFile, JSON.stringify(all))
+      return true
+    },
+
+    /** Toglie il consenso permanente a uno strumento (o, senza nome, a tutti quelli del server). */
+    revokeTool(project, id, tool = null) {
+      const entry = this.resolve(project, id)
+      if (!entry) throw new Error('Server not found')
+      const all = readJson(allowedFile, {})
+      const remaining = tool ? allowedOf(entry.key, entry.hash).filter((name) => name !== tool) : []
+      if (remaining.length) all[entry.key] = { hash: entry.hash, tools: remaining }
+      else delete all[entry.key]
+      writeFileAtomic(allowedFile, JSON.stringify(all))
+      return true
     },
 
     /** Segreto del client e token OAuth di un server (solo per il processo principale). */
