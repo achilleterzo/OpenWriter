@@ -2771,7 +2771,7 @@ function mcp() {
   const client = createMcpClient({ log: (message) => aiProviders.log?.(message) })
   // Prima di una chiamata che può scrivere si chiede all'utente, mostrando il servizio, lo strumento e gli argomenti per intero (per i servizi "a passaggio",
   // come quello che esegue qualunque funzione del sito, sono gli argomenti a dire che cosa succede).
-  const confirm = async ({ server, tool, args, readOnly, alwaysAsk }) => {
+  const confirm = async ({ server, tool, args, readOnly, alwaysAsk, canRemember = false }) => {
     let detail = ''
     try { detail = JSON.stringify(args ?? {}, null, 2) } catch { detail = String(args) }
     if (detail.length > 1500) detail = `${detail.slice(0, 1500)}
@@ -2779,9 +2779,10 @@ function mcp() {
     const reason = alwaysAsk ? t('You set this service to ask every time.') : readOnly ? '' : t('The service does not declare this tool as read-only.')
     const { response } = await dialog.showMessageBox(currentWindow(), {
       type: 'question',
-      buttons: [t('Allow'), t("Don't allow")],
-      defaultId: 1,
-      cancelId: 1,
+      // Consenti / Consenti sempre questo strumento (non se il servizio è impostato su «chiedi ogni volta») / Non consentire.
+      buttons: canRemember ? [t('Allow'), t('Always allow this tool'), t("Don't allow")] : [t('Allow'), t("Don't allow")],
+      defaultId: canRemember ? 2 : 1,
+      cancelId: canRemember ? 2 : 1,
       title: t('Service call'),
       message: t('Allow the assistant to use “{tool}” of “{server}”?', { tool, server }),
       detail: `${reason ? `${reason}
@@ -2790,7 +2791,7 @@ function mcp() {
 ${detail}`,
       noLink: true,
     })
-    return response === 0
+    return response === 0 ? true : canRemember && response === 1 ? 'always' : false
   }
   mcpParts = { store, client, service: createMcpService({ store, client, confirm, eagerLimit: () => aiProviders.getSettings().mcpEagerTools, oauth: mcpOauth, openExternal: (url) => (/^https:\/\//.test(url) ? shell.openExternal(url) : false), log: (message) => aiProviders.log?.(message) }) }
   return mcpParts
@@ -2828,10 +2829,12 @@ ipcMain.handle('mcp:test-server', (_event, { directory = null, id } = {}) => mcp
 ipcMain.handle('mcp:sign-in', (_event, { directory = null, id } = {}) => mcp().service.signIn(directory ? mcpProject(directory) : windowContext.project, id))
 ipcMain.handle('mcp:sign-out', (_event, { directory = null, id } = {}) => mcp().service.signOut(directory ? mcpProject(directory) : windowContext.project, id))
 ipcMain.handle('mcp:tools', async () => (windowContext.project ? mcp().service.tools(windowContext.project) : { tools: [], problems: [] }))
-ipcMain.handle('mcp:call-tool', (_event, { name, args } = {}) => {
+ipcMain.handle('mcp:call-tool', (_event, { name, args, autoApprove } = {}) => {
   if (!windowContext.project) throw new Error('No project open')
-  return mcp().service.call(windowContext.project, String(name), args)
+  return mcp().service.call(windowContext.project, String(name), args, { autoApprove: autoApprove === true })
 })
+// Toglie il «consenti sempre» a uno strumento di un servizio (o a tutti, senza nome).
+ipcMain.handle('mcp:revoke-tool', (_event, { directory = null, id, tool = null } = {}) => mcp().store.revokeTool(directory ? mcpProject(directory) : windowContext.project, id, tool ? String(tool) : null))
 app.on('before-quit', () => { if (mcpParts) mcpParts.service.closeAll().catch(() => {}) })
 ipcMain.handle('ai:get-settings', () => aiProviders.getSettings())
 // Le impostazioni in vigore nel progetto aperto: le generali con sopra il modello scelto dal progetto.

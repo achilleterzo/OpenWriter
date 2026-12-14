@@ -361,7 +361,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     signIn: (directory, id) => ipcRenderer.invoke('mcp:sign-in', { directory, id }),
     signOut: (directory, id) => ipcRenderer.invoke('mcp:sign-out', { directory, id }),
     tools: () => ipcRenderer.invoke('mcp:tools'),
-    callTool: (name, args) => ipcRenderer.invoke('mcp:call-tool', { name, args }),
+    callTool: (name, args, options = {}) => ipcRenderer.invoke('mcp:call-tool', { name, args, autoApprove: options.autoApprove === true }),
+    revokeTool: (directory, id, tool) => ipcRenderer.invoke('mcp:revoke-tool', { directory, id, tool }),
   },
   ai: {
     getSettings: () => ipcRenderer.invoke('ai:get-settings'),

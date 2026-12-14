@@ -71,10 +71,16 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
   }
 
   // Chiede conferma quando serve, chiama lo strumento e accorcia il risultato.
-  async function runTool(entry, tool, args) {
+  // Non si chiede se l'utente ha detto «consenti sempre» per questo strumento, o se «Approva per me» è acceso: la scelta «chiedi ogni volta» del servizio vale su tutto.
+  async function runTool(entry, tool, args, { autoApprove = false } = {}) {
     if (needsConfirmation(entry.server, tool)) {
-      const allowed = await confirm({ server: entry.server.name, tool: tool.name, args, readOnly: tool.readOnly, alwaysAsk: entry.server.alwaysAsk })
-      if (!allowed) throw new Error('The user did not allow this call. Do not retry it; ask the user how to proceed if the task needs it.')
+      const always = entry.server.alwaysAsk === true
+      const remembered = !always && (store.allowedTools?.(entry.key, entry.hash) || []).includes(tool.name)
+      if (!remembered && !(autoApprove && !always)) {
+        const answer = await confirm({ server: entry.server.name, tool: tool.name, args, readOnly: tool.readOnly, alwaysAsk: entry.server.alwaysAsk, canRemember: !always })
+        if (!answer) throw new Error('The user did not allow this call. Do not retry it; ask the user how to proceed if the task needs it.')
+        if (answer === 'always' && !always) store.allowTool?.(entry.key, entry.hash, tool.name)
+      }
     }
     const { text, isError } = await client.callTool(entry, tool.name, args)
     const clipped = text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n[…result cut at ${MAX_RESULT_CHARS} characters]` : text
@@ -165,7 +171,7 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
     },
 
     /** Chiama uno strumento offerto: chiede conferma quando serve; un rifiuto è un errore leggibile dal modello. */
-    async call(project, name, args) {
+    async call(project, name, args, { autoApprove = false } = {}) {
       let found = tables.get(project)?.get(name)
       if (!found) { await this.tools(project); found = tables.get(project)?.get(name) }
       if (!found) throw new Error(`Tool not available: ${name}`)
@@ -176,10 +182,10 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
       if (meta === 'call') {
         tool = (await toolsOf(entry)).find((item) => item.name === String(given.tool ?? ''))
         if (!tool || !entry.server.enabledTools.includes(tool.name)) throw new Error(`Tool not available: ${given.tool}. Use the list tool of this service to see the ones you can call.`)
-        return runTool(entry, tool, given.arguments && typeof given.arguments === 'object' ? given.arguments : {})
+        return runTool(entry, tool, given.arguments && typeof given.arguments === 'object' ? given.arguments : {}, { autoApprove })
       }
       if (!entry.server.enabledTools.includes(tool.name)) throw new Error(`Tool not available: ${name}`)
-      return runTool(entry, tool, given)
+      return runTool(entry, tool, given, { autoApprove })
     },
 
     /** Prova un server e ne elenca gli strumenti, per le impostazioni. Un server di progetto non confermato non si avvia. */
