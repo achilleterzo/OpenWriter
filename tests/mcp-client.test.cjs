@@ -118,6 +118,23 @@ test('mcp: con un server vero gli strumenti si elencano, si chiamano, e le regol
   answer = false
   await assert.rejects(service.call(project, 'fake__write', { value: 'b' }), /did not allow/)
 
+  // «Approva per me»: nessuna domanda. «Consenti sempre»: la risposta 'always' lo ricorda e le chiamate dopo non chiedono più.
+  asked.length = 0
+  assert.equal(await service.call(project, 'fake__write', { value: 'auto' }, { autoApprove: true }), 'wrote auto')
+  assert.equal(asked.length, 0)
+  answer = 'always'
+  assert.equal(await service.call(project, 'fake__write', { value: 'c' }), 'wrote c')
+  assert.equal(asked.length, 1)
+  assert.equal(asked[0].canRemember, true)
+  answer = false
+  assert.equal(await service.call(project, 'fake__write', { value: 'd' }), 'wrote d')
+  assert.equal(asked.length, 1)
+  assert.deepEqual(store.list(project).project[0].allowedTools, ['write'])
+  // Lo si può togliere: poi si chiede di nuovo.
+  store.revokeTool(project, saved.id, 'write')
+  await assert.rejects(service.call(project, 'fake__write', { value: 'e' }), /did not allow/)
+  answer = true
+
   // Un risultato lungo si taglia; un errore dello strumento arriva come errore.
   assert.ok((await service.call(project, 'fake__big', {})).length < MAX_RESULT_CHARS + 100)
   await assert.rejects(service.call(project, 'fake__fail', {}), /something went wrong/)
@@ -130,6 +147,10 @@ test('mcp: con un server vero gli strumenti si elencano, si chiamano, e le regol
   await service.tools(project)
   await service.call(project, 'fake__echo', { text: 'x' })
   assert.equal(asked.length, 1)
+  // Con «chiedi ogni volta» né «Approva per me» né il consenso permanente valgono, e non si offre di ricordare.
+  await service.call(project, 'fake__echo', { text: 'y' }, { autoApprove: true })
+  assert.equal(asked.length, 2)
+  assert.equal(asked[1].canRemember, false)
 })
 
 test('mcp: la credenziale arriva al processo del server come variabile d\'ambiente e un server inesistente dà un errore chiaro', async (context) => {
