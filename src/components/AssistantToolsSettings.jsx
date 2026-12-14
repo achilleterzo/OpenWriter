@@ -97,6 +97,10 @@ export default function AssistantToolsSettings() {
           )}
         </div>
       </FieldGroup>
+      <FieldGroup legend={t('Notifications')} help={t('Pop-up messages you can switch on to see what happens behind the scenes. Off, the details stay in the terminal of the app.')}>
+        <SwitchRow checked={Boolean(settings.noticeChannels?.mcpErrors)} onChange={(value) => persist({ ...settings, noticeChannels: { ...settings.noticeChannels, mcpErrors: value } })} label={t('Failed service calls')} help={t('A message when a call to a service (MCP) fails, for example because the assistant sent wrong parameters. The assistant sees the error and usually corrects itself.')} />
+        <SwitchRow checked={Boolean(settings.noticeChannels?.mcpCalls)} onChange={(value) => persist({ ...settings, noticeChannels: { ...settings.noticeChannels, mcpCalls: value } })} label={t('Every service call')} help={t('A message for each call to a service (MCP), with its parameters. Useful for debugging; it can be a lot.')} />
+      </FieldGroup>
       {error && <p className="text-sm text-rose-400">{error}</p>}
     </section>
   )

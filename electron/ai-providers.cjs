@@ -480,6 +480,8 @@ function normalizeSettings(settings = {}) {
     autoContinueSeconds: Math.min(300, Math.max(5, Math.round(Number(settings.autoContinueSeconds)) || 20)),
     // Fino a quanti strumenti un servizio MCP si offre per intero; oltre, l'assistente li elenca a richiesta.
     mcpEagerTools: Math.min(30, Math.max(1, Math.round(Number(settings.mcpEagerTools)) || 15)),
+    // Canali di notifica (toast) accendibili per il debug; spenti, i fatti restano solo nel terminale. mcpErrors: chiamate a servizi MCP fallite; mcpCalls: ogni chiamata.
+    noticeChannels: { mcpErrors: settings.noticeChannels?.mcpErrors === true, mcpCalls: settings.noticeChannels?.mcpCalls === true },
     maxToolSteps: Math.min(50, Math.max(1, Math.round(Number(settings.maxToolSteps)) || 30)),
     // Assistente di ricerca: un secondo modello che l'assistente principale chiama come strumento (research) per esplorare i file e raccogliere contesto.
     // Solo provider con chiamate native agli strumenti.

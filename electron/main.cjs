@@ -84,6 +84,8 @@ function forwardNotice(level, args) {
     const lines = require('node:util').format(...args).split('\n').map((line) => line.trim()).filter(Boolean)
     if (!lines.length || NOTICE_IGNORED.some((pattern) => pattern.test(lines[0]))) return
     const handler = /^Error occurred in handler for '([^']+)':\s*(?:Error:\s*)?(.*)$/.exec(lines[0])
+    // Le chiamate ai servizi MCP hanno un loro canale (impostazioni > Strumenti): il modello sbaglia e si corregge, non è un guasto da mostrare di default.
+    if (handler?.[1] === 'mcp:call-tool') return
     const message = (handler ? handler[2] || lines[0] : lines[0]).slice(0, 300)
     const detail = [handler ? `(${handler[1]})` : '', ...lines.slice(1, 7)].filter(Boolean).join('\n')
     events.broadcast('app:notice', { level, message, detail })
@@ -2829,9 +2831,18 @@ ipcMain.handle('mcp:test-server', (_event, { directory = null, id } = {}) => mcp
 ipcMain.handle('mcp:sign-in', (_event, { directory = null, id } = {}) => mcp().service.signIn(directory ? mcpProject(directory) : windowContext.project, id))
 ipcMain.handle('mcp:sign-out', (_event, { directory = null, id } = {}) => mcp().service.signOut(directory ? mcpProject(directory) : windowContext.project, id))
 ipcMain.handle('mcp:tools', async () => (windowContext.project ? mcp().service.tools(windowContext.project) : { tools: [], problems: [] }))
-ipcMain.handle('mcp:call-tool', (_event, { name, args, autoApprove } = {}) => {
+// Canali di notifica per il debug (impostazioni > Strumenti): di default nessun toast per le chiamate ai servizi.
+const noticeChannelOn = (key) => { try { return aiProviders.getSettings().noticeChannels?.[key] === true } catch { return false } }
+const brief = (value, size) => { try { return JSON.stringify(value ?? {}).slice(0, size) } catch { return '' } }
+ipcMain.handle('mcp:call-tool', async (_event, { name, args, autoApprove } = {}) => {
   if (!windowContext.project) throw new Error('No project open')
-  return mcp().service.call(windowContext.project, String(name), args, { autoApprove: autoApprove === true })
+  if (noticeChannelOn('mcpCalls')) events.broadcast('app:notice', { level: 'info', message: `MCP: ${String(name).slice(0, 120)}`, detail: brief(args, 600) })
+  try {
+    return await mcp().service.call(windowContext.project, String(name), args, { autoApprove: autoApprove === true })
+  } catch (error) {
+    if (noticeChannelOn('mcpErrors')) events.broadcast('app:notice', { level: 'warning', message: `MCP ${String(name).slice(0, 80)}: ${String(error?.message || error).slice(0, 220)}`, detail: brief(args, 600) })
+    throw error
+  }
 })
 // Toglie il «consenti sempre» a uno strumento di un servizio (o a tutti, senza nome).
 ipcMain.handle('mcp:revoke-tool', (_event, { directory = null, id, tool = null } = {}) => mcp().store.revokeTool(directory ? mcpProject(directory) : windowContext.project, id, tool ? String(tool) : null))
