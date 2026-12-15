@@ -729,7 +729,8 @@ function createAiProviders({ app, safeStorage, descriptors = OPENAI_DESCRIPTORS,
           }
           if (event.type === 'turn.completed' && event.usage) {
             // `input_tokens` comprende già quelli letti dalla cache.
-            onEvent({ type: 'usage', input: Number(event.usage.input_tokens) || 0, output: Number(event.usage.output_tokens) || 0 })
+            // `cached`: la parte letta dalla cache, quando il provider la riporta (assente = non si sa, che è diverso da 0).
+            onEvent({ type: 'usage', input: Number(event.usage.input_tokens) || 0, output: Number(event.usage.output_tokens) || 0, ...(event.usage.cached_input_tokens != null ? { cached: Number(event.usage.cached_input_tokens) || 0 } : {}) })
           }
           if (event.type === 'item.completed' && item) {
             if (item.type === 'reasoning' && item.text) onEvent({ type: 'thinking', delta: `${item.text}\n` })
@@ -790,7 +791,8 @@ function createAiProviders({ app, safeStorage, descriptors = OPENAI_DESCRIPTORS,
           const usage = event.usage
           if (usage) {
             const input = (Number(usage.input_tokens) || 0) + (Number(usage.cache_creation_input_tokens) || 0) + (Number(usage.cache_read_input_tokens) || 0)
-            onEvent({ type: 'usage', input, output: Number(usage.output_tokens) || 0 })
+            // `input` comprende le tre parti (nuovi, scritti in cache, letti dalla cache); `cached` è quella letta dalla cache.
+            onEvent({ type: 'usage', input, output: Number(usage.output_tokens) || 0, ...(usage.cache_read_input_tokens != null ? { cached: Number(usage.cache_read_input_tokens) || 0 } : {}) })
           }
         }
       },
