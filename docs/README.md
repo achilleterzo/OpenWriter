@@ -12,6 +12,10 @@ What each area does, written for the user and moved out of the root [README](../
 
 Designs agreed before they are built: [Workspaces](design/workspaces.md) (a filter that limits the project list, the Home and the knowledge reachable by the assistant and the agents); [Core and windows](design/core-and-windows.md) (proposal: one process with the services as a core and the windows as views, shared chat runs, changes visible between windows).
 
+## Architecture decisions
+
+The principles the project is built on and the decisions that constrain later work, one short record each: [Architecture decision records](adr/README.md).
+
 ## Technology Stack
 
 The project is built with Electron, React, Vite, Tailwind CSS, and Tiptap.
