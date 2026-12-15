@@ -40,6 +40,7 @@ const textFiles = require('./text-file.cjs')
 const { createDialogFolders } = require('./dialog-folders.cjs')
 const unicodeText = require('./unicode-text.cjs')
 const { createReferencesStore } = require('./project-references.cjs')
+const { isTempFile } = require('./temp-files.cjs')
 const { webFolderOf } = require('./web-references.cjs')
 const projectPack = require('./project-pack.cjs')
 const { embedImages } = require('./markdown-embed.cjs')
@@ -575,6 +576,8 @@ async function loadProject(requested = '') {
     }
   } catch {}
   windowContext.slot = freeSlot(windowContext.project)
+  // Alla partenza: i riferimenti provvisori di una sessione precedente non restano (la prima finestra, che non ne ha di altre da rispettare).
+  if (windowContext.first) dropProvisionalReferences()
   initializeProject()
   // Il progetto di un avvio precedente entra nell'elenco anche se è stato aperto prima che l'elenco esistesse.
   if (windowContext.project && !projectsStore.list().some((item) => samePath(item.path, windowContext.project))) projectsStore.touch(windowContext.project)
@@ -600,8 +603,20 @@ function initializeProject() {
 
 // `join`: un progetto nuovo per l'elenco entra nello spazio di lavoro attivo (se non è «Tutti»). Chi apre da fuori lo chiede all'utente prima e passa `join: false`;
 // un agente che apre un progetto non lo fa entrare: diventa un membro temporaneo (vedi mcpRequests.js).
+// I riferimenti approvati in via provvisoria (vedi approveOutsidePath) escono con la chiusura del progetto: si tolgono dall'elenco e dall'indice.
+// Si toglie solo se nessun'altra finestra mostra ancora quel progetto.
+function dropProvisionalReferences() {
+  if (!windowContext.project) return
+  const shared = events.list().some((entry) => entry.context !== windowContext && entry.context.project && samePath(entry.context.project, windowContext.project))
+  if (shared) return
+  try {
+    for (const item of referencesStore.clearProvisional()) knowledge.clear(item.path).catch(() => {})
+  } catch (error) { console.error('Riferimenti provvisori non rimossi:', error.message) }
+}
+
 async function setProject(directory, { join = true } = {}) {
   const known = projectsStore.list().some((item) => samePath(item.path, directory))
+  if (windowContext.project && !samePath(windowContext.project, directory)) dropProvisionalReferences()
   windowContext.project = directory
   windowContext.slot = freeSlot(directory)
   initializeProject()
@@ -768,7 +783,8 @@ ipcMain.on('dialog:answer', (_event, id, answer) => {
 // Elimina uno o più elementi (file o cartelle del progetto) con UNA conferma. Un documento Markdown con il suo originale (DOCX/PDF convertito) se ne va
 // insieme all'originale: lasciarlo farebbe riapparire l'originale come file da convertire (e cliccarlo per eliminarlo ricreerebbe il Markdown).
 // Un elemento dentro un'altra cartella eliminata se ne va con quella. Risposta: i percorsi eliminati (per ogni elemento, prima lui, poi i suoi originali), o false se l'utente rinuncia.
-async function deletePaths(targets) {
+// `confirm: false` solo per i file temporanei dell'assistente (`temp~…`, vedi temp-files.cjs): vanno comunque nel cestino, senza la domanda.
+async function deletePaths(targets, { confirm = true } = {}) {
   const given = [...new Set((Array.isArray(targets) ? targets : [targets]).map((item) => resolveInProject(item)))]
   if (!given.length) return false
   if (given.some((item) => samePath(item, windowContext.project))) throw new Error(t('The project folder cannot be deleted from here'))
@@ -794,8 +810,10 @@ async function deletePaths(targets) {
     message = t('Delete {count} items?', { count: info.length })
     detail = [names.join('\n'), t('They will be moved to the trash.') + (withOriginals.length ? ` ${t('The DOCX/PDF originals of the documents are included.')}` : '')].join('\n\n')
   }
-  const confirmed = await confirmInApp({ message, detail, confirmLabel: t('Move to the trash'), danger: true })
-  if (!confirmed) return false
+  if (confirm) {
+    const confirmed = await confirmInApp({ message, detail, confirmLabel: t('Move to the trash'), danger: true })
+    if (!confirmed) return false
+  }
   const deleted = []
   const failures = []
   for (const item of info) {
@@ -814,7 +832,7 @@ async function deletePaths(targets) {
   if (!deleted.length && failures.length) throw new Error(failures[0])
   return deleted
 }
-const deletePath = (target) => deletePaths([target])
+const deletePath = (target, options) => deletePaths([target], options)
 
 // Lingue del correttore: quelle del progetto, se impostate, altrimenti quelle generali (spellcheck.json).
 function spellcheckFilePath() {
@@ -1415,7 +1433,7 @@ ipcMain.handle('ai:chat-stream', async (event, { requestId, messages, tools, rea
 ipcMain.handle('ai:cancel', (_event, requestId) => { aiRequests.get(requestId)?.abort(); return true })
 // Ricerca nei file per l'assistente: vale anche per le cartelle di riferimento (`@sigla/…`), i cui percorsi tornano con il prefisso.
 ipcMain.handle('tools:search-files', async (_event, args = {}) => {
-  const { tools, relative, prefix } = toolsFor(String(args.path || ''))
+  const { tools, relative, prefix } = await toolsFor(String(args.path || ''))
   const result = await tools.search({ ...args, path: relative || '.' })
   if (prefix && result.results) result.results = result.results.map((entry) => ({ ...entry, path: withPrefix(prefix, entry.path) }))
   return formatSearch(result)
@@ -1849,15 +1867,51 @@ function outsideRoot(given) {
     return { name: outside.name, root: outside.path, relative: rest.filter(Boolean).join('/') }
   }
 }
-function toolsFor(given) {
-  const reference = windowContext.project ? outsideRoot(given) : null
-  if (!reference) return { tools: projectTools, relative: given, prefix: '' }
+// Un percorso assoluto fuori dal progetto (per esempio un file che un servizio MCP ha esportato dove ha potuto, non dove l'assistente aveva chiesto):
+// se è dentro un riferimento già collegato si legge come `@sigla/…`; altrimenti l'utente deve approvarlo, in via provvisoria. Approvato, la cartella
+// entra tra i riferimenti (sola lettura, con l'etichetta «provvisorio») e ci resta finché il progetto è aperto, o finché l'utente non la tiene.
+// Risposta: il percorso da usare (`@sigla/…`), oppure quello dato se non c'è nulla da fare.
+const pendingOutside = new Map()
+async function approveOutsidePath(given) {
+  const value = String(given || '').trim()
+  if (!windowContext.project || !value || value.startsWith('@') || !path.isAbsolute(value)) return value
+  const absolute = path.resolve(value)
+  if (isSameOrInside(windowContext.project, absolute) || linksStore.has(value) || linksStore.has(absolute)) return value
+  const covering = outsideFolders().find((item) => isSameOrInside(item.path, absolute))
+  const asReference = (item) => `@${item.name}${isSameOrInside(item.path, absolute) && !samePath(item.path, absolute) ? `/${path.relative(item.path, absolute).split(path.sep).join('/')}` : ''}`
+  if (covering) return asReference(covering)
+  if (!fsSync.existsSync(absolute)) throw new Error(t('File not found: {path}', { path: absolute }))
+  const directory = fsSync.statSync(absolute).isDirectory() ? absolute : path.dirname(absolute)
+  const key = directory.toLowerCase()
+  if (!pendingOutside.has(key)) {
+    pendingOutside.set(key, (async () => {
+      const allowed = await confirmInApp({
+        message: t('Let the assistant read this folder?'),
+        detail: `${directory}\n\n${t('The assistant asked for a path outside the project. If you allow it, the folder is added to the references (read-only) as provisional: it is removed when the project is closed, unless you keep it.')}`,
+        confirmLabel: t('Allow'),
+      })
+      if (!allowed) throw new Error(t('The user did not allow reading {path}. Do not ask again unless the user does.', { path: directory }))
+      const added = referencesStore.add(directory, { provisional: true })
+      startKnowledge()
+      // L'elenco dei riferimenti (nel file explorer) si aggiorna da sé.
+      events.toProject(windowContext.project, 'workspace:changed', [])
+      return added.find((item) => samePath(item.path, directory))
+    })().finally(() => pendingOutside.delete(key)))
+  }
+  const reference = await pendingOutside.get(key)
+  if (!reference) throw new Error(t('This path is not accessible'))
+  return asReference(reference)
+}
+async function toolsFor(given) {
+  const wanted = await approveOutsidePath(given)
+  const reference = windowContext.project ? outsideRoot(wanted) : null
+  if (!reference) return { tools: projectTools, relative: wanted, prefix: '' }
   return { tools: createProjectTools({ getProjectPath: () => reference.root, readDocument: (filePath) => readDocument(filePath) }), relative: reference.relative, prefix: `@${reference.name}` }
 }
 const withPrefix = (prefix, relative) => (prefix ? (relative && relative !== '.' ? `${prefix}/${relative}` : `${prefix}/`) : relative)
 
 ipcMain.handle('tools:list-directory', async (_event, relativePath, options = {}) => {
-  const { tools, relative, prefix } = toolsFor(relativePath)
+  const { tools, relative, prefix } = await toolsFor(relativePath)
   const result = await tools.listDirectory(relative, { sort: options?.sort === 'date' ? 'date' : 'name' })
   if (prefix) result.path = withPrefix(prefix, result.path)
   else {
@@ -1871,14 +1925,14 @@ ipcMain.handle('tools:list-directory', async (_event, relativePath, options = {}
   return result
 })
 ipcMain.handle('tools:read-file', async (_event, { path: relativePath, offset, limit, startLine, endLine } = {}) => {
-  const { tools, relative, prefix } = toolsFor(relativePath)
+  const { tools, relative, prefix } = await toolsFor(relativePath)
   const result = await tools.readFile(relative, { offset, limit, startLine, endLine, absolute: !prefix && linksStore.has(relativePath) })
   if (prefix) result.path = withPrefix(prefix, result.path)
   return result
 })
 ipcMain.handle('ai:capabilities', (_event, model, provider) => aiProviders.getCapabilities(model, provider))
 ipcMain.handle('images:fetch', (_event, url) => images.fetchImage(String(url)))
-ipcMain.handle('images:read-file', async (_event, relativePath) => { const { tools, relative } = toolsFor(relativePath); return images.prepareBuffer(await tools.readImage(relative)) })
+ipcMain.handle('images:read-file', async (_event, relativePath) => { const { tools, relative } = await toolsFor(relativePath); return images.prepareBuffer(await tools.readImage(relative)) })
 // Descrizione di un'immagine del progetto, salvata dall'assistente in .ow/image-descriptions/ (un file .md per immagine) e riletta al posto
 // dell'immagine: evita di riguardarla ogni volta. L'utente può modificarla o cancellarla a mano.
 function imageDescriptionFile(relativePath) {
@@ -2169,6 +2223,9 @@ ipcMain.handle('bookmarks:update', (_event, { filePath, id, changes }) => bookma
 ipcMain.handle('bookmarks:delete', (_event, { filePath, id }) => bookmarksStore.remove(filePath, id))
 ipcMain.handle('chat:list', () => chatStore.list())
 ipcMain.handle('chat:get', (_event, id) => chatStore.get(id))
+// Stato di sessione della conversazione (`.ow/chat/<id>.state.md`, ADR 0008): lo scrive il compattatore del pannello, l'utente può aprirlo e correggerlo.
+ipcMain.handle('chat:get-state', (_event, id) => chatStore.getState(id))
+ipcMain.handle('chat:set-state', (_event, id, markdown) => chatStore.setState(id, markdown))
 // Ogni modifica a una conversazione (messaggi, coda, titolo) si dice alle altre finestre dello stesso progetto, che la rileggono; chi l'ha fatta no.
 const announceChat = (event, id, kind, extra = {}) => chatRuns.changed({ sender: event.sender, project: windowContext.project, conversationId: String(id || ''), kind, ...extra })
 ipcMain.handle('chat:create', async (event, conversation) => { const saved = await chatStore.create(conversation || {}); announceChat(event, saved?.id, 'content'); return saved })
@@ -2313,6 +2370,8 @@ ipcMain.handle('references:add', async (_event, directory) => {
   return added
 })
 // Ricollega un riferimento (di solito perché la cartella è stata spostata o rinominata): si sceglie la nuova posizione, la sigla non cambia.
+// Tiene un riferimento approvato in via provvisoria: non sparisce più alla chiusura del progetto.
+ipcMain.handle('references:keep', (_event, name) => referencesStore.keep(String(name)))
 ipcMain.handle('references:update', async (_event, name) => {
   const reference = referencesStore.get(String(name))
   if (!reference) throw new Error(t('Reference not found'))
@@ -2375,8 +2434,59 @@ ipcMain.handle('tools:delete-path', async (_event, relativePath) => {
   const { target, relative } = projectTools.resolvePath(relativePath)
   if (!relative) throw new Error(t('The project folder cannot be deleted from here'))
   if (!fsSync.existsSync(target)) throw new Error(t('This path is not accessible'))
-  const deleted = await deletePath(target)
-  return { deleted: Boolean(deleted), also: deleted ? deleted.slice(1) : [], absolute: target, path: relative }
+  // Un file marcato `temp~…` è un file di passaggio dell'assistente: lo toglie senza chiedere (nel cestino, quindi si recupera). Cartelle e tutto il resto: sempre la conferma.
+  const temporary = isTempFile(target) && fsSync.statSync(target).isFile() && !originalsOf(target).length
+  const deleted = await deletePath(target, { confirm: !temporary })
+  return { deleted: Boolean(deleted), also: deleted ? deleted.slice(1) : [], absolute: target, path: relative, temporary }
+})
+// Copia dentro il progetto un file (o una cartella) che sta altrove: un riferimento (`@sigla/…`), un percorso assoluto approvato dall'utente (vedi approveOutsidePath)
+// o un altro punto del progetto. L'originale non si tocca e la destinazione non si sovrascrive mai: è così che l'assistente porta nel progetto ciò che un servizio MCP
+// ha esportato fuori (le cartelle di riferimento restano in sola lettura). Tetti: 500 file e 200 MB per chiamata, niente collegamenti simbolici, mai `.ow`.
+const COPY_MAX_FILES = 500
+const COPY_MAX_BYTES = 200 * 1024 * 1024
+ipcMain.handle('tools:copy-path', async (_event, { from, to } = {}) => {
+  const wanted = await approveOutsidePath(from)
+  let sourcePath
+  if (String(wanted).startsWith('@')) {
+    const reference = outsideRoot(wanted)
+    sourcePath = path.resolve(reference.root, reference.relative || '.')
+    if (!isSameOrInside(reference.root, sourcePath)) throw new Error(t('Path is outside the project'))
+  } else {
+    sourcePath = projectTools.resolvePath(wanted).target
+  }
+  const destination = projectTools.resolvePath(to)
+  if (!destination.relative) throw new Error(t('Invalid name'))
+  if (!fsSync.existsSync(sourcePath)) throw new Error(t('This path is not accessible'))
+  if (fsSync.existsSync(destination.target)) throw new Error(t('An item with this name already exists'))
+  if (isSameOrInside(sourcePath, destination.target)) throw new Error(t('Invalid name'))
+  const files = []
+  let bytes = 0
+  const collect = async (item) => {
+    const info = await fs.lstat(item)
+    if (info.isSymbolicLink()) return
+    if (info.isDirectory()) {
+      for (const name of await fs.readdir(item)) { if (name !== '.ow') await collect(path.join(item, name)) }
+      return
+    }
+    if (!info.isFile()) return
+    files.push(item)
+    bytes += info.size
+    if (files.length > COPY_MAX_FILES || bytes > COPY_MAX_BYTES) throw new Error(t('Too much to copy at once: copy a smaller folder or fewer files'))
+  }
+  await collect(sourcePath)
+  if (!files.length) throw new Error(t('There is nothing to copy'))
+  const single = (await fs.lstat(sourcePath)).isFile()
+  if (single) {
+    await fs.mkdir(path.dirname(destination.target), { recursive: true })
+    await fs.copyFile(sourcePath, destination.target, fsSync.constants.COPYFILE_EXCL)
+  } else {
+    for (const file of files) {
+      const target = path.join(destination.target, path.relative(sourcePath, file))
+      await fs.mkdir(path.dirname(target), { recursive: true })
+      await fs.copyFile(file, target, fsSync.constants.COPYFILE_EXCL)
+    }
+  }
+  return { from: sourcePath, to: destination.target, path: destination.relative, files: files.length }
 })
 ipcMain.handle('tools:move-path', async (_event, { from, to } = {}) => {
   const source = projectTools.resolvePath(from)

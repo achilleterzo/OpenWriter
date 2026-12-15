@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronRight, FileCode, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, FolderRoot, Library, Link2, Lock, RefreshCw, Settings, X } from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronRight, FileCode, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, FolderRoot, Library, Link2, Lock, Pin, RefreshCw, Settings, X } from 'lucide-react'
 import FileIcon from './FileIcon.jsx'
 
 import { ContextMenuContext } from './ContextMenu.jsx'
@@ -667,6 +667,10 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
   const removeReference = async (reference) => {
     try { setReferences(await electronAPI.removeReference(reference.name)) } catch (reason) { onStatus(reason.message) }
   }
+  // Un riferimento approvato in via provvisoria sparisce alla chiusura del progetto, a meno che non lo si tenga.
+  const keepReference = async (reference) => {
+    try { setReferences(await electronAPI.keepReference(reference.name)); onStatus(t('Reference kept')) } catch (reason) { onStatus(reason.message) }
+  }
   const openReferenceMenu = (event, reference) => {
     event.preventDefault()
     openMenu({
@@ -674,6 +678,7 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
       y: event.clientY,
       items: [
         !reference.missing && { label: revealLabel, onClick: () => electronAPI.revealReference(reference.name).catch((reason) => onStatus(reason.message)) },
+        reference.provisional && { label: t('Keep this reference'), onClick: () => keepReference(reference) },
         { label: t('Relink…'), onClick: () => relinkReference(reference) },
         { separator: true },
         { label: t('Remove reference'), danger: true, onClick: () => removeReference(reference) },
@@ -835,7 +840,9 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
                   <Folder size={14} className={`shrink-0 ${reference.missing ? 'text-slate-600' : 'text-accent-400'}`} />
                   <span className={`truncate ${reference.missing ? 'line-through' : ''}`}>@{reference.name}</span>
                   <Lock size={11} className="shrink-0 text-slate-600" aria-label={t('Read-only for the assistant')} />
+                  {reference.provisional && <span className="shrink-0 text-[10px] uppercase tracking-wider text-amber-500" title={t('Approved provisionally: it is removed when the project is closed, unless you keep it.')}>{t('provisional')}</span>}
                 </button>
+                {reference.provisional && <button type="button" aria-label={t('Keep this reference')} title={t('Keep this reference')} className="rounded p-1 text-slate-500 transition hover:bg-slate-700 hover:text-slate-50" onClick={() => keepReference(reference)}><Pin size={12} /></button>}
                 {reference.missing && <button type="button" aria-label={t('Relink…')} title={t('Relink…')} className="rounded p-1 text-amber-500 transition hover:bg-slate-700 hover:text-amber-300" onClick={() => relinkReference(reference)}><Link2 size={12} /></button>}
                 <button type="button" aria-label={t('Remove reference')} title={t('Remove reference (the folder is not touched)')} className="rounded p-1 text-slate-500 opacity-0 transition hover:bg-slate-700 hover:text-slate-50 group-hover:opacity-100 focus:opacity-100" onClick={() => removeReference(reference)}><X size={12} /></button>
               </div>
