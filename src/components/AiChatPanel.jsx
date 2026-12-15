@@ -1,5 +1,5 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { ArrowDown, Brain, Check, ChevronLeft, ChevronRight, Image as ImageIcon, Clock, Copy, CornerDownLeft, Download, FileText, FolderOpen, GitBranch, Loader2, Paperclip, Pencil, Pin, Plus, Quote, RotateCcw, Send, Settings, Sparkles, Square, Trash2, Wand2, Wrench, X, ExternalLink } from 'lucide-react'
+import { ArrowDown, Brain, Check, ChevronLeft, ChevronRight, Image as ImageIcon, Clock, Copy, CornerDownLeft, Download, FileText, FolderOpen, GitBranch, Loader2, Paperclip, Pencil, Pin, Plus, Quote, RotateCcw, ScrollText, Send, Settings, Sparkles, Square, Trash2, Wand2, Wrench, X, ExternalLink } from 'lucide-react'
 import MarkdownMessage from './MarkdownMessage.jsx'
 import ChatComposer from './ChatComposer.jsx'
 import { useDialogs } from './Dialogs.jsx'
@@ -9,6 +9,7 @@ import ParameterSlider from './ParameterSlider.jsx'
 import ChatOptionsMenu from './ChatOptionsMenu.jsx'
 import { TEMPERATURE_MAX, TEMPERATURE_MIN, TEMPERATURE_STEP, firstLevel, formatTemperature, levelOf } from '../lib/temperature.js'
 import { runResearch } from '../lib/researchAgent.js'
+import { adrDraft, compactSession, emptyState, memoryEntry, parseState, pickWindow, promotable, withSessionState } from '../lib/sessionState.js'
 import { isCompatibleId, reasoningByProvider, toolLabels } from '../lib/aiOptions.js'
 import { formatDateTime, languageEnglishName } from '../i18n/index.js'
 import { quickActionsFor } from '../lib/quickActions.js'
@@ -17,14 +18,15 @@ import { DEFAULT_MAX_TOOL_STEPS, TOOL_DEFINITIONS, createToolRunner, describeCal
 import { t } from '../i18n/index.js'
 import { activeSkillIds, skillsPromptText } from '../lib/skills.js'
 import { abbreviateEmbeddedImages } from '../lib/embeddedImages.js'
-import { MAX_MODEL_USER_IMAGES, MAX_MODEL_USER_PDFS, MAX_PENDING_ATTACHMENTS, blobToBase64, canAttach, formatBytes, formatTokens, prepareImage, readAttachmentFile, totalUsage } from '../lib/chatAttachments.js'
+import { MAX_MODEL_USER_IMAGES, MAX_MODEL_USER_PDFS, MAX_PENDING_ATTACHMENTS, addUsage, blobToBase64, cachedShare, canAttach, formatBytes, formatTokens, prepareImage, readAttachmentFile, totalUsage } from '../lib/chatAttachments.js'
 import { canResumeMessages, prepareResume, RESUME_NOTE } from '../lib/chatResume.js'
 import useSharedChatRun from '../hooks/useSharedChatRun.js'
-import { getPreference } from '../lib/preferences.js'
+import { getPreference, setPreference } from '../lib/preferences.js'
 
 const api = window.electronAPI
 const ai = api?.ai
 const MAX_CONTEXT_CHARS = 60000
+const STATE_PREFERENCE = 'openwriter.sessionStateReplace'
 const MAX_PREVIOUS_CHARS = 12000
 const MAX_TOOL_DISPLAY_CHARS = 3000
 // Al modello si rinviano solo le immagini più recenti: le altre pesano molti token e di solito non servono più.
@@ -39,6 +41,17 @@ const PRUNE_MIN_CHARS = 1500
 const PRUNED_HEAD_CHARS = 500
 const pruneToolResult = (content) => `${content.slice(0, PRUNED_HEAD_CHARS)}
 [… ${content.length - PRUNED_HEAD_CHARS} more characters of this earlier result were dropped to save space: do not rely on them; if you still need that content, call the tool again]`
+
+// Token in ingresso con la parte letta dalla cache del prompt, quando il provider la riporta («(8k cached)»); altrimenti niente, perché non si sa.
+const usageCached = (usage) => (Number.isFinite(usage?.cached) && usage.cached > 0 ? ` (${formatTokens(usage.cached)} ${t('cached')})` : '')
+const usageTitle = (usage) => {
+  const share = cachedShare(usage)
+  return [
+    `${t('Input tokens')}: ${usage.input.toLocaleString()}`,
+    ...(share === null ? [] : [`${t('Cached input tokens')}: ${usage.cached.toLocaleString()} (${share}%)`]),
+    `${t('Output tokens')}: ${usage.output.toLocaleString()}`,
+  ].join(' · ')
+}
 
 // Elenco dei modelli per provider, letto una volta e riusato.
 const modelsCache = new Map()
@@ -569,7 +582,7 @@ const Message = memo(function Message({ message, index, editor, onBranch, onEdit
         <CallPill call={message.toolCall} onOpenUrl={onOpenUrl} className="max-w-[92%]" />
       )}
       {assistant && message.usage && (
-        <p className="text-[11px] text-slate-500" title={`${t('Input tokens')}: ${message.usage.input.toLocaleString()} · ${t('Output tokens')}: ${message.usage.output.toLocaleString()}`}>↑ {formatTokens(message.usage.input)} ↓ {formatTokens(message.usage.output)}</p>
+        <p className="text-[11px] text-slate-500" title={usageTitle(message.usage)}>↑ {formatTokens(message.usage.input)}{usageCached(message.usage)} ↓ {formatTokens(message.usage.output)}</p>
       )}
       <div className="flex gap-1 text-xs text-slate-500 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100">
         {!message.error && shown && (
@@ -852,6 +865,60 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
 
   const providerLabel = { ollama: 'Ollama', 'ollama-cloud': 'Ollama Cloud', openrouter: 'OpenRouter', codex: 'Codex', claude: 'Claude', gemini: 'Gemini' }[provider] || settings?.providers?.[provider]?.label || provider
   const enabled = Boolean(settings?.aiEnabled)
+
+  // Stato di sessione in modalità ombra (ADR 0008): finita una richiesta, se la conversazione ha abbastanza materiale non ancora coperto, un modello a parte
+  // aggiorna `.ow/chat/<id>.state.md`. Si mostra all'utente, ma la cronologia inviata al modello NON cambia. Un errore qui non disturba la chat.
+  const [stateView, setStateView] = useState(null) // null chiuso, altrimenti { markdown, path, updating }
+  const [stateUpdating, setStateUpdating] = useState(false)
+  const [promoted, setPromoted] = useState({})
+  const [stateReplaces, setStateReplaces] = useState(() => getPreference(STATE_PREFERENCE) === 'on')
+  const stateBusy = useRef(false)
+  const stateFailed = useRef({ id: null, at: 0 })
+  // Solo a fine richiesta (busy passa da vero a falso nella stessa conversazione): aprire una chat vecchia non spende token.
+  const wasBusy = useRef({ busy: false, id: null })
+  const [requestEnded, setRequestEnded] = useState(0)
+  useEffect(() => {
+    const before = wasBusy.current
+    wasBusy.current = { busy, id: current.id }
+    if (before.busy && !busy && before.id === current.id) setRequestEnded((value) => value + 1)
+  }, [busy, current.id])
+  const lastCompacted = useRef(0)
+  useEffect(() => {
+    if (busy || requestEnded === lastCompacted.current || !enabled || !project || !current.id || !loaded || stateBusy.current) return undefined
+    lastCompacted.current = requestEnded
+    if (stateFailed.current.id === current.id && stateFailed.current.at === current.messages.length) return undefined
+    const id = current.id
+    const messages = current.messages
+    let cancelled = false
+    ;(async () => {
+      stateBusy.current = true
+      try {
+        const saved = await api.getConversationState(id)
+        const state = saved.markdown.trim() ? parseState(saved.markdown) : emptyState()
+        if (!pickWindow(messages, state)) return
+        setStateUpdating(true)
+        const researcher = settings?.researcher
+        const use = researcher?.enabled && researcher.model ? { provider: researcher.provider, model: researcher.model } : { provider, model }
+        const ask = (prompt) => ai.chatStream(prompt, () => {}, { reasoningCap: 'low', temperature: 0, use }).promise
+        const result = await compactSession({ messages, markdown: saved.markdown, ask, model: `${use.provider}/${use.model}` })
+        if (!result || result.failed) { stateFailed.current = { id, at: messages.length }; return }
+        await api.saveConversationState(id, result.markdown)
+        if (!cancelled) setStateView((now) => (now ? { ...now, markdown: result.markdown } : now))
+      } catch (reason) {
+        stateFailed.current = { id, at: messages.length }
+        console.error('Session state:', reason)
+      } finally {
+        stateBusy.current = false
+        setStateUpdating(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [busy, requestEnded, enabled, project, current.id, current.messages, loaded, settings?.researcher, provider, model])
+  const openStateView = async () => {
+    if (!current.id) return
+    const saved = await api.getConversationState(current.id).catch(() => ({ markdown: '', path: '' }))
+    setStateView({ markdown: saved.markdown, path: saved.path })
+  }
   // Quali istruzioni di progetto stanno arrivando all'assistente: una sola → "contesto del progetto"; più d'una → i nomi dei progetti.
   const instructed = contextChain.filter((owner) => owner.context?.trim() || owner.extraContext?.length)
   const contextLabel = instructed.length > 1
@@ -1019,7 +1086,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
       else if (event.type === 'thinking') { state.thinking += event.delta; state.status = state.text ? state.status : t('Thinking…') }
       else if (event.type === 'status') state.status = event.text
       else if (event.type === 'usage') {
-        usageRef.current = { input: usageRef.current.input + (event.input || 0), output: usageRef.current.output + (event.output || 0) }
+        usageRef.current = addUsage(usageRef.current, event)
         return
       }
       scheduleLive()
@@ -1464,7 +1531,12 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
             )
             const loadedImages = new Map([...(await loadRecentImages(conversation.messages)), ...(await loadUserAttachments(conversation.messages, capabilities))])
             // Alla ripresa il modello sa che il lavoro era già avviato: prosegue dall'ultimo risultato senza rifare i passi fatti.
-            const modelMessages = [{ role: 'system', content: system }, ...toModelMessages(conversation.messages, context, native, loadedImages), ...(resumeNote && step === 0 ? [{ role: 'user', content: RESUME_NOTE }] : [])]
+            // Passo 3 dell'ADR 0008, se l'utente l'ha attivato: lo stato di sessione al posto dei messaggi che copre (solo se è ancora allineato alla conversazione).
+            let history = conversation.messages
+            if (getPreference(STATE_PREFERENCE) === 'on' && conversation.id) {
+              try { history = withSessionState(history, (await api.getConversationState(conversation.id)).markdown).messages } catch { /* si manda la cronologia intera */ }
+            }
+            const modelMessages = [{ role: 'system', content: system }, ...toModelMessages(history, context, native, loadedImages), ...(resumeNote && step === 0 ? [{ role: 'user', content: RESUME_NOTE }] : [])]
             // Dopo il risultato di uno strumento il piano c'è già: si ragiona di meno (impostazione "Ragionamento con gli strumenti"), così l'esecuzione è più rapida.
             const afterTool = conversation.messages.at(-1)?.role === 'tool'
             const mode = settings.toolReasoning || 'reduced'
@@ -1741,7 +1813,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
           <div className="min-w-0">
             <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-slate-400"><Sparkles size={13} className="text-accent-400" /> {t('AI assistant')}</h2>
             {enabled && <p className="truncate text-xs text-slate-500">{providerLabel}{model ? ` · ${model}` : ''}{contextLabel}</p>}
-            {(usage.input > 0 || usage.output > 0) && <p className="truncate text-[11px] text-slate-500" title={`${t('Tokens in this conversation')} · ${t('Input tokens')}: ${usage.input.toLocaleString()} · ${t('Output tokens')}: ${usage.output.toLocaleString()}`}>{t('Tokens')}: ↑ {formatTokens(usage.input)} ↓ {formatTokens(usage.output)}</p>}
+            {(usage.input > 0 || usage.output > 0) && <p className="truncate text-[11px] text-slate-500" title={`${t('Tokens in this conversation')} · ${usageTitle(usage)}`}>{t('Tokens')}: ↑ {formatTokens(usage.input)}{usageCached(usage)} ↓ {formatTokens(usage.output)}</p>}
           </div>
           <div className="flex shrink-0 gap-0.5">
             <button type="button" aria-label={t('New conversation')} title={t('New conversation')} disabled={busy || !current.messages.length} className={iconButton} onClick={() => openConversation(null)}><Plus size={14} /></button>
@@ -1775,6 +1847,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
             )}
             <button type="button" aria-label={t('Rename conversation')} title={t('Rename')} disabled={!current.id || busy || renaming} className={iconButton} onClick={() => setRenaming(true)}><Pencil size={14} /></button>
             <button type="button" aria-label={t('Delete conversation')} title={t('Delete')} disabled={!current.id || busy} className={`${iconButton} hover:text-rose-400`} onClick={removeConversation}><Trash2 size={14} /></button>
+            <button type="button" aria-label={t('Session state')} title={stateUpdating ? t('Updating the session state…') : t('Session state: what the assistant keeps of this conversation')} disabled={!current.id} className={`${iconButton} ${stateUpdating ? 'animate-pulse text-accent-400' : ''}`} onClick={openStateView}><ScrollText size={14} /></button>
             <button type="button" aria-label={t('Open the conversations folder')} title={t('Open .ow/chat in the file manager')} className={iconButton} onClick={() => api.openChatFolder()}><FolderOpen size={14} /></button>
           </div>
         )}
@@ -1821,6 +1894,40 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
               </div>
             )}
             {pendingAsk && <AskCard ask={pendingAsk} />}
+            {stateView && (
+              <div className="rounded-lg border border-slate-700 bg-slate-900 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-400">{t('Session state')}</p>
+                  <button type="button" aria-label={t('Close')} title={t('Close')} className={iconButton} onClick={() => setStateView(null)}><X size={14} /></button>
+                </div>
+                {stateView.markdown.trim()
+                  ? <div className="text-sm text-slate-200"><MarkdownMessage>{stateView.markdown.replace(/^---\n[\s\S]*?\n---\n/, '')}</MarkdownMessage></div>
+                  : <p className="text-sm text-slate-500">{t('Nothing yet: the state is written when the conversation is long enough.')}</p>}
+                {(() => {
+                  const items = promotable(parseState(stateView.markdown))
+                  if (!items.length) return null
+                  return (
+                    <div className="mt-3 border-t border-slate-800 pt-2">
+                      <p className="mb-1 text-xs text-slate-400">{t('Keep what lasts beyond this conversation:')}</p>
+                      <ul className="flex flex-col gap-1.5">
+                        {items.map((item) => (
+                          <li key={item.id} className="flex items-start gap-2 text-xs text-slate-300">
+                            <span className="min-w-0 flex-1 break-words"><span className="text-slate-500">{item.id}</span> {item.text}</span>
+                            <button type="button" disabled={Boolean(promoted[`${current.id}:${item.id}`])} className="shrink-0 rounded border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300 transition hover:border-accent-400 hover:text-slate-50 disabled:opacity-50" onClick={async () => { try { await api.addMemory({ ...memoryEntry(item, current.title), author: 'user' }); setPromoted((now) => ({ ...now, [`${current.id}:${item.id}`]: true })) } catch (reason) { setError(reason.message) } }}>{promoted[`${current.id}:${item.id}`] ? t('Kept') : t('Project memory')}</button>
+                            {item.section === 'decisions' && <button type="button" title={t('Copy a draft of an architecture decision record to the clipboard')} className="shrink-0 rounded border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300 transition hover:border-accent-400 hover:text-slate-50" onClick={() => navigator.clipboard?.writeText(adrDraft(item, current.title))}>{t('ADR draft')}</button>}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )
+                })()}
+                <label className="mt-2 flex cursor-pointer items-start gap-2 text-xs text-slate-300">
+                  <input type="checkbox" className="mt-0.5 accent-accent-500" checked={stateReplaces} onChange={(event) => { setPreference(STATE_PREFERENCE, event.target.checked ? 'on' : 'off'); setStateReplaces(event.target.checked) }} />
+                  <span>{t('Send this state to the assistant instead of the older messages it covers. The conversation stays whole here; only what the model receives changes, and only while the state matches the conversation.')}</span>
+                </label>
+                {stateView.path && <p className="mt-2 break-all text-[11px] text-slate-500">{stateView.path}</p>}
+              </div>
+            )}
             {error && <p className="text-sm text-rose-400">{error}</p>}
             <div ref={endRef} />
           </div>

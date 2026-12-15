@@ -101,7 +101,7 @@ function createChatStore({ getProjectPath }) {
             : {}),
           // Token letti e generati dal modello per produrre la risposta.
           ...(message.role === 'assistant' && message.usage && (tokenCount(message.usage.input) || tokenCount(message.usage.output))
-            ? { usage: { input: tokenCount(message.usage.input), output: tokenCount(message.usage.output) } }
+            ? { usage: { input: tokenCount(message.usage.input), output: tokenCount(message.usage.output), ...(Number.isInteger(message.usage.cached) && message.usage.cached >= 0 ? { cached: message.usage.cached } : {}) } }
             : {}),
           ...(message.toolCall && typeof message.toolCall === 'object' ? { toolCall: { name: text(message.toolCall.name, 60), arguments: message.toolCall.arguments ?? {} } } : {}),
         })),
@@ -194,11 +194,26 @@ function createChatStore({ getProjectPath }) {
 
   const attachmentIds = (conversation) => (conversation.messages || []).flatMap((message) => [...(message.images || []), ...(message.files || [])].map((entry) => entry.id))
 
+  // Stato di sessione della conversazione (ADR 0008): un Markdown accanto al suo JSON, `<id>.state.md`, che segue la conversazione quando si copia o si elimina.
+  // Non è un documento del progetto: sta in `.ow` e lo scrive il compattatore (src/lib/sessionState.js).
+  const MAX_STATE_CHARS = 200000
+  const stateFileFor = (id) => fileFor(id).replace(/\.json$/, '.state.md')
+  function getState(id) {
+    const file = stateFileFor(id)
+    return { path: file, exists: fs.existsSync(file), markdown: fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '' }
+  }
+  function setState(id, markdown) {
+    if (!fs.existsSync(fileFor(id))) throw new Error(t('Conversation not found'))
+    writeAtomic(stateFileFor(id), text(markdown, MAX_STATE_CHARS))
+    return getState(id)
+  }
+
   // Elimina la conversazione e gli allegati che nessun'altra conversazione (ad esempio un ramo) usa ancora.
   function remove(id) {
     let own = []
     try { own = attachmentIds(readConversation(id)) } catch {}
     fs.rmSync(fileFor(id), { force: true })
+    fs.rmSync(stateFileFor(id), { force: true })
     if (own.length) {
       const stillUsed = new Set()
       for (const name of fs.existsSync(directory()) ? fs.readdirSync(directory()) : []) {
@@ -237,6 +252,8 @@ function createChatStore({ getProjectPath }) {
     const targetChat = path.join(path.resolve(String(targetProject)), '.ow', 'chat')
     fs.mkdirSync(targetChat, { recursive: true })
     fs.writeFileSync(path.join(targetChat, `${id}.json`), JSON.stringify(conversation, null, 2))
+    const state = getState(id)
+    if (state.exists) fs.writeFileSync(path.join(targetChat, `${id}.state.md`), state.markdown)
     for (const attachment of new Set(attachmentIds(conversation))) {
       if (!ID_PATTERN.test(String(attachment))) continue
       for (const [extension] of ATTACHMENT_TYPES) {
@@ -254,7 +271,7 @@ function createChatStore({ getProjectPath }) {
     return directory()
   }
 
-  return { list, get: readConversation, create, save, setQueue, remove, copyTo, ensureDirectory, saveAttachment, getAttachment }
+  return { list, get: readConversation, create, save, setQueue, remove, copyTo, ensureDirectory, saveAttachment, getAttachment, getState, setState }
 }
 
 module.exports = { createChatStore }
