@@ -1,74 +1,116 @@
 # OpenWriter
 
-[English](README.md) · [Italiano](README.it.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch** · [Português](README.pt.md)
+**Write. Connect. Create.**
 
-[![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/achilleterzo/badge.svg)](https://hub.xerj.org/contributors/achilleterzo)
+**Deutsch** · [English](README.md) · [Italiano](README.it.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt.md)
 
-OpenWriter ist ein lokaler Schreibarbeitsplatz für Markdown. Deine Dokumente, Notizen und das Wissen, das sich in deinen Projekten ansammelt, bleiben auf deinem Computer, und zwei Arten von Agenten können gemeinsam damit arbeiten: der in die App integrierte Assistent und die externen Agenten, die du ohnehin nutzt, angebunden über einen eingebauten MCP-Server.
+[![Mitwirkender am XERJ Corpus Hub](https://hub.xerj.org/contributors/achilleterzo/badge.svg)](https://hub.xerj.org/contributors/achilleterzo)
 
-Es ist für jede lange Arbeit gedacht, die beim Wachsen stimmig bleiben muss: ein Buch, eine Anleitung, ein Handbuch, eine Abschlussarbeit, ein Dokumentationsbestand oder ein Softwareprojekt samt den Ideen drumherum.
+**Ein lokaler, dokumentbasierter Arbeitsbereich für KI-gestütztes Erschaffen.**
 
-Gebaut mit Electron, React, Vite, Tailwind CSS und Tiptap.
+Schreiben Sie eine Geschichte, führen Sie einen Blog, gestalten Sie eine Website neu oder planen Sie ein physisches Produkt. OpenWriter hält Recherchen, Entwürfe und Entscheidungen in einfachem Markdown auf Ihrem Rechner zusammen. Verbinden Sie einen KI-Assistenten und die Werkzeuge, die Sie ohnehin nutzen, um diese Dokumente in veröffentlichte Arbeiten, bearbeitbare Layouts oder funktionierende Prototypen zu verwandeln.
 
-## Die Idee: Dokumente, Wissen, Agenten
+[OpenWriter herunterladen](https://github.com/achilleterzo/OpenWriter/releases) · [Aus dem Quellcode starten](#erste-schritte) · [Dokumentation](#dokumentation)
 
-Etwas Großes zu schreiben heißt vor allem, sich zu erinnern: was du entschieden hast, wo du es schon gesagt hast, was eine andere Arbeit enthält. OpenWriter behandelt das als Teil des Werkzeugs.
+## Schreiben
 
-1. **Halte fest, was du entscheidest.** Ein Projekt ist ein Ordner mit einfachen Markdown-Dokumenten, daneben Notizen, Lesezeichen, Gedächtnis, Skills und Anweisungen. Nichts ist eingesperrt: alles ist lesbarer Text.
-2. **Mach es auffindbar.** Jedes Projekt kann einen lokalen Index seiner Dokumente führen, durchsuchbar nach Wörtern und, mit einem Modell, das auf deinem Computer läuft, nach Bedeutung. Wer am Projekt arbeitet, fragt die Passagen ab, die er braucht, statt ganze Dateien zu lesen: ein kleinerer Kontext, weniger Last für das Modell und eine genauere Nutzung dessen, was du geschrieben hast.
-3. **Lass die Agenten teilen.** Der integrierte Assistent und die externen Agenten lesen dasselbe Projekt und dasselbe Wissen. Sie können auch in die Projekte schauen, die du teilen willst, selbst wenn diese nicht geöffnet sind.
+Ein Projekt beginnt oft mit ein paar Zeilen darüber, was Ihnen vorschwebt. Während Sie arbeiten, werden daraus eine Sammlung von Quellen, Entwürfen, Spezifikationen und Entscheidungen. OpenWriter lässt Sie sie visuell bearbeiten oder direkt in Markdown arbeiten.
 
-### Zwei Agenten parallel
+Halten Sie die Begründung neben das Ergebnis. Wenn Sie ein Kapitel streichen, ein Layout ändern oder eine Spezifikation überarbeiten, erspart Ihnen eine kurze Notiz, warum, die Rückkehr zur selben Frage Monate später. Sie können die Arbeit in einer anderen Sitzung, mit einem anderen Modell oder in jedem Editor fortsetzen, der Markdown liest.
 
-OpenWriter enthält einen Server des Model Context Protocol (MCP). Es ist der Standard, mit dem die Agenten, die du schon nutzt — Claude Code, Codex, OpenCode, die in Editoren und IDEs eingebauten Clients —, auf einem Ordner mit Dateien arbeiten können. Du fügst eine Konfiguration in den Client ein (Einstellungen → Agenten (MCP)). Von da an kann dieser Agent das Projekt, sein Wissen, seine Notizen und seine gespeicherten Seiten lesen und seine Dokumente ändern. Es ist der Agent, den du ohnehin bezahlst und dem du vertraust, an deinen Markdown-Dateien eingesetzt.
+## Verbinden
 
-Dieser Agent und der integrierte Assistent konkurrieren nicht: Sie teilen sich die Arbeit. Während Claude Code den Code schreibt oder eine Idee entwickelt, kann er die Dokumentation mit einem einzigen Aufruf, `ask_agent`, an den Assistenten übergeben. Der Assistent öffnet einen Chat in der App und arbeitet dort parallel, mit den Anweisungen, Skills und dem Gedächtnis des Projekts. Der Agent muss diesen Text nicht mit seinem eigenen Kontext schreiben. Danach verfolgt er, was er geschrieben hat, indem er diesen Chat liest: `list_chats` findet ihn, und `read_chat` liefert seine letzten Nachrichten. Die Anfrage ist mit dem Namen des Agenten signiert, damit sie sich von deinen eigenen Nachrichten unterscheidet. Was einer von beiden in den offenen Dokumenten ändert, erreicht dich als Änderung, die du annehmen oder ablehnen kannst. Beide suchen bei Bedarf mit `search_knowledge`, sodass keiner das ganze Projekt mit sich herumtragen muss.
+Finden Sie eine Stelle über ihre Wörter oder ihre Bedeutung. Sie entscheiden, welche Projekte ihr Wissen teilen, sodass ein Artikel aus einem Recherchearchiv schöpfen kann und ein Folgeband auf einen früheren Band verweisen kann.
 
-### Einige Einsatzmöglichkeiten
+Geben Sie dem Assistenten über die Projektanweisungen eine Rolle. Für ein redaktionelles Projekt könnten Sie dies in Ihre Kontextdatei schreiben.
 
-- **Software und ihre Dokumentation.** Ideen und Code entstehen an einem Ort, während die Dokumentation folgt. Soll etwas umgesetzt werden, das es in einem anderen Projekt schon gibt, findet ein Agent die richtigen Dateien über das geteilte Wissen, ohne dass dieses Projekt geöffnet sein muss.
-- **Ein Buch oder eine Reihe.** Kapitel sind Dokumente; die Suche nach Bedeutung findet, wo eine Figur oder ein Thema schon behandelt wurde, und jeder Band kann ein Projekt sein, das sein Wissen teilt, damit Namen, Orte und Regeln konsistent bleiben.
-- **Eine Anleitung oder ein Handbuch.** Die Anleitung schöpft schreibgeschützt aus den Projekten, die sie beschreibt, und ein Agent prüft, was sie sagt, gegen das, was die Quelle tatsächlich tut.
-- **Forschung und Abschlussarbeiten.** Ein Projekt pro Quelle oder Kapitel, und die Projekt-Startseite zeigt, wie sich die Themen einander annähern.
+> Arbeite als mein Lektor. Prüfe Tatsachenbehauptungen anhand der Quellen in diesem Projekt. Markiere alles, was du nicht überprüfen kannst. Lass direkte Zitate unverändert und schlage Kürzungen dort vor, wo ich mich wiederhole.
+
+Sie können Anwendungen auch über das Model Context Protocol (MCP) verbinden. Die Werkzeuge und Berechtigungen einer Verbindung bestimmen, was der Assistent außerhalb von OpenWriter tun kann.
+
+## Erschaffen
+
+### Einen Blog führen, von der Recherche bis zur Veröffentlichung
+
+Halten Sie einen Redaktionskalender, einen Styleguide und einen Ordner mit Quellen neben Ihren Entwürfen. Speichern Sie Webseiten für die Recherche offline und bitten Sie den Assistenten dann, einen neuen Beitrag mit Ihren Notizen abzugleichen und verwandte Beiträge zu finden, die einen Link verdienen.
+
+Mit einer MCP-Verbindung zu Ihrer Veröffentlichungsplattform können Sie den Beitrag als Entwurf an das CMS senden, die Vorschau prüfen und ihn direkt aus OpenWriter veröffentlichen. Wenn Sie später zum Thema zurückkehren, sind die Quellen und redaktionellen Entscheidungen noch in Ihrem Projekt.
+
+### Ein Portfolio in ein Designbriefing und bearbeitbare Layouts verwandeln
+
+Bei einer Portfolio-Neugestaltung, an der wir gearbeitet haben, verkaufte die Künstlerin Gemälde auf Anfrage. Wir baten den Assistenten, die bestehende Website zu erkunden, die Biografie der Künstlerin zu lesen und festzuhalten, wie Besucher ein Werk entdeckten und ein Angebot anfragten. Die Browser-Werkzeuge können eine ganze Seite oder ein einzelnes Element als visuelle Referenz aufnehmen.
+
+Wir hielten die Ergebnisse in einer Markdown-Datei fest und die Designrichtung in einer anderen. Mit dem über MCP verbundenen OpenPencil erzeugte der Assistent bearbeitbare Layouts für Desktop und Mobil, darunter einen Katalog und eine Werkseite. Ob Preise angezeigt werden sollen, blieb für die Künstlerin eine offene Frage.
+
+Ein frühes Layout wiederholte Jahr und Maße jedes Gemäldes an drei Stellen. Wir fassten sie in einer Tabelle zusammen und hielten den Grund in den Designnotizen fest. Wer die Website baut, kann nun sehen, warum diese Tabelle dort steht.
+
+### Ein Gerät, seine Oberfläche und seine Firmware koordinieren
+
+Stellen Sie sich vor, Sie entwerfen ein ESP32-Gerät mit Touchscreen. Die Display-Spezifikation gibt der Designerin eine Leinwandgröße, dem Elektronikingenieur einen Stecker und eine zu prüfende Pinbelegung und der Firmware-Entwicklerin eine Auflösung und ein Farbformat, das zu unterstützen ist.
+
+Mit passenden Integrationen könnten Sie OpenPencil für die Oberfläche, ein PCB-Designwerkzeug für die Elektronik und einen Programmieragenten für die LVGL-Umsetzung nutzen. Wenn das Display von 320 × 240 auf 480 × 320 wechselt, bitten Sie den Assistenten, die Auswirkungen durch die Dokumente zu verfolgen und für jede Disziplin eine Prüfliste vorzubereiten.
+
+## Wie die Agenten zusammenarbeiten
+
+OpenWriter kann sowohl MCP-Client als auch MCP-Server sein.
+
+
+| Verbindung                                                          | Was sie Ihnen ermöglicht                                                                                                                                     |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| OpenWriter verbindet sich mit einem externen MCP-Server             | Gibt dem eingebauten Assistenten die Werkzeuge einer anderen Anwendung, etwa OpenPencil, um an einem Design zu arbeiten.                                     |
+| Ein externer Agent verbindet sich mit dem MCP-Server von OpenWriter | Lässt Claude Code, Codex, OpenCode oder einen IDE-Client im Projektwissen suchen, Dokumente bearbeiten und Arbeit an den eingebauten Assistenten delegieren. |
+
+
+Um einen externen Agenten zu verbinden, kopieren Sie die Konfiguration aus **Einstellungen → Agenten (MCP)** in den Client.
+
+Wenn zum Beispiel ein Programmieragent eine Funktion umsetzt, kann er `ask_agent` aufrufen, damit OpenWriter parallel die zugehörige Anleitung schreibt. Die Anfrage öffnet einen Chat, der dem aufrufenden Agenten zugeordnet ist, und nutzt die Anweisungen, Fähigkeiten und das Gedächtnis des Projekts. Der Aufrufer findet dieses Gespräch mit `list_chats` und prüft die letzten Nachrichten mit `read_chat`.
+
+Beide Agenten können `search_knowledge` verwenden, um die relevanten Stellen abzurufen, auch Material aus anderen Projekten, die Sie freigeben. Eine Anleitung kann die Dokumentation des Ursprungsprojekts heranziehen, auch wenn dieses Projekt geschlossen ist. Sie können die Änderungen im Editor prüfen und annehmen oder ablehnen.
 
 ## Was es kann
 
-**Schreiben.** Rich-Text-Bearbeitung mit Markdown als Nativformat, Quelltextansicht, Suchen und Ersetzen, Notizen und Lesezeichen, Dokumentenverlauf, DOCX- und PDF-Import, Export als DOCX, PDF oder eigenständige Markdown-Datei und ein Textleser für jede andere Textdatei. → [Dokumente und Editor](docs/guide/documents-and-editor.md)
+**Schreiben.** Rich-Text-Bearbeitung mit Markdown als nativem Format, Quellansicht, Suchen und Ersetzen, Notizen und Lesezeichen, Dokumentverlauf, Import von DOCX und PDF, Export nach DOCX, PDF oder in eine eigenständige Markdown-Datei und ein Textleser für jede andere Textdatei. → [Dokumente und Editor](docs/guide/documents-and-editor.md)
 
-**Delegieren und prüfen.** Ein Assistent, der Korrektur liest, umschreibt, zusammenfasst und bearbeitet, mit Schnellaktionen, Schreib-Skills, Projektgedächtnis und mehreren KI-Anbietern (Ollama, Ollama Cloud, OpenRouter, Codex, Claude, Gemini). Nachrichten, die während der Arbeit geschrieben werden, warten in einer Warteschlange oder fließen in die laufende Arbeit ein. Schnellaktionen lassen sich bearbeiten, und ein Projekt kann eigene haben, die aus einem anderen Projekt auf einmal importiert werden. Jede Änderung wird direkt angewendet und zum Annehmen oder Ablehnen markiert — oder, in einem Projekt, in dem du es so wählst, am Ende der Arbeit angenommen und gespeichert. Die Wärme des Schreibens (die Temperatur) und wie viel der Assistent tun darf, werden pro Projekt eingestellt, und ein unterbrochener Durchlauf kann ab seinem letzten Schritt fortgesetzt werden. → [Der Assistent](docs/guide/assistant.md)
+**Delegieren und prüfen.** Ein Assistent, der korrigiert, umschreibt, zusammenfasst und bearbeitet, mit Schnellaktionen, Schreibfähigkeiten, Projektgedächtnis und mehreren KI-Anbietern (Ollama, Ollama Cloud, OpenRouter, Codex, Claude, Gemini). Nachrichten, die während der Arbeit geschrieben werden, warten in einer Warteschlange oder fließen in die laufende Arbeit ein. Schnellaktionen gehören Ihnen zur Bearbeitung, und ein Projekt kann eigene haben, die in einem Zug aus einem anderen Projekt importiert werden. Jede Änderung wird an Ort und Stelle angewendet und markiert, damit Sie sie annehmen oder ablehnen. Sie können pro Projekt auch automatisches Annehmen und Speichern einschalten. Die Schreibtemperatur und wie viel der Assistent tun darf, werden pro Projekt eingestellt, und ein unterbrochener Durchgang kann ab seinem letzten Schritt fortgesetzt werden. → [Der Assistent](docs/guide/assistant.md)
 
-**Finden.** Suche nach Wörtern und nach Bedeutung, in einem Projekt oder in allen, mit einem Modell, das auf deinem Computer läuft und nur auf Wunsch heruntergeladen wird; eine Umschaltung auf ganze Wörter macht daraus eine exakte Suche, wenn du einen Namen, einen Ausdruck oder ein Zitat genau so suchst. Hat der Computer mehr als eine Grafikkarte, wählst du, welche die Suche nach Bedeutung nutzt. Webseiten lassen sich in einem Projekt speichern und offline durchsuchen. → [Wissen](docs/guide/knowledge.md)
+**Finden.** Suche nach Wörtern und nach Bedeutung, in einem Projekt oder in allen, mit einem Modell, das auf Ihrem Rechner läuft und nur heruntergeladen wird, wenn Sie es verlangen. Ein Schalter für ganze Wörter macht daraus eine exakte Suche, wenn Sie einen Namen, einen Ausdruck oder ein Zitat genau so suchen. Hat der Rechner mehr als eine Grafikkarte, wählen Sie, welche die Suche nach Bedeutung nutzt. Webseiten lassen sich in einem Projekt speichern und offline durchsuchen. → [Wissen](docs/guide/knowledge.md)
 
-**Alles auf einmal sehen.** Die Projekt-Startseite ist ein Netz aller deiner Projekte, verbunden, wenn ihre Inhalte bedeutungsmäßig nahe beieinander liegen, mit einer Suche, die wie die eines Agenten funktioniert und Blasen, die je nach Relevanz in Ampelfarben leuchten. → [Projekt-Startseite](docs/guide/projects-home.md)
+**Alles auf einmal sehen.** Die Projekt-Home ist ein Netz aller Ihrer Projekte, verbunden, wenn ihre Inhalte in der Bedeutung nahe beieinanderliegen, mit einer Suche, die wie die eines Agenten arbeitet, und Blasen, die je nach Relevanz in Ampelfarben aufleuchten. → [Projekt-Home](docs/guide/projects-home.md)
 
-**Organisieren.** Projekte mit Dateiexplorer, Unterprojekten, verknüpften Dokumenten und eigenem Symbol; Arbeitsbereiche, die filtern, welche Projekte du, der Assistent und die Agenten sehen. → [Projekte](docs/guide/projects.md) · [Arbeitsbereiche](docs/guide/workspaces.md)
+**Organisieren.** Projekte mit Datei-Explorer, Unterprojekten, verknüpften Dokumenten und eigenem Symbol. Arbeitsbereiche filtern, welche Projekte Sie, der Assistent und die Agenten sehen. → [Projekte](docs/guide/projects.md) · [Arbeitsbereiche](docs/guide/workspaces.md)
 
-**Verbinden.** Jedes Projekt entscheidet, ob es indexiert wird und ob seine Passagen für die anderen sichtbar sind. Externe Agenten arbeiten über den eingebauten MCP-Server am Projekt, und ihre Änderungen erreichen dich als Änderungen zum Annehmen oder Ablehnen. → [Externe Agenten (MCP)](docs/guide/external-agents.md)
+**Wissen gezielt teilen.** Wählen Sie, welche Projekte indexiert werden und welche Stellen mit anderen Projekten teilen dürfen. → [Externe Agenten (MCP)](docs/guide/external-agents.md)
 
-**Integrieren.** Dateizuordnungen und Ordnereintrag im Dateimanager, ein eingebauter Browser mit Leseansicht, mehrere Fenster mit verschiedenen Projekten, Updates nach deinem Zeitplan. → [Die Anwendung und das System](docs/guide/system.md)
+**Integrieren.** Dateizuordnungen und der Ordner-Eintrag im Dateimanager, ein integrierter Browser mit Leseansicht, mehrere Fenster auf verschiedenen Projekten, Updates nach Ihrem Zeitplan. → [Die Anwendung und das System](docs/guide/system.md)
 
-Die Oberfläche gibt es auf Englisch, Italienisch, Französisch, Spanisch, Deutsch und Portugiesisch, mit änderbaren Themes, Akzentfarben und Typografie.
+Die Oberfläche ist in Englisch, Italienisch, Französisch, Spanisch, Deutsch und Portugiesisch verfügbar, mit Themen, Akzentfarben und Typografie, die Sie ändern können.
 
 ## Datenschutz
 
-Zum Starten brauchst du weder ein Konto noch eine Konfiguration: Editor, Projekte, Notizen und die Suche nach Wörtern funktionieren für sich, und ein KI-Anbieter wird erst gefragt, wenn du einen einrichtest und eine Anfrage abschickst. Dokumenttext wird nur dann an einen KI-Anbieter gesendet, wenn du eine Anfrage abschickst, und mit einem lokalen Ollama-Modell verlässt er deinen Rechner nie. Der Suchindex und seine Vektoren liegen auf deinem Computer; die einzigen Downloads sind die lokalen Modellpakete, und nur, wenn du auf die Schaltfläche klickst. Das Bedeutungsmodell läuft auf der CPU oder, wenn du willst, auf einer Grafikkarte, die du unter denen des Computers auswählst. Externe Agenten sind optional, erreichen nur die Dokumente des Projekts und lauschen ausschließlich auf `127.0.0.1` mit einem Token. Die Einzelheiten stehen unter [Datenschutz](docs/guide/privacy.md).
+Sie können schreiben, Projekte organisieren, Notizen machen und nach Stichwörtern suchen – ohne Konto und ohne KI-Anbieter. Die Suche nach Bedeutung läuft lokal auf Ihrer CPU oder einer von Ihnen gewählten GPU. Das Modellpaket wird auf Anfrage heruntergeladen, und Index und Vektoren bleiben auf Ihrem Rechner.
+
+Wählen Sie ein lokales Ollama-Modell für die lokale Inferenz. Wenn Sie ein entferntes Modell, einen externen Agenten oder ein verbundenes Werkzeug nutzen, können die Inhalte seiner Anfragen Ihren Rechner verlassen. Bedenken Sie, was ein Screenshot oder ein Dokumentauszug enthält, bevor Sie ihn teilen.
+
+Der eingebaute MCP-Server ist optional, hört auf `127.0.0.1` und verlangt ein Token. Einzelheiten im [Datenschutzleitfaden](docs/guide/privacy.md).
 
 ## Erste Schritte
 
-OpenWriter läuft unter Windows (Installer), macOS (DMG) und Linux (AppImage, DEB). Fertige Builds gibt es auf der [Release-Seite](https://github.com/achilleterzo/OpenWriter/releases); selbst zu kompilieren erfordert die Schritte unten.
+Gebaut mit Electron, React, Vite, Tailwind CSS und Tiptap.
 
-Voraussetzungen: Node.js 22 oder neuer und npm. Führe die Befehle unten in dem Ordner aus, in den du das Repository geklont hast, wie er auch heißt:
+OpenWriter läuft unter Windows (Installer), macOS (DMG) und Linux (AppImage, DEB). Fertige Builds stehen auf der [Seite der Veröffentlichungen](https://github.com/achilleterzo/OpenWriter/releases); der eigene Bau braucht die folgenden Schritte.
+
+Voraussetzungen: Node.js 22 oder neuer und npm. Führen Sie die Befehle unten in dem Ordner aus, in den Sie das Repository geklont haben, wie auch immer er heißt:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Der Entwicklungsbefehl startet Vite und öffnet die Electron-Anwendung. Änderungen in `src/` werden automatisch neu geladen; Änderungen in `electron/` erfordern einen Neustart des Befehls. Die Dateizuordnungen und der Ordnereintrag werden in der Entwicklungsversion nicht registriert: Installiere einen Build, um sie auszuprobieren.
+Der Entwicklungsbefehl startet Vite und öffnet die Electron-Anwendung. Änderungen in `src/` werden automatisch neu geladen. Änderungen in `electron/` erfordern einen Neustart des Entwicklungsbefehls. Die Dateizuordnungen und der Ordner-Eintrag werden in der Entwicklungsversion nicht registriert. Installieren Sie einen Build, um sie auszuprobieren.
 
-Unit-Tests laufen mit `npm run test:unit`; `npm test` führt zusätzlich den Produktions-Build aus. Einige der semantischen Tests laufen gegen das echte Modell und werden übersprungen, sofern `OW_SEMANTIC_PACK` nicht auf den Ordner eines installierten Pakets zeigt.
+Die Unit-Tests laufen mit `npm run test:unit`. Der Befehl `npm test` führt auch den Produktionsbau aus. Einige semantische Tests laufen gegen das echte Modell und werden übersprungen, wenn `OW_SEMANTIC_PACK` nicht auf einen installierten Paketordner zeigt.
 
-So erstellst und startest du lokal einen Produktions-Build:
+Um lokal einen Produktionsbau zu erstellen und auszuführen:
 
 ```bash
 npm run build
@@ -77,15 +119,13 @@ npm start
 
 ## Dokumentation
 
-Die Dokumentation ist auf Englisch.
-
-- [Technische Dokumentation](docs/README.md): die Architektur, die Projektspeicherung, die Assistenten-Werkzeuge, der Entwicklungsablauf und der Release-Prozess, mit einer Referenzseite für jede Quelldatei.
-- Die Funktionsanleitungen, eine Seite pro Bereich: [Dokumente und Editor](docs/guide/documents-and-editor.md), [der Assistent](docs/guide/assistant.md), [externe Agenten (MCP)](docs/guide/external-agents.md), [Projekte](docs/guide/projects.md), [Projekt-Startseite](docs/guide/projects-home.md), [Arbeitsbereiche](docs/guide/workspaces.md), [Wissen](docs/guide/knowledge.md), [die Anwendung und das System](docs/guide/system.md), [Datenschutz](docs/guide/privacy.md).
-- [Entwurfsnotizen](docs/design/workspaces.md): Entscheidungen, die vor dem Bauen getroffen wurden.
+- [Technische Dokumentation](docs/README.md): die Architektur, die Speicherung der Projekte, die Werkzeuge des Assistenten, der Entwicklungsablauf und der Veröffentlichungsprozess, mit einer Referenzseite für jede Quelldatei.
+- Die Funktionsleitfäden, eine Seite pro Bereich: [Dokumente und Editor](docs/guide/documents-and-editor.md), [der Assistent](docs/guide/assistant.md), [externe Agenten (MCP)](docs/guide/external-agents.md), [Projekte](docs/guide/projects.md), [Projekt-Home](docs/guide/projects-home.md), [Arbeitsbereiche](docs/guide/workspaces.md), [Wissen](docs/guide/knowledge.md), [die Anwendung und das System](docs/guide/system.md), [Datenschutz](docs/guide/privacy.md).
+- [Designnotizen](docs/design/workspaces.md): die Entscheidungen vor dem Bau.
 
 Die gesamte Projektdokumentation in `docs/` wurde mit OpenWriter selbst erstellt, mit seinem Editor und seinem KI-Assistenten.
 
-## Bauen und Veröffentlichen
+## Bauen und veröffentlichen
 
 ```bash
 npm run dist:desktop  # Windows
@@ -93,28 +133,28 @@ npm run dist:mac      # macOS
 npm run dist:linux    # Linux
 ```
 
-Das Pushen eines `v*`-Tags oder das manuelle Starten des Workflows `Build Desktop App` führt Lint und Tests aus, baut die Pakete für Windows, Linux und macOS und veröffentlicht sie als Assets eines GitHub Release. Die Schritte stehen in [der technischen Dokumentation](docs/README.md#releases).
+Ein `v*`-Tag oder ein von Hand gestarteter `Build Desktop App`-Workflow führt Lint und Tests aus, baut die Pakete für Windows, Linux und macOS und veröffentlicht sie als Assets der GitHub-Veröffentlichung. Die Schritte stehen in der [technischen Dokumentation](docs/README.md#releases).
 
 ## Mitwirken
 
-Issues und Pull Requests sind willkommen. Die allgemeinen Richtlinien — Projektaufbau, Code-Konventionen, Dokumentationspflichten und wie man einen Fehler meldet — stehen in [CONTRIBUTING.md](CONTRIBUTING.md).
+Issues und Pull Requests sind willkommen. Siehe [CONTRIBUTING.md](CONTRIBUTING.md) für den Projektaufbau, die Code-Konventionen, die Dokumentationsanforderungen und die Hinweise zum Melden eines Fehlers.
 
-Bevor du einen Pull Request öffnest, führe bitte aus:
+Bevor Sie einen Pull Request öffnen, führen Sie aus:
 
 ```bash
 npm run lint
 npm test
 ```
 
-Bitte halte Änderungen fokussiert und beschreibe klar, welches für Nutzer sichtbare Verhalten sie betreffen.
+Halten Sie Änderungen überschaubar und fügen Sie eine klare Beschreibung des sichtbaren Verhaltens bei, das sie betreffen.
 
 ## Lizenz
 
-OpenWriter steht unter der MIT-Lizenz. Den vollständigen Lizenztext findest du in [LICENSE](LICENSE).
+OpenWriter wird unter der MIT-Lizenz veröffentlicht. Die vollständigen Bedingungen stehen in [LICENSE](LICENSE).
 
-## Unterstützung
+## Unterstützen
 
-Wenn du dieses Projekt nützlich findest und seine Entwicklung unterstützen möchtest:
+Wenn Sie dieses Projekt nützlich finden und seine Entwicklung unterstützen möchten:
 
-[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/achilleterb)
+[![Spendier mir einen Kaffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/achilleterb)
 
