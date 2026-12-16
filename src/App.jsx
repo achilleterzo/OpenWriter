@@ -12,6 +12,7 @@ import ContextMenu, { ContextMenuContext, modKey } from './components/ContextMen
 import DocumentPane from './components/DocumentPane.jsx'
 import FileExplorer from './components/FileExplorer.jsx'
 import HistoryPanel from './components/HistoryPanel.jsx'
+import { aiCheckRequest } from './lib/aiCheck.js'
 import NotesPanel from './components/NotesPanel.jsx'
 import BookmarksPanel from './components/BookmarksPanel.jsx'
 import ProjectsPanel from './components/ProjectsPanel.jsx'
@@ -957,7 +958,7 @@ export default function App() {
       setActiveId(id)
       setAssistantOpen(true)
       // `hidden`: la chat mostra una pillola come per gli strumenti al posto del testo della richiesta, che il modello riceve comunque.
-      setChatRequest({ id: Date.now(), text: t('Check how likely this document is to have been written by an AI rather than by a person, and record the result with the set_ai_score tool. Read the whole text first. Judge only from its style and structure, and be cautious: it is only an indication.'), attachment: { label: t('Checking whether the text was written by an AI'), source: 'ai-check', hidden: true } })
+      setChatRequest({ id: Date.now(), ...aiCheckRequest() })
     },
     // Nella scheda di un'immagine si passa a un'altra immagine (frecce, pulsanti ai lati): la scheda resta la stessa.
     changeImage(id, imagePath) {

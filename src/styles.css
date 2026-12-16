@@ -679,6 +679,7 @@ body {
 }
 
 .chat-composer .tiptap p { margin: 0; }
+.chat-composer .tiptap .chat-command { border-radius: 0.25rem; background: rgb(var(--accent-400) / 0.18); color: rgb(var(--accent-400)); padding: 0.05rem 0.25rem; font-family: ui-monospace, monospace; font-size: 0.85em; }
 .chat-composer .tiptap ul { margin: 0; padding-left: 1.25rem; list-style: disc; }
 .chat-composer .tiptap ol { margin: 0; padding-left: 1.25rem; list-style: decimal; }
 .chat-composer .tiptap ul ul { list-style: circle; }

@@ -1,4 +1,4 @@
-import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { Fragment, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { ArrowDown, Brain, Check, ChevronLeft, ChevronRight, Image as ImageIcon, Clock, Copy, CornerDownLeft, Download, FileText, FolderOpen, GitBranch, Loader2, Paperclip, Pencil, Pin, Plus, Quote, RotateCcw, ScrollText, Send, Settings, Sparkles, Square, Trash2, Wand2, Wrench, X, ExternalLink } from 'lucide-react'
 import MarkdownMessage from './MarkdownMessage.jsx'
 import ChatComposer from './ChatComposer.jsx'
@@ -9,7 +9,9 @@ import ParameterSlider from './ParameterSlider.jsx'
 import ChatOptionsMenu from './ChatOptionsMenu.jsx'
 import { TEMPERATURE_MAX, TEMPERATURE_MIN, TEMPERATURE_STEP, firstLevel, formatTemperature, levelOf } from '../lib/temperature.js'
 import { runResearch } from '../lib/researchAgent.js'
-import { adrDraft, compactSession, emptyState, memoryEntry, parseState, pickWindow, promotable, withSessionState } from '../lib/sessionState.js'
+import { adrDraft, anchorOf, compactSession, emptyState, memoryEntry, parseState, pickWindow, promotable, withSessionState } from '../lib/sessionState.js'
+import { buildCommands, parseInsertedCommand } from '../lib/chatCommands.js'
+import { aiCheckRequest } from '../lib/aiCheck.js'
 import { isCompatibleId, reasoningByProvider, toolLabels } from '../lib/aiOptions.js'
 import { formatDateTime, languageEnglishName } from '../i18n/index.js'
 import { quickActionsFor } from '../lib/quickActions.js'
@@ -545,6 +547,7 @@ const Message = memo(function Message({ message, index, editor, onBranch, onEdit
         <p className="flex max-w-[92%] items-center gap-1.5 rounded-full border border-slate-700 px-2.5 py-1 text-xs text-slate-400" title={message.attachment.label}>
           <Wrench size={12} className="shrink-0" /> <span className="truncate">{message.attachment.label}</span>
         </p>
+        {message.attachment.extra && <div className="max-w-[92%] break-words rounded-xl bg-accent-600/90 px-3 py-2 text-sm leading-6 text-white"><MarkdownMessage>{message.attachment.extra}</MarkdownMessage></div>}
         {onBranch && <div className="flex text-xs text-slate-500 opacity-0 transition group-hover:opacity-100"><button type="button" className={actionClass} onClick={() => onBranch(index)}><GitBranch size={12} /> {t('Branch from here')}</button></div>}
       </div>
     )
@@ -603,7 +606,7 @@ const Message = memo(function Message({ message, index, editor, onBranch, onEdit
 
 // La casella tiene il proprio testo: digitare non rirenderizza il pannello (e con lui tutta la conversazione).
 // `attachments`: file in attesa di invio ({ key, kind, mime, data, label, size }); la graffetta è disattivata se il modello non legge né immagini né PDF.
-const ChatInput = forwardRef(function ChatInput({ busy, suggestion, onSend, onStop, attachments = [], canAttachFiles, attachTitle, onAttach, onPasteImages, onRemoveAttachment }, ref) {
+const ChatInput = forwardRef(function ChatInput({ commands, onCommand, busy, suggestion, onSend, onStop, attachments = [], canAttachFiles, attachTitle, onAttach, onPasteImages, onRemoveAttachment }, ref) {
   const [empty, setEmpty] = useState(true)
   const composer = useRef(null)
   useImperativeHandle(ref, () => ({ setValue: (text) => composer.current?.setValue(text), focus: () => composer.current?.focus() }), [])
@@ -632,6 +635,8 @@ const ChatInput = forwardRef(function ChatInput({ busy, suggestion, onSend, onSt
           onEmptyChange={setEmpty}
           onSend={send}
           onPasteImages={onPasteImages}
+          commands={commands}
+          onCommand={onCommand}
         />
         <div className="flex flex-col justify-end gap-1">
           <button type="button" aria-label={t('Attach files')} title={attachTitle} disabled={busy || !canAttachFiles} className="rounded-md p-2.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-50 disabled:opacity-40 disabled:hover:bg-transparent" onClick={onAttach}><Paperclip size={16} /></button>
@@ -887,33 +892,68 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
     if (busy || requestEnded === lastCompacted.current || !enabled || !project || !current.id || !loaded || stateBusy.current) return undefined
     lastCompacted.current = requestEnded
     if (stateFailed.current.id === current.id && stateFailed.current.at === current.messages.length) return undefined
-    const id = current.id
-    const messages = current.messages
-    let cancelled = false
-    ;(async () => {
-      stateBusy.current = true
-      try {
-        const saved = await api.getConversationState(id)
-        const state = saved.markdown.trim() ? parseState(saved.markdown) : emptyState()
-        if (!pickWindow(messages, state)) return
-        setStateUpdating(true)
-        const researcher = settings?.researcher
-        const use = researcher?.enabled && researcher.model ? { provider: researcher.provider, model: researcher.model } : { provider, model }
-        const ask = (prompt) => ai.chatStream(prompt, () => {}, { reasoningCap: 'low', temperature: 0, use }).promise
-        const result = await compactSession({ messages, markdown: saved.markdown, ask, model: `${use.provider}/${use.model}` })
-        if (!result || result.failed) { stateFailed.current = { id, at: messages.length }; return }
-        await api.saveConversationState(id, result.markdown)
-        if (!cancelled) setStateView((now) => (now ? { ...now, markdown: result.markdown } : now))
-      } catch (reason) {
-        stateFailed.current = { id, at: messages.length }
-        console.error('Session state:', reason)
-      } finally {
-        stateBusy.current = false
-        setStateUpdating(false)
-      }
-    })()
-    return () => { cancelled = true }
+    updateState(current.id, current.messages, { force: false })
+    return undefined
   }, [busy, requestEnded, enabled, project, current.id, current.messages, loaded, settings?.researcher, provider, model])
+  // Aggiorna lo stato di sessione di una conversazione. → 'updated' | 'nothing' (niente da coprire) | 'failed' | 'busy'.
+  async function updateState(id, messages, { force }) {
+    if (stateBusy.current) return 'busy'
+    stateBusy.current = true
+    try {
+      const saved = await api.getConversationState(id)
+      const state = saved.markdown.trim() ? parseState(saved.markdown) : emptyState()
+      if (!pickWindow(messages, state, force ? { threshold: 0 } : {})) return 'nothing'
+      setStateUpdating(true)
+      const researcher = settings?.researcher
+      const use = researcher?.enabled && researcher.model ? { provider: researcher.provider, model: researcher.model } : { provider, model }
+      const ask = (prompt) => ai.chatStream(prompt, () => {}, { reasoningCap: 'low', temperature: 0, use }).promise
+      const result = await compactSession({ messages, markdown: saved.markdown, ask, force, model: `${use.provider}/${use.model}` })
+      if (!result || result.failed) { stateFailed.current = { id, at: messages.length }; return 'failed' }
+      await api.saveConversationState(id, result.markdown)
+      const next = parseState(result.markdown)
+      setStateCover({ id, covered: next.coveredUpTo, anchor: next.anchor })
+      setStateView((now) => (now ? { ...now, markdown: result.markdown } : now))
+      return { applied: result.applied, covered: result.covered }
+    } catch (reason) {
+      stateFailed.current = { id, at: messages.length }
+      console.error('Session state:', reason)
+      return 'failed'
+    } finally {
+      stateBusy.current = false
+      setStateUpdating(false)
+    }
+  }
+  // Fin dove lo stato copre la conversazione (per il divisore nella chat): letto quando si apre la chat e dopo ogni aggiornamento.
+  const [stateCover, setStateCover] = useState({ id: null, covered: 0, anchor: '' })
+  useEffect(() => {
+    if (!project || !current.id) { setStateCover({ id: null, covered: 0, anchor: '' }); return undefined }
+    let cancelled = false
+    api.getConversationState(current.id).then((saved) => {
+      if (cancelled) return
+      const state = saved.markdown.trim() ? parseState(saved.markdown) : emptyState()
+      setStateCover({ id: current.id, covered: state.coveredUpTo, anchor: state.anchor })
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [project, current.id])
+  // Dove lo stato di sessione copre la conversazione: il divisore sta prima del primo elemento non coperto, ma solo se l'impronta combacia (altrimenti lo stato non vale).
+  const coverDivider = useMemo(() => {
+    const { id, covered, anchor } = stateCover
+    if (!covered || id !== current.id || !anchor || anchor !== anchorOf(current.messages, covered)) return null
+    const before = items.findIndex((item) => item.index >= covered)
+    return before > 0 ? { before } : null
+  }, [stateCover, current.id, current.messages, items])
+  // /compact: aggiorna subito lo stato, ignorando la soglia, e mostra com'è andata. Non manda nulla al modello della conversazione.
+  async function compactNow() {
+    if (!current.id || busy) { setStateView({ markdown: '', path: '', note: t('Write a message first: there is nothing to compact yet.') }); return }
+    const saved = await api.getConversationState(current.id).catch(() => ({ markdown: '', path: '' }))
+    setStateView({ markdown: saved.markdown, path: saved.path, note: t('Updating the session state…') })
+    const outcome = await updateState(current.id, current.messages, { force: true })
+    const note = outcome === 'nothing' ? t('Nothing to cover yet: the last 6 messages of yours always stay out of the state.')
+      : outcome === 'failed' ? t('The model did not return a usable update: nothing changed.')
+      : outcome === 'busy' ? t('The state is already being updated.')
+      : t('Updated: {count} changes, covering messages 1 to {covered}.', { count: outcome.applied, covered: outcome.covered })
+    setStateView((now) => (now ? { ...now, note } : now))
+  }
   const openStateView = async () => {
     if (!current.id) return
     const saved = await api.getConversationState(current.id).catch(() => ({ markdown: '', path: '' }))
@@ -1028,6 +1068,15 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
   // Skill della conversazione: aggiungerne o toglierne una cambia solo gli override rispetto ai default del progetto.
   const overrides = { add: current.skillOverrides?.add || [], remove: current.skillOverrides?.remove || [] }
   const activeSkills = activeSkillsOf(skillsData, overrides)
+  // Comandi «/» del campo di scrittura: /compact e le azioni rapide e delle skill attive (le skill spente non si offrono).
+  const chatCommands = useMemo(() => buildCommands({
+    system: [
+      { id: 'compact', name: 'compact', label: t('Compact'), description: t('Update the session state of this conversation now') },
+      { id: 'ai-check', name: 'ai-check', kind: 'insert', label: t('Check how AI-like the text is'), description: t('Checks how likely the document is to have been written by an AI. What you add after the command is only context for the check') },
+    ],
+    quickActions: quickActionsFor(settings, projectSettings),
+    skills: activeSkills,
+  }), [settings, projectSettings, skillsData, current.skillOverrides])
   const addableSkills = skillsData.skills.filter((skill) => !skill.shadowed && !activeSkills.some((active) => active.id === skill.id))
   const skillTargets = [
     ...[...skillsData.chain].reverse().map((owner) => ({ scope: 'project', base: owner.base, label: t('Project “{name}”', { name: owner.name }) })),
@@ -1876,9 +1925,21 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
               <p className="m-auto max-w-[16rem] text-center text-sm text-slate-500">{t('Ask to proofread, rewrite or discuss the document. If you select some text, the assistant works on that.')}
               </p>
             )}
-            {items.map((item) => (item.type === 'group'
+            {items.map((item, position) => (
+              <Fragment key={item.type === 'group' ? `g${item.index}` : item.index}>
+                {coverDivider && position === coverDivider.before && (
+                  <p className="flex items-center gap-2 text-[11px] text-slate-500" role="separator">
+                    <span className="h-px flex-1 bg-slate-800" />
+                    <ScrollText size={11} className="shrink-0" />
+                    <span className="max-w-[80%] text-center">{stateReplaces ? t('Session state: the messages above are sent to the assistant as a summary') : t('Session state covers the messages above (the assistant still receives them in full)')}</span>
+                    <span className="h-px flex-1 bg-slate-800" />
+                  </p>
+                )}
+                {item.type === 'group'
               ? <ToolGroup key={`g${item.index}`} entries={item.entries} onBranch={canBranch ? onBranchStable : null} onOpenImage={setViewer} onOpenUrl={onOpenUrlStable} />
-              : <Message key={item.index} message={current.messages[item.index]} index={item.index} hideCall={item.hideCall} editor={editor} onBranch={canBranch ? onBranchStable : null} onEdit={current.messages[item.index].role === 'user' && !busy ? onEditStable : null} onOpenImage={setViewer} onOpenNote={onOpenNote} onOpenUrl={onOpenUrlStable} />))}
+              : <Message key={item.index} message={current.messages[item.index]} index={item.index} hideCall={item.hideCall} editor={editor} onBranch={canBranch ? onBranchStable : null} onEdit={current.messages[item.index].role === 'user' && !busy ? onEditStable : null} onOpenImage={setViewer} onOpenNote={onOpenNote} onOpenUrl={onOpenUrlStable} />}
+              </Fragment>
+            ))}
             {canResume && (
               <button type="button" className="flex items-center gap-1.5 self-start rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 transition hover:border-accent-400 hover:text-slate-50" onClick={() => send('', null, { resume: true })}><RotateCcw size={12} /> {t('Resume from here')}</button>
             )}
@@ -1900,6 +1961,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
                   <p className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-400">{t('Session state')}</p>
                   <button type="button" aria-label={t('Close')} title={t('Close')} className={iconButton} onClick={() => setStateView(null)}><X size={14} /></button>
                 </div>
+                {stateView.note && <p className="mb-2 text-xs text-accent-400">{stateView.note}</p>}
                 {stateView.markdown.trim()
                   ? <div className="text-sm text-slate-200"><MarkdownMessage>{stateView.markdown.replace(/^---\n[\s\S]*?\n---\n/, '')}</MarkdownMessage></div>
                   : <p className="text-sm text-slate-500">{t('Nothing yet: the state is written when the conversation is long enough.')}</p>}
@@ -2142,9 +2204,17 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
             )}
             <ChatInput
               ref={composer}
+              commands={chatCommands}
+              onCommand={(command) => { if (command.id === 'compact') compactNow() }}
               busy={busy}
               suggestion={suggestion}
-              onSend={(text, mode) => (busy ? queueMessage(text, mode === 'now') : send(text))}
+              onSend={(text, mode) => {
+                // /ai-check lancia il controllo «scritto da un'AI» come il pulsante della barra del documento; ciò che l'utente scrive dopo è solo suo contesto.
+                const check = parseInsertedCommand(text, ['ai-check'])
+                if (!check) return busy ? queueMessage(text, mode === 'now') : send(text)
+                const request = aiCheckRequest(check.extra)
+                return busy ? queueMessage(request.text, mode === 'now') : send(request.text, request.attachment)
+              }}
               onStop={stop}
               attachments={pendingFiles}
               canAttachFiles={Boolean(capabilities?.vision || capabilities?.pdf)}
