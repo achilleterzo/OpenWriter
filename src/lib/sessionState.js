@@ -205,6 +205,7 @@ export function transcriptLine(message, n) {
  * dallo stato). Risposta { from, to, lines, chars } (intervallo [from, to) di indici, `lines` il resoconto), o null se non c'è abbastanza da coprire.
  */
 export function pickWindow(messages, state, { keepRecent = KEEP_RECENT_USER_TURNS, threshold = THRESHOLD_CHARS, maxChars = MAX_TRANSCRIPT_CHARS } = {}) {
+  // threshold 0 (comando /compact): si copre quel che c'è, anche poco, ma sempre fuori gli ultimi turni.
   const users = messages.map((message, index) => (message.role === 'user' ? index : -1)).filter((index) => index >= 0)
   const limit = users.length > keepRecent ? users[users.length - keepRecent] : 0
   const from = Math.min(state.coveredUpTo, messages.length)
@@ -218,6 +219,16 @@ export function pickWindow(messages, state, { keepRecent = KEEP_RECENT_USER_TURN
     lines.push(line)
     chars += line.length
     to = index + 1
+  }
+  // Se la finestra si è fermata prima del limite (tetto di caratteri), si arretra fino all'ultimo messaggio dell'utente: un giro con strumenti non si taglia a metà,
+  // altrimenti con la sostituzione il modello riceverebbe un risultato di strumento senza la sua chiamata. Senza un confine utile, per ora non si copre nulla.
+  if (to < limit) {
+    let boundary = to
+    while (boundary > from && messages[boundary]?.role !== 'user') boundary -= 1
+    if (boundary <= from) return null
+    lines.length = boundary - from
+    chars = lines.reduce((sum, line) => sum + line.length, 0)
+    to = boundary
   }
   return chars >= threshold ? { from, to, lines, chars } : null
 }
@@ -245,10 +256,10 @@ const firstUserText = (messages) => oneLine(messages.find((message) => message.r
  * Un aggiornamento: se la conversazione ha abbastanza da coprire, chiede il patch a `ask(messages) → testo` e lo applica allo stato.
  * Risposta null (niente da fare), { failed } (il modello non ha dato un patch leggibile) o { markdown, applied, rejected, covered }.
  */
-export async function compactSession({ messages, markdown = '', ask, model = '', now = () => new Date().toISOString() }) {
+export async function compactSession({ messages, markdown = '', ask, model = '', force = false, now = () => new Date().toISOString() }) {
   const state = markdown.trim() ? parseState(markdown) : emptyState()
   if (!state.original) state.original = firstUserText(messages)
-  const window = pickWindow(messages, state)
+  const window = pickWindow(messages, state, force ? { threshold: 0 } : {})
   if (!window) return null
   const patch = parsePatch(await ask(buildPrompt(state, window)))
   if (!patch) return { failed: 'unreadable' }

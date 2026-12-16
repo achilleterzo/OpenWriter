@@ -250,3 +250,24 @@ test('promozione: solo le voci valide di decisioni, correzioni e scarti; memoria
   assert.match(adr, /m5, m6/)
   assert.match(adr, /Niente database\./)
 })
+
+test('pickWindow: la finestra non si ferma mai in mezzo a un giro con strumenti', async () => {
+  const { emptyState, pickWindow, withSessionState, compactSession } = await load()
+  // Giri lunghi: utente, chiamata, risultato, chiamata, risultato, risposta. Il tetto di caratteri cade in mezzo a uno di essi.
+  const messages = []
+  for (let turn = 0; turn < 40; turn += 1) {
+    messages.push({ role: 'user', content: `Richiesta ${turn} ${'x'.repeat(300)}`, at: `t${messages.length}` })
+    for (let call = 0; call < 2; call += 1) {
+      messages.push({ role: 'assistant', content: 'chiamo', toolCall: { name: 'read_file', arguments: { path: 'a.md' } }, at: `t${messages.length}` })
+      messages.push({ role: 'tool', name: 'read_file', content: 'z'.repeat(1000), at: `t${messages.length}` })
+    }
+    messages.push({ role: 'assistant', content: `Risposta ${turn} ${'y'.repeat(300)}`, at: `t${messages.length}` })
+  }
+  const window = pickWindow(messages, emptyState())
+  assert.ok(window)
+  assert.equal(messages[window.to].role, 'user', 'il primo messaggio non coperto è dell\'utente')
+  assert.equal(window.lines.length, window.to - window.from)
+  const result = await compactSession({ messages, ask: async () => '{"ops":[]}' })
+  const used = withSessionState(messages, result.markdown)
+  assert.equal(used.messages[1].role, 'user', 'dopo lo stato si riparte da un messaggio dell\'utente, mai da un risultato di strumento')
+})
