@@ -289,7 +289,6 @@ function ServerCard({ server, directory, secureStorage, toolLimit, used, onUse, 
             <span>· {toolCount ? t('{count} tools on', { count: toolCount }) : projectLevel ? t('No tool is on yet: open “Tools” and switch some on.') : t('No tool is on yet: open “Edit” and switch some on.')}{projectLevel && server.projectTools ? ` (${t('chosen by this project')})` : ''}</span>
             <span className="font-mono">· {server.slug}__…</span>
           </p>
-          {toolLimit && toolCount > toolLimit && (!onUse || used) && <p className="mt-1 text-xs text-amber-300">{t('{count} tools are on, more than {limit}: the assistant does not get them one by one, it lists and calls them on request.', { count: toolCount, limit: toolLimit })}</p>}
           {silent && <p className="mt-1 text-xs text-amber-300">{t('Used in this project, but no tool is on: the assistant sees nothing of this service.')}</p>}
           {onUse && !used && <p className="mt-1 text-xs text-slate-500">{t('Not used in this project: the assistant does not see this service until you switch it on.')}</p>}
         </div>
