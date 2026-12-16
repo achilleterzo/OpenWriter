@@ -63,16 +63,33 @@ function HttpServer() {
   const [readOnly, setReadOnly] = useState(() => getPreference(HTTP_READ_ONLY_PREFERENCE) === 'on')
   const [copied, setCopied] = useState('')
   const [showToken, setShowToken] = useState(false)
+  // Porta scritta dall'utente (testo) e l'eventuale errore al salvarla: un errore di porta non spegne il server che gira.
+  const [portText, setPortText] = useState('')
+  const [portError, setPortError] = useState('')
 
   useEffect(() => {
     let cancelled = false
-    electronAPI.getMcpHttp().then((value) => { if (!cancelled) setStatus(value) }).catch(() => {})
+    electronAPI.getMcpHttp().then((value) => { if (!cancelled) { setStatus(value); setPortText(value.port ? String(value.port) : '') } }).catch(() => {})
     return () => { cancelled = true }
   }, [])
 
   async function apply(request) {
     setBusy(true)
     try { setStatus(await electronAPI.setMcpHttp(request)) } catch (reason) { setStatus((current) => ({ ...current, running: false, error: reason.message })) } finally { setBusy(false) }
+  }
+
+  async function applyPort() {
+    const port = Number(portText)
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) { setPortError(t('The port must be a whole number between 1024 and 65535')); return }
+    setBusy(true)
+    setPortError('')
+    try {
+      const next = await electronAPI.setMcpHttp({ port })
+      setStatus(next)
+      setPortText(String(next.port))
+    } catch (reason) {
+      setPortError(String(reason.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+    } finally { setBusy(false) }
   }
 
   function changeReadOnly(value) {
@@ -107,6 +124,15 @@ function HttpServer() {
         <span>{t('Read-only: the agent cannot add notes, suggestions or bookmarks')}</span>
       </label>
       {status?.error && <p className="text-sm text-red-400">{status.error}</p>}
+      <div className="grid gap-1">
+        <label className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
+          <span>{t('Port')}</span>
+          <input type="number" min={1024} max={65535} value={portText} placeholder={t('automatic')} aria-label={t('Port')} className="w-28 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 font-mono text-sm text-slate-100 outline-none focus:border-accent-400" onChange={(event) => { setPortText(event.target.value); setPortError('') }} onKeyDown={(event) => { if (event.key === 'Enter') applyPort() }} />
+          <button type="button" className="rounded-md border border-slate-700 px-2.5 py-1 text-xs text-slate-300 transition hover:border-accent-400 hover:text-slate-50 disabled:opacity-50" disabled={busy || !portText || Number(portText) === status?.port} onClick={applyPort}>{t('Apply')}</button>
+        </label>
+        {portError && <p className="text-xs text-red-400">{portError}</p>}
+        <p className="text-xs text-slate-500">{t('The port stays the same between launches, so the configuration of your agent does not change. If the server is on, it restarts on the new port and the address to copy changes.')}</p>
+      </div>
       {status?.running && (
         <>
           <p className="break-all font-mono text-xs text-slate-300">{status.url}</p>

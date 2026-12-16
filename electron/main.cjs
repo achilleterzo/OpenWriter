@@ -3363,8 +3363,15 @@ ipcMain.on('mcp:response', (_event, id, payload) => mcpBridge.answer(id, payload
 const mcpHttp = createMcpHttp({ directory: app.getPath('userData'), serverPath: path.join(__dirname, 'mcp-server.cjs'), packaged: app.isPackaged, execPath: process.execPath })
 const startMcpHttp = (options = {}) => mcpHttp.start({ readOnly: loadPreferences()['openwriter.mcpHttpReadOnly'] === 'on', ...options })
 ipcMain.handle('mcp:http-status', () => mcpHttp.status())
-ipcMain.handle('mcp:http-set', async (_event, { enabled, renewToken } = {}) => {
+ipcMain.handle('mcp:http-set', async (_event, { enabled, renewToken, port } = {}) => {
   const preferencesNow = loadPreferences()
+  // Porta scelta dall'utente: si salva (lancia se non è ammessa o è occupata); se il server era acceso, riparte sulla nuova.
+  if (port !== undefined && port !== null) {
+    const wasRunning = mcpHttp.status().running
+    await mcpHttp.setPort(port)
+    if (!wasRunning && enabled !== true) return mcpHttp.status()
+    if (wasRunning && enabled === undefined) return startMcpHttp()
+  }
   if (enabled === false) { mcpHttp.stop(); preferencesNow['openwriter.mcpHttp'] = 'off'; flushPreferences(); return mcpHttp.status() }
   preferencesNow['openwriter.mcpHttp'] = 'on'
   flushPreferences()
