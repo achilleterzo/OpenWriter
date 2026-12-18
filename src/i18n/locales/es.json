@@ -1741,5 +1741,7 @@
   "Failed service calls": "Llamadas a servicios fallidas",
   "A message when a call to a service (MCP) fails, for example because the assistant sent wrong parameters. The assistant sees the error and usually corrects itself.": "Un mensaje cuando falla una llamada a un servicio (MCP), por ejemplo porque el asistente envió parámetros erróneos. El asistente ve el error y normalmente se corrige solo.",
   "Every service call": "Cada llamada a servicios",
-  "A message for each call to a service (MCP), with its parameters. Useful for debugging; it can be a lot.": "Un mensaje por cada llamada a un servicio (MCP), con sus parámetros. Útil para depurar; pueden ser muchos."
+  "A message for each call to a service (MCP), with its parameters. Useful for debugging; it can be a lot.": "Un mensaje por cada llamada a un servicio (MCP), con sus parámetros. Útil para depurar; pueden ser muchos.",
+  "Sent with the next message only. Pin it to keep it in the context.": "Se envía solo con el próximo mensaje. Fíjalo (pin) para mantenerlo en el contexto.",
+  "Attach to the next message": "Adjuntar al próximo mensaje"
 }

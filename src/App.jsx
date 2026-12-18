@@ -242,7 +242,7 @@ export default function App() {
   const openSettings = (section = 'general') => { setSettingsSection(section); setScreen('settings') }
   const [assistantOpen, setAssistantOpen] = useState(false)
   // Documenti nel contesto della chat: il documento attivo (di default sì) e gli altri aperti, "pinnati" per id di scheda.
-  const [contextPins, setContextPins] = useState({ includeActive: true, pinnedIds: [] })
+  const [contextPins, setContextPins] = useState({ attachedId: null, pinnedIds: [] })
   const [chatRequest, setChatRequest] = useState(null)
   // Operazione lunga in corso (apertura o conversione di un file molto grande): il testo da mostrare nel riquadro di attesa.
   const [largeLoading, setLargeLoading] = useState(null)
@@ -313,7 +313,7 @@ export default function App() {
       expanded: [...currentExpanded],
       assistantOpen: latest.current.assistantOpen,
       conversationId: latest.current.conversationId,
-      chatContext: { includeActive: latest.current.contextPins.includeActive, pinnedIds: latest.current.contextPins.pinnedIds.filter((id) => currentTabs.some((tab) => tab.id === id)) },
+      chatContext: { pinnedIds: latest.current.contextPins.pinnedIds.filter((id) => currentTabs.some((tab) => tab.id === id)) },
       // Schede del browser: indirizzo attuale e posizione tra le schede. Si riaprono alla pagina dov'erano (non la cronologia di navigazione).
       browser: currentTabs.map((tab, index) => ({ tab, index })).filter(({ tab }) => tab.kind === 'browser' && !tab.hidden && !tab.isolated).map(({ tab, index }) => ({ id: tab.id, title: tab.title, url: browserControllers.current.get(tab.id)?.info().url || tab.initialUrl || '', index, ...(tab.pinned ? { pinned: true } : {}) })),
       activeBrowserId: currentTabs.some((tab) => tab.id === currentActive && tab.kind === 'browser') ? currentActive : null,
@@ -372,7 +372,8 @@ export default function App() {
     setSideTab(session && 'sideTab' in session ? session.sideTab : 'files')
     setExpandedPaths(new Set(session?.expanded || []))
     setAssistantOpen(Boolean(session?.assistantOpen))
-    setContextPins({ includeActive: session?.chatContext?.includeActive !== false, pinnedIds: (session?.chatContext?.pinnedIds || []).filter((id) => restored.some((tab) => tab.id === id)) })
+    // Solo i documenti fissati (pin) tornano: quello allegato al prossimo messaggio vale una volta sola e non si ripropone da solo.
+    setContextPins({ attachedId: null, pinnedIds: (session?.chatContext?.pinnedIds || []).filter((id) => restored.some((tab) => tab.id === id)) })
     // Le conversazioni ora stanno in .ow/chat: quella salvata nella sessione dalle versioni precedenti viene importata una volta.
     let activeConversation = session?.conversationId ?? null
     if (Array.isArray(session?.chat) && session.chat.length && (await electronAPI.getProject())) {
@@ -384,7 +385,7 @@ export default function App() {
       }
     }
     setConversationId(activeConversation)
-  }, [])
+  }, [setSideTab])
 
   useEffect(() => {
     if (!electronAPI) return
@@ -397,7 +398,7 @@ export default function App() {
       if (!initial) setSideTab('projects')
       setReady(true)
     })()
-  }, [applySession])
+  }, [applySession, setSideTab])
 
   // Qualsiasi cambio di stato persistente salva la sessione; le digitazioni passano da markDirty.
   useEffect(() => {
@@ -446,6 +447,7 @@ export default function App() {
       }
       setContextMenu({ x: info.x, y: info.y, items })
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- si sottoscrive una volta sola: `discussPassage` è stabile e `searchInBrowser` usa solo `toolBridge` (creato una volta) e un setter di stato
   }, [])
 
   useEffect(() => {
@@ -533,7 +535,6 @@ export default function App() {
     if (await openFromHome(hit.project)) openFileRef.current?.(hit.absolute)
   }
   const showFiles = (picking) => picking.then((chosen) => { if (chosen) setSideTab('files'); return chosen })
-  const createProject = useCallback((name) => switchProject(() => electronAPI.createProject(name)), [switchProject])
 
   // Nuova versione: controllo all'avvio (e a richiesta dalla finestra Informazioni), confronto con la versione in uso.
   const checkForUpdate = useCallback(async (silent = false) => {
@@ -1440,7 +1441,7 @@ export default function App() {
     openFile: (absolutePath) => openFileRef.current?.(absolutePath, { asDocument: true }),
     }
     return toolBridge
-  }, [])
+  }, [setSideTab])
 
   // Un agente esterno (server MCP) chiede di modificare un documento: si esegue sull'editor, con le modifiche "da rivedere" (accetta/rifiuta).
   useEffect(() => {
@@ -1567,12 +1568,12 @@ export default function App() {
   const selectBookmark = useCallback((id) => {
     setActiveBookmarkId(id)
     setSideTab('bookmarks')
-  }, [])
+  }, [setSideTab])
 
   const selectNote = useCallback((id) => {
     setActiveNoteId(id)
     setSideTab('notes')
-  }, [])
+  }, [setSideTab])
 
   // Brano selezionato da discutere con l'assistente: entra nel contesto della chat (nuova o aperta) senza partire, la domanda la scrive l'utente.
   const discussPassage = useCallback((passage, { newChat }) => {
@@ -1836,6 +1837,7 @@ export default function App() {
     const stopProjects = electronAPI.onExternalProject?.(openFolder)
     const stopDocuments = electronAPI.onExternalDocument(open)
     return () => { stopDocuments?.(); stopProjects?.() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ci si sottoscrive quando l'app è pronta: `openProject` e `showFiles` dipendono solo da funzioni stabili e da setter
   }, [ready])
 
   useEffect(() => {
@@ -1849,7 +1851,7 @@ export default function App() {
     return () => { cancelled = true }
   }, [ready])
 
-  const openDocuments = useMemo(() => tabs.filter(isLive).map((item) => ({ id: item.id, title: item.title })), [tabs])
+  const openDocuments = useMemo(() => tabs.filter(isLive).map((item) => ({ id: item.id, title: item.title, filePath: item.filePath || null })), [tabs])
 
   // Caricamento (avvio o cambio di progetto): una schermata che lo dice, non una pagina vuota. La rotellina gira sul compositore, anche quando il resto è occupato.
   if (!ready) {

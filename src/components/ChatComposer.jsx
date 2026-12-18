@@ -50,7 +50,7 @@ const flattenHeadings = (markdown) => markdown.replace(/^#{1,6}\s+(.+)$/gm, '**$
 // Il campo è "vuoto" per il segnaposto solo se non c'è nulla, nemmeno la struttura: una lista appena iniziata (solo il pallino) ha già un blocco.
 const isBlank = (editor) => editor.state.doc.childCount === 1 && editor.state.doc.firstChild.type.name === 'paragraph' && editor.state.doc.firstChild.content.size === 0
 
-const ChatComposer = forwardRef(function ChatComposer({ placeholder, onEmptyChange, onSend, onPasteImages, onAcceptSuggestion, hasSuggestion, commands = [], onCommand }, ref) {
+const ChatComposer = forwardRef(function ChatComposer({ placeholder, onEmptyChange, onChange, onSend, onPasteImages, onAcceptSuggestion, hasSuggestion, commands = [], onCommand }, ref) {
   const [blank, setBlank] = useState(true)
   // Completamento dei comandi («/…» a inizio messaggio): `typed` è il testo cercato (null = nessun comando in scrittura), `dismissed` lo ricorda se l'utente ha premuto Esc.
   const [typed, setTyped] = useState(null)
@@ -60,7 +60,7 @@ const ChatComposer = forwardRef(function ChatComposer({ placeholder, onEmptyChan
   const namesRef = useRef([])
   namesRef.current = commands.map((command) => command.name)
   const handlers = useRef({})
-  handlers.current = { onEmptyChange, onSend, onPasteImages, onAcceptSuggestion, hasSuggestion, matches, selected, onCommand }
+  handlers.current = { onEmptyChange, onChange, onSend, onPasteImages, onAcceptSuggestion, hasSuggestion, matches, selected, onCommand }
 
   const editor = useEditor({
     extensions: [...EXTENSIONS, commandHighlight(() => namesRef.current)],
@@ -125,6 +125,7 @@ const ChatComposer = forwardRef(function ChatComposer({ placeholder, onEmptyChan
       const query = commandQuery(updated.getText())
       setTyped((now) => { if (now !== query) { setDismissed(false); setSelected(0) } return query })
       handlers.current.onEmptyChange?.(updated.isEmpty)
+      handlers.current.onChange?.()
     },
   })
 

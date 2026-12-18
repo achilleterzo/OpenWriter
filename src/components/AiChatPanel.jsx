@@ -12,6 +12,8 @@ import { runResearch } from '../lib/researchAgent.js'
 import { adrDraft, anchorOf, compactSession, emptyState, memoryEntry, parseState, pickWindow, promotable, withSessionState } from '../lib/sessionState.js'
 import { buildCommands, parseInsertedCommand } from '../lib/chatCommands.js'
 import { aiCheckRequest } from '../lib/aiCheck.js'
+import { rejectionsNote } from '../lib/rejectedEdits.js'
+import { rejectedEdits, rejectionKey } from '../lib/rejectedStore.js'
 import { isCompatibleId, reasoningByProvider, toolLabels } from '../lib/aiOptions.js'
 import { formatDateTime, languageEnglishName } from '../i18n/index.js'
 import { quickActionsFor } from '../lib/quickActions.js'
@@ -155,6 +157,11 @@ function transcriptOf(conversation) {
   return text.length > MAX_PREVIOUS_CHARS ? `…${text.slice(-MAX_PREVIOUS_CHARS)}` : text
 }
 
+// I brani citati in un messaggio viaggiano con quel messaggio e non restano nella conversazione: ogni invio li consuma.
+const passagesText = (passages) => (passages?.length
+  ? `${passages.map(({ text, title }) => `Passage under discussion${title ? ` from "${title}"` : ''} (as it was when the user attached it: the document may have changed since):\n"""\n${text}\n"""`).join('\n\n')}\n\nThe request is about the passage(s) above: the full document is not included. Read it with read_file only if you really need more context; to change a passage in the document use replace_text.\n\n`
+  : '')
+
 // Messaggi da inviare al modello. Nel formato testuale i risultati degli strumenti tornano come messaggi dell'utente;
 // in quello nativo (Ollama, OpenRouter) si usano `tool_calls` e i messaggi con ruolo "tool". Le immagini viaggiano come allegati
 // di un messaggio dell'utente (i messaggi "tool" non possono contenerne).
@@ -188,7 +195,7 @@ function toModelMessages(messages, context, native, loaded = new Map()) {
     // App-attached context (e.g. a note): the user only sees a reference to it, the model receives the detail.
     // Files attached by the user (images, PDF) travel as native parts of the same message.
     if (message.role === 'user') {
-      const detail = message.attachment?.detail ? `${message.attachment.detail}\n\n` : ''
+      const detail = `${passagesText(message.passages)}${message.attachment?.detail ? `${message.attachment.detail}\n\n` : ''}`
       const { parts, note } = userAttachmentParts(message, loaded)
       const text = `${message.queued ? 'The user wrote this while you were working: take it into account and continue the task.\n\n' : ''}${message.content}${note}`
       if (index === lastUser && context) return [{ role: 'user', content: `${context}\n\n${detail}Request: ${text}`, ...parts }]
@@ -250,6 +257,7 @@ function AskStepView({ step, initial, onAnswer }) {
     if (remaining <= 0) { choose(auto.label); return undefined }
     const timer = setTimeout(() => setRemaining((value) => value - 1), 1000)
     return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- il conto alla rovescia riparte a ogni secondo e legge `choose` e `auto` del rendering in corso
   }, [remaining, stopped])
 
   useEffect(() => {
@@ -604,12 +612,50 @@ const Message = memo(function Message({ message, index, editor, onBranch, onEdit
   )
 })
 
+const DRAFT_DELAY_MS = 400
+const draftPreference = (key) => `openwriter.chatDraft.${key}`
+
 // La casella tiene il proprio testo: digitare non rirenderizza il pannello (e con lui tutta la conversazione).
 // `attachments`: file in attesa di invio ({ key, kind, mime, data, label, size }); la graffetta è disattivata se il modello non legge né immagini né PDF.
-const ChatInput = forwardRef(function ChatInput({ commands, onCommand, busy, suggestion, onSend, onStop, attachments = [], canAttachFiles, attachTitle, onAttach, onPasteImages, onRemoveAttachment }, ref) {
+const ChatInput = forwardRef(function ChatInput({ draftKey, commands, onCommand, busy, suggestion, onSend, onStop, attachments = [], canAttachFiles, attachTitle, onAttach, onPasteImages, onRemoveAttachment }, ref) {
   const [empty, setEmpty] = useState(true)
   const composer = useRef(null)
-  useImperativeHandle(ref, () => ({ setValue: (text) => composer.current?.setValue(text), focus: () => composer.current?.focus() }), [])
+  // `putBack`: rimette un testo nel campo senza cancellare ciò che l'utente ha scritto nel frattempo (lo si accoda).
+  useImperativeHandle(ref, () => ({
+    setValue: (text) => composer.current?.setValue(text),
+    focus: () => composer.current?.focus(),
+    putBack: (text) => {
+      const typed = composer.current?.getMarkdown() ?? ''
+      composer.current?.setValue(typed && typed !== text ? `${text}\n\n${typed}` : text)
+    },
+  }), [])
+
+  // La bozza si salva mentre si scrive (per progetto) e si ritrova all'apertura: un riavvio dell'app non la perde, e non la sovrascrive se nel frattempo si è già scritto.
+  const draftTimer = useRef(null)
+  const saveDraft = () => {
+    clearTimeout(draftTimer.current)
+    draftTimer.current = null
+    if (draftKey === undefined) return
+    const text = composer.current?.getMarkdown() ?? ''
+    if ((getPreference(draftPreference(draftKey)) || '') !== text) setPreference(draftPreference(draftKey), text)
+  }
+  // Un campo svuotato (messaggio inviato) si salva subito: un arresto subito dopo non deve far ricomparire il messaggio già partito.
+  const draftChanged = () => { if (!composer.current?.getMarkdown()) saveDraft(); else if (!draftTimer.current) draftTimer.current = setTimeout(saveDraft, DRAFT_DELAY_MS) }
+  useEffect(() => {
+    if (draftKey === undefined) return undefined
+    let tries = 0
+    const restore = () => {
+      if (!composer.current) { if ((tries += 1) < 20) setTimeout(restore, 50); return }
+      const saved = getPreference(draftPreference(draftKey))
+      if (saved && !composer.current.getMarkdown()) composer.current.setValue(saved)
+      // Il campo conosce il proprio stato "vuoto" solo dagli aggiornamenti dell'editor (e all'avvio si dichiara vuoto): dopo il ripristino si rilegge, o «Invia» resterebbe spento finché non si scrive.
+      setEmpty(!composer.current.getMarkdown())
+    }
+    restore()
+    window.addEventListener('pagehide', saveDraft)
+    return () => { window.removeEventListener('pagehide', saveDraft); saveDraft() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- si ricarica solo cambiando progetto
+  }, [draftKey])
   const send = (mode) => onSend(composer.current?.getMarkdown() ?? '', mode)
   return (
     <div className="grid gap-1">
@@ -633,6 +679,7 @@ const ChatInput = forwardRef(function ChatInput({ commands, onCommand, busy, sug
           hasSuggestion={Boolean(suggestion) && !busy}
           onAcceptSuggestion={() => composer.current?.setValue(suggestion)}
           onEmptyChange={setEmpty}
+          onChange={draftChanged}
           onSend={send}
           onPasteImages={onPasteImages}
           commands={commands}
@@ -668,7 +715,8 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
   // Le istruzioni di progetto seguono i documenti che si mandano all'assistente (incluso quello attivo, o fissati), non quello solo aperto.
   const contextFilePaths = () => {
     const paths = []
-    if (contextPins.includeActive && contextTab?.filePath) paths.push(contextTab.filePath)
+    const attachedPath = openDocuments.find((doc) => doc.id === contextPins.attachedId)?.filePath
+    if (attachedPath) paths.push(attachedPath)
     for (const id of contextPins.pinnedIds) {
       const filePath = id === contextTab?.id ? contextTab.filePath : toolBridge.documentFilePath(id)
       if (filePath) paths.push(filePath)
@@ -683,11 +731,9 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
   const [renaming, setRenaming] = useState(false)
   const [editingIndex, setEditingIndex] = useState(null)
   const composer = useRef(null)
-  // Contesto: il documento attivo è incluso di default (si può togliere); gli altri documenti aperti si aggiungono con il pin.
-  const includeDocument = contextPins.includeActive
+  // Contesto: nessun documento entra da solo. Quello in vista si allega al prossimo messaggio (e con l'invio si consuma); con il pin resta finché non lo si toglie.
+  const attachedId = contextPins.attachedId
   const pinnedIds = contextPins.pinnedIds
-  const setIncludeDocument = (value) => onContextPinsChange({ ...contextPins, includeActive: value })
-  const setPinnedIds = (value) => onContextPinsChange({ ...contextPins, pinnedIds: value })
   // `driving`: il ciclo dell'assistente gira in questa finestra. `busy` vale anche quando lo guida un'altra finestra sullo stesso progetto: la conversazione si vede
   // al lavoro, e quello che si scrive va in coda (vedi chat-runs.cjs e useSharedChatRun.js).
   const [driving, setBusy] = useState(false)
@@ -771,7 +817,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
       .then((list) => { modelsCache.set(key, list); if (!cancelled) setModels(list) })
       .catch(() => { if (!cancelled) setModels([]) })
     return () => { cancelled = true }
-  }, [settings?.aiEnabled, provider])
+  }, [settings?.aiEnabled, settings?.providers, provider])
 
   // Cosa sa fare il modello scelto (le immagini servono un modello con vision).
   useEffect(() => {
@@ -894,6 +940,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
     if (stateFailed.current.id === current.id && stateFailed.current.at === current.messages.length) return undefined
     updateState(current.id, current.messages, { force: false })
     return undefined
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- parte a fine risposta; `updateState` legge lo stato del rendering in cui l'effetto scatta
   }, [busy, requestEnded, enabled, project, current.id, current.messages, loaded, settings?.researcher, provider, model])
   // Aggiorna lo stato di sessione di una conversazione. → 'updated' | 'nothing' (niente da coprire) | 'failed' | 'busy'.
   async function updateState(id, messages, { force }) {
@@ -1076,7 +1123,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
     ],
     quickActions: quickActionsFor(settings, projectSettings),
     skills: activeSkills,
-  }), [settings, projectSettings, skillsData, current.skillOverrides])
+  }), [settings, projectSettings, skillsData, current.skillOverrides]) // eslint-disable-line react-hooks/exhaustive-deps -- `activeSkills` deriva da `skillsData` e `skillOverrides`
   const addableSkills = skillsData.skills.filter((skill) => !skill.shadowed && !activeSkills.some((active) => active.id === skill.id))
   const skillTargets = [
     ...[...skillsData.chain].reverse().map((owner) => ({ scope: 'project', base: owner.base, label: t('Project “{name}”', { name: owner.name }) })),
@@ -1153,6 +1200,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
   // Richiesta arrivata da fuori (es. "Applica correzione…" di una nota): parte appena l'assistente è pronto e libero.
   const handledRequest = useRef(null)
   const resetFor = useRef(null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- senza dipendenze di proposito: a ogni rendering si controlla se la richiesta può partire, e `handledRequest` la fa partire una volta sola
   useEffect(() => {
     if (!request || handledRequest.current === request.id || !loaded || !enabled || !settings) return
     // Una richiesta di solo testo (per esempio il controllo AI di un documento) è come un'azione rapida: se l'assistente sta lavorando va in coda, altrimenti parte.
@@ -1216,9 +1264,11 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
     const saved = (current.queue || []).map((item) => ({ ...item, now: false }))
     queueRef.current = saved
     setQueued(saved)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- si rilegge la coda solo cambiando conversazione
   }, [current.id])
 
   // Il testo in coda rimasto a compito finito si invia appena l'assistente è libero (con lo stato aggiornato, non quello della chiamata appena conclusa).
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- senza dipendenze di proposito: il testo si invia appena `busy` cala, e `autoSend` si azzera prima di inviare
   useEffect(() => {
     if (autoSend === null || busy) return
     const text = autoSend
@@ -1322,13 +1372,14 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
         // tornano nel campo, da rivedere e inviare.
         if (leftover) {
           if (!failed && !stopped) setAutoSend(leftover)
-          else composer.current?.setValue(leftover)
+          else composer.current?.putBack(leftover)
         }
       }
     }
   }
 
-  async function runConversation(content, attachment, { resume = false, onStarted = null }) {
+  // `attachVisible`: un'azione rapida (un clic dell'utente) lavora sul documento in vista, che quindi si allega a quel messaggio, una volta sola.
+  async function runConversation(content, attachment, { resume = false, onStarted = null, attachVisible = false }) {
     setError('')
     composer.current?.setValue('')
     runRef.current = { cancelled: false, cancel: null, restart: false, streaming: false }
@@ -1340,7 +1391,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
       const granted = await api.chatRuns.start(current.id).catch(() => true)
       if (!granted) {
         setError(t('Another window is already working on this conversation: the message was not sent.'))
-        if (!resume) composer.current?.setValue(content)
+        if (!resume) composer.current?.putBack(content)
         return
       }
       runRef.current.conversationId = current.id
@@ -1361,6 +1412,12 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
     const kept = attachment ?? edited?.attachment ?? null
     const outgoing = resume ? [] : pendingFiles
     if (!resume) setPendingFiles([])
+    // Citazioni e documento allegato valgono per questo messaggio: con l'invio escono dal campo (restano nel messaggio, e il documento nel contesto di questa richiesta).
+    // Un messaggio modificato tiene le sue citazioni; il documento in vista si allega una volta sola, salvo che sia fissato (pin).
+    const sentPassages = resume ? [] : [...(edited?.passages || []), ...(current.passages || [])]
+    const onceId = attachedId || (attachVisible ? contextTab?.id : null)
+    const onceTab = !resume && onceId && !pinnedIds.includes(onceId) ? openDocuments.find((doc) => doc.id === onceId) || null : null
+    if (!resume && attachedId) onContextPinsChange((pins) => (pins.attachedId === attachedId ? { ...pins, attachedId: null } : pins))
     usageRef.current = { input: 0, output: 0 }
     // Gli allegati di un messaggio modificato restano; quelli nuovi si aggiungono.
     const stored = await storeUserAttachments(outgoing)
@@ -1371,7 +1428,8 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
       : {
         ...current,
         title: current.title || content.slice(0, 60) || outgoing[0]?.label || '',
-        messages: [...base, { role: 'user', content, ...(kept ? { attachment: kept } : {}), ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), at: new Date().toISOString() }],
+        passages: [],
+        messages: [...base, { role: 'user', content, ...(sentPassages.length ? { passages: sentPassages } : {}), ...(kept ? { attachment: kept } : {}), ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), at: new Date().toISOString() }],
       }
     setCurrent(conversation)
     conversation = await persist(conversation)
@@ -1521,12 +1579,13 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
         runRef.current.restart = false
         // Documento e selezione sono riletti a ogni passaggio: dopo una modifica il modello vede il testo aggiornato.
         // Con dei brani in discussione al modello vanno loro, non il documento attivo né la selezione (restano i documenti fissati a mano).
-        const passages = conversation.passages || []
-        const selection = editor && !passages.length ? selectedText(editor) : ''
+        const quoted = conversation.messages.filter((message) => message.role === 'user' && !message.queued).at(-1)?.passages || []
+        const selection = editor && !quoted.length ? selectedText(editor) : ''
         const documents = []
-        if (editor && ((includeDocument && !passages.length) || pinnedIds.includes(contextTab?.id))) documents.push({ title: contextTab?.title, text: abbreviateEmbeddedImages(editor.getMarkdown()) })
+        // Il documento allegato a questo messaggio (non fissato) e quelli fissati: nessun altro entra da solo.
+        const onceText = onceTab ? toolBridge.documentMarkdown(onceTab.id) : null
+        if (onceTab && onceText !== null) documents.push({ title: onceTab.title, text: abbreviateEmbeddedImages(onceText) })
         for (const id of pinnedIds) {
-          if (id === contextTab?.id) continue
           const text = toolBridge.documentMarkdown(id)
           const title = openDocuments.find((item) => item.id === id)?.title
           if (text !== null && title) documents.push({ title, text: abbreviateEmbeddedImages(text) })
@@ -1537,11 +1596,12 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
           : `Document "${title}" (Markdown):\n"""\n${text.slice(0, perDocument)}\n"""`))
         // Se la scheda attiva è un'immagine, l'assistente lo sa e può guardarla con view_image.
         const imageTab = toolsOn.vision ? toolBridge.activeImagePath?.() : null
-        const passageBlocks = passages.map(({ text, title }) => `Passage under discussion${title ? ` from "${title}"` : ''} (as it was when the user attached it: the document may have changed since):\n"""\n${text}\n"""`)
-        if (passageBlocks.length) passageBlocks.push('The conversation is about the passage(s) above: the full document is not included. Read it with read_file only if you really need more context; to change a passage in the document use replace_text.')
+        // Ciò che l'utente ha rifiutato nei documenti su cui si lavora: l'assistente non deve rifarlo (gli strumenti di modifica lo rifiutano comunque).
+        const rejectionBlocks = [...new Map([contextTab, onceTab, ...pinnedIds.map((id) => openDocuments.find((doc) => doc.id === id))].filter(Boolean).map((doc) => [doc.id, doc])).values()]
+          .map((doc) => rejectionsNote(doc.title, rejectedEdits.list(rejectionKey(doc))))
         const context = [
           ...documentBlocks,
-          ...passageBlocks,
+          ...rejectionBlocks,
           selection && `Text selected by the user:\n"""\n${selection}\n"""`,
           imageTab && `The user has the image "${imageTab}" open in a tab: you can look at it with view_image (path "${imageTab}").`,
         ].filter(Boolean).join('\n\n')
@@ -2058,10 +2118,10 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
             )}
             <div className="mb-2 flex flex-wrap gap-1.5">
               {quickActionsFor(settings, projectSettings).map((action) => (
-                <button key={action.id} type="button" title={action.isProject ? `${t('Project action')}: ${action.prompt}` : undefined} className={`rounded-full border px-2.5 py-1 text-xs text-slate-300 transition hover:border-accent-400 hover:text-slate-50 disabled:opacity-50 ${action.isProject ? 'flex items-center gap-1 border-slate-500' : 'border-slate-700'}`} onClick={() => (busy ? queueMessage(action.prompt) : send(action.prompt))}>{action.isProject && <FolderOpen size={11} className="shrink-0 text-accent-400" />}{action.label}</button>
+                <button key={action.id} type="button" title={action.isProject ? `${t('Project action')}: ${action.prompt}` : undefined} className={`rounded-full border px-2.5 py-1 text-xs text-slate-300 transition hover:border-accent-400 hover:text-slate-50 disabled:opacity-50 ${action.isProject ? 'flex items-center gap-1 border-slate-500' : 'border-slate-700'}`} onClick={() => (busy ? queueMessage(action.prompt) : send(action.prompt, null, { attachVisible: true }))}>{action.isProject && <FolderOpen size={11} className="shrink-0 text-accent-400" />}{action.label}</button>
               ))}
               {activeSkills.flatMap((skill) => skill.actions.map((action) => (
-                <button key={`${skill.id}:${action.label}`} type="button" title={`${skill.name}: ${action.prompt}`} className="flex items-center gap-1 rounded-full border border-accent-500/40 px-2.5 py-1 text-xs text-slate-300 transition hover:border-accent-400 hover:text-slate-50 disabled:opacity-50" onClick={() => (busy ? queueMessage(action.prompt) : send(action.prompt))}><Wand2 size={11} className="text-accent-400" /> {action.label}</button>
+                <button key={`${skill.id}:${action.label}`} type="button" title={`${skill.name}: ${action.prompt}`} className="flex items-center gap-1 rounded-full border border-accent-500/40 px-2.5 py-1 text-xs text-slate-300 transition hover:border-accent-400 hover:text-slate-50 disabled:opacity-50" onClick={() => (busy ? queueMessage(action.prompt) : send(action.prompt, null, { attachVisible: true }))}><Wand2 size={11} className="text-accent-400" /> {action.label}</button>
               )))}
             </div>
             {hasPassages && (
@@ -2075,47 +2135,47 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
                 ))}
               </div>
             )}
-            {openDocuments.length > 0 && (
-              <div className="mb-2 flex flex-wrap gap-1" aria-label={t('Context documents')}>
-                {openDocuments.map((doc) => {
-                  const active = doc.id === contextTab?.id
-                  const pinned = pinnedIds.includes(doc.id)
-                  // Con dei brani in discussione il documento attivo non entra da solo: si può comunque fissarlo.
-                  const automatic = active && includeDocument && !pinned && !hasPassages
-                  const change = (changes) => onContextPinsChange({ ...contextPins, ...changes })
-                  const pin = () => change({ pinnedIds: [...pinnedIds, doc.id] })
-                  const unpin = () => change({ pinnedIds: pinnedIds.filter((id) => id !== doc.id) })
-                  const removeButton = (onClick) => (
-                    <button type="button" aria-label={t('Remove from context')} title={t('Remove from context')} className="rounded-full p-0.5 text-slate-400 hover:bg-slate-700 hover:text-slate-50" onClick={onClick}><X size={11} /></button>
-                  )
-                  // Pinnato: pin pieno. Incluso in automatico (documento attivo): pin vuoto, cliccandolo lo si fissa. Altrimenti: tratteggiato.
-                  if (pinned) {
+            {(() => {
+              // Solo il documento in vista (e quelli già fissati): niente elenco dei documenti aperti, niente scelte al posto dell'utente.
+              const visible = openDocuments.find((doc) => doc.id === contextTab?.id)
+              const shown = [...new Map([visible, openDocuments.find((doc) => doc.id === attachedId), ...pinnedIds.map((id) => openDocuments.find((doc) => doc.id === id))].filter(Boolean).map((doc) => [doc.id, doc])).values()]
+              if (!shown.length) return null
+              const change = (changes) => onContextPinsChange((pins) => ({ ...pins, ...changes }))
+              const removeButton = (onClick) => (
+                <button type="button" aria-label={t('Remove from context')} title={t('Remove from context')} className="rounded-full p-0.5 text-slate-400 hover:bg-slate-700 hover:text-slate-50" onClick={onClick}><X size={11} /></button>
+              )
+              return (
+                <div className="mb-2 flex flex-wrap gap-1" aria-label={t('Context documents')}>
+                  {shown.map((doc) => {
+                    // Fissato: pin pieno, resta tra i messaggi. Allegato: vale per il prossimo messaggio e poi si consuma (il pin lo fissa). Altrimenti: tratteggiato, da aggiungere.
+                    if (pinnedIds.includes(doc.id)) {
+                      return (
+                        <span key={doc.id} className="flex max-w-full items-center gap-1 rounded-full border border-accent-500/50 bg-accent-500/10 py-0.5 pl-2 pr-1 text-xs text-slate-200" title={doc.title}>
+                          <Pin size={11} className="shrink-0 text-accent-400" fill="currentColor" />
+                          <span className="truncate">{doc.title}</span>
+                          {removeButton(() => change({ pinnedIds: pinnedIds.filter((id) => id !== doc.id) }))}
+                        </span>
+                      )
+                    }
+                    if (doc.id === attachedId) {
+                      return (
+                        <span key={doc.id} className="flex max-w-full items-center gap-1 rounded-full border border-slate-600 bg-slate-800/60 py-0.5 pl-1 pr-1 text-xs text-slate-200" title={t('Sent with the next message only. Pin it to keep it in the context.')}>
+                          <button type="button" aria-label={t('Pin to the context')} title={t('Pin to the context')} className="rounded-full p-0.5 text-slate-400 hover:bg-slate-700 hover:text-accent-300" onClick={() => change({ pinnedIds: [...pinnedIds, doc.id], attachedId: null })}><Pin size={11} /></button>
+                          <span className="truncate">{doc.title}</span>
+                          {removeButton(() => change({ attachedId: null }))}
+                        </span>
+                      )
+                    }
                     return (
-                      <span key={doc.id} className="flex max-w-full items-center gap-1 rounded-full border border-accent-500/50 bg-accent-500/10 py-0.5 pl-2 pr-1 text-xs text-slate-200" title={doc.title}>
-                        <Pin size={11} className="shrink-0 text-accent-400" fill="currentColor" />
+                      <button key={doc.id} type="button" className="flex max-w-full items-center gap-1 rounded-full border border-dashed border-slate-700 px-2 py-0.5 text-xs text-slate-500 transition hover:border-accent-400 hover:text-slate-200" title={t('Attach to the next message')} onClick={() => change({ attachedId: doc.id })}>
+                        <Pin size={11} className="shrink-0" />
                         <span className="truncate">{doc.title}</span>
-                        {removeButton(unpin)}
-                      </span>
+                      </button>
                     )
-                  }
-                  if (automatic) {
-                    return (
-                      <span key={doc.id} className="flex max-w-full items-center gap-1 rounded-full border border-slate-600 bg-slate-800/60 py-0.5 pl-1 pr-1 text-xs text-slate-200" title={t('Included automatically because it is the active document')}>
-                        <button type="button" aria-label={t('Pin to the context')} title={t('Pin to the context')} className="rounded-full p-0.5 text-slate-400 hover:bg-slate-700 hover:text-accent-300" onClick={pin}><Pin size={11} /></button>
-                        <span className="truncate">{doc.title}</span>
-                        {removeButton(() => change({ includeActive: false }))}
-                      </span>
-                    )
-                  }
-                  return (
-                    <button key={doc.id} type="button" className="flex max-w-full items-center gap-1 rounded-full border border-dashed border-slate-700 px-2 py-0.5 text-xs text-slate-500 transition hover:border-accent-400 hover:text-slate-200" title={t('Add to the context')} onClick={() => (active && !hasPassages ? change({ includeActive: true }) : pin())}>
-                      <Pin size={11} className="shrink-0" />
-                      <span className="truncate">{doc.title}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
+                  })}
+                </div>
+              )
+            })()}
             <div className="mb-2 flex items-end gap-2 text-xs text-slate-400">
               <div className="grid min-w-0 flex-1 gap-0.5">{t('Model')}
                 <ModelPicker
@@ -2204,6 +2264,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
             )}
             <ChatInput
               ref={composer}
+              draftKey={project || ''}
               commands={chatCommands}
               onCommand={(command) => { if (command.id === 'compact') compactNow() }}
               busy={busy}
