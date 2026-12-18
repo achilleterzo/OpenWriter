@@ -15,7 +15,7 @@ function setup() {
 
 test('dialog-folders: senza nulla di ricordato vale il predefinito', () => {
   const { file } = setup()
-  assert.equal(createDialogFolders({ file }).folderFor('C:\progetto', 'predefinito'), 'predefinito')
+  assert.equal(createDialogFolders({ file }).folderFor('C:\\progetto', 'predefinito'), 'predefinito')
 })
 
 test('dialog-folders: ricorda la cartella del file scelto, per progetto, e sopravvive al riavvio', () => {

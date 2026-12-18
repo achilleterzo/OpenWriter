@@ -217,7 +217,7 @@ test('Schema della pagina: lo script è un\'espressione eseguibile a sé e il te
   }, 'AVVISO')
   assert.equal(text.split('\n')[0], 'AVVISO')
   assert.match(text, /\[Tab 2 \(abc123\)\] Pagina — https:\/\/example\.com\//)
-  assert.match(text, /\n- main \(1300x9000\) — main\n  - section “Interviews” \(1324x1032\) — section\.section:nth-of-type\(4\)\n/)
+  assert.match(text, /\n- main \(1300x9000\) — main\n {2}- section “Interviews” \(1324x1032\) — section\.section:nth-of-type\(4\)\n/)
   assert.match(text, /3 more parts not listed/)
   assert.match(formatOutline({ number: 1, shortId: 'x' }, { items: [] }, 'A'), /use "body" for the whole page/)
 })
