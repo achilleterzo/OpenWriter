@@ -167,6 +167,7 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
   - [main.cjs.md](reference/electron/main.cjs.md) ([main.cjs](../electron/main.cjs)) — Window, menus, IPC, documents, projects, sessions
   - [preload.cjs.md](reference/electron/preload.cjs.md) ([preload.cjs](../electron/preload.cjs)) — Secure bridge exposed as `window.electronAPI`
   - [atomic-write.cjs.md](reference/electron/atomic-write.cjs.md) ([atomic-write.cjs](../electron/atomic-write.cjs)) — Atomic writes with retries
+  - [document-write.cjs.md](reference/electron/document-write.cjs.md) ([document-write.cjs](../electron/document-write.cjs)) — Atomic document save that keeps an outside edit in the history
   - [ai-providers.cjs.md](reference/electron/ai-providers.cjs.md) ([ai-providers.cjs](../electron/ai-providers.cjs)) — AI provider connection layer
   - [project-file.cjs.md](reference/electron/project-file.cjs.md) ([project-file.cjs](../electron/project-file.cjs)) — `.ow` directory and document history
   - [project-owner.cjs.md](reference/electron/project-owner.cjs.md) ([project-owner.cjs](../electron/project-owner.cjs)) — Nearest `.ow` rule, sub-projects, loose documents
@@ -267,10 +268,12 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
     - [footnoteExtensions.js.md](reference/src/lib/footnoteExtensions.js.md) ([footnoteExtensions.js](../src/lib/footnoteExtensions.js)) — Footnote references and definitions
     - [imageExtension.js.md](reference/src/lib/imageExtension.js.md) ([imageExtension.js](../src/lib/imageExtension.js)) — Tiptap image node, also inside a link
     - [imagePaths.js.md](reference/src/lib/imagePaths.js.md) ([imagePaths.js](../src/lib/imagePaths.js)) — Document-relative image paths and link resolution
+    - [externalChanges.js.md](reference/src/lib/externalChanges.js.md) ([externalChanges.js](../src/lib/externalChanges.js)) — Merge of outside changes by blocks
     - [inlineDiff.js.md](reference/src/lib/inlineDiff.js.md) ([inlineDiff.js](../src/lib/inlineDiff.js)) — Word-level differences for the review
     - [keepSelectionExtension.js.md](reference/src/lib/keepSelectionExtension.js.md) ([keepSelectionExtension.js](../src/lib/keepSelectionExtension.js)) — Selection kept visible without focus
     - [layout.js.md](reference/src/lib/layout.js.md) ([layout.js](../src/lib/layout.js)) — Panel widths and persistence
     - [lineDiff.js.md](reference/src/lib/lineDiff.js.md) ([lineDiff.js](../src/lib/lineDiff.js)) — Line-level diff
+    - [merge3.js.md](reference/src/lib/merge3.js.md) ([merge3.js](../src/lib/merge3.js)) — Three-way merge of blocks
     - [listItemExtension.js.md](reference/src/lib/listItemExtension.js.md) ([listItemExtension.js](../src/lib/listItemExtension.js)) — List items indented by their marker
     - [markdownSyntax.js.md](reference/src/lib/markdownSyntax.js.md) ([markdownSyntax.js](../src/lib/markdownSyntax.js)) — Destination, text and title of links and images, written correctly
     - [markExtensions.js.md](reference/src/lib/markExtensions.js.md) ([markExtensions.js](../src/lib/markExtensions.js)) — Safe writing of the Markdown marks
