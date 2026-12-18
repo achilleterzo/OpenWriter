@@ -10,13 +10,36 @@
  * da entrambe è un conflitto. Niente si perde: nel conflitto il risultato tiene la versione dell'editor e riporta anche quella del disco.
  * Due tratti cambiati senza un blocco rimasto uguale in mezzo contano come un tratto solo (scelta prudente: meglio un conflitto in più di una fusione sbagliata).
  */
+// @ts-check
+/**
+ * @template T
+ * @typedef {{ from: number, to: number, mineFrom: number, mineTo: number, base: T[], theirs: T[] }} TheirsRegion
+ */
+/**
+ * @template T
+ * @typedef {TheirsRegion<T> & { mine: T[] }} Conflict
+ */
+
 const MAX_MATRIX_CELLS = 4_000_000
 // Oltre questo numero di differenze (inserimenti + cancellazioni) il confronto veloce rinuncia e si ripiega sulla matrice, se ci sta.
 const MAX_EDITS = 1500
 
+/**
+ * @template T
+ * @param {T[]} left
+ * @param {T[]} right
+ * @param {(a: T, b: T) => boolean} equal
+ */
 const sameItems = (left, right, equal) => left.length === right.length && left.every((item, index) => equal(item, right[index]))
 
 // Algoritmo di Myers: costa in proporzione alle differenze, non alla lunghezza (pochi cambi sparsi in un documento lungo). → [[indice in a, indice in b]] o null se le differenze sono troppe.
+/**
+ * @template T
+ * @param {T[]} a
+ * @param {T[]} b
+ * @param {(x: T, y: T) => boolean} equal
+ * @returns {[number, number][] | null}
+ */
 function myers(a, b, equal) {
   const n = a.length
   const m = b.length
@@ -36,6 +59,7 @@ function myers(a, b, equal) {
     trace.push(v.slice())
   }
   if (found < 0) return null
+  /** @type {[number, number][]} */
   const pairs = []
   let x = n
   let y = m
@@ -55,6 +79,13 @@ function myers(a, b, equal) {
 
 // Per ogni indice di `a`, l'indice di `b` con cui coincide nella sottosequenza comune più lunga (-1 se non coincide). Prefisso e suffisso uguali si abbinano senza matrice;
 // se il tratto in mezzo è troppo grande per la matrice resta tutto non abbinato (quindi cambiato).
+/**
+ * @template T
+ * @param {T[]} a
+ * @param {T[]} b
+ * @param {(x: T, y: T) => boolean} equal
+ * @returns {number[]}
+ */
 function matches(a, b, equal) {
   const map = new Array(a.length).fill(-1)
   let start = 0
@@ -100,18 +131,33 @@ export const matchSequences = matches
  *                nell'editor c'erano i blocchi `mineFrom`–`mineTo`);
  *   identical  — vero se editor e disco coincidono (niente da fondere).
  * `equal` confronta due blocchi (di norma `a.eq(b)` dei nodi dell'editor o `===` sul testo).
+ *
+ * @template T
+ * @param {T[]} base
+ * @param {T[]} mine
+ * @param {T[]} theirs
+ * @param {(a: T, b: T) => boolean} [equal]
+ * @returns {{ merged: T[], conflicts: Conflict<T>[], fromTheirs: TheirsRegion<T>[], identical: boolean }}
  */
 export function merge3(base, mine, theirs, equal = (left, right) => left === right) {
   if (sameItems(mine, theirs, equal)) return { merged: mine.slice(), conflicts: [], fromTheirs: [], identical: true }
   const mineMap = matches(base, mine, equal)
   const theirsMap = matches(base, theirs, equal)
+  /** @type {T[]} */
   const merged = []
+  /** @type {Conflict<T>[]} */
   const conflicts = []
+  /** @type {TheirsRegion<T>[]} */
   const fromTheirs = []
   let b = 0
   let m = 0
   let t = 0
 
+  /**
+   * @param {number} baseEnd
+   * @param {number} mineEnd
+   * @param {number} theirsEnd
+   */
   function region(baseEnd, mineEnd, theirsEnd) {
     const baseRegion = base.slice(b, baseEnd)
     const mineRegion = mine.slice(m, mineEnd)

@@ -1,3 +1,4 @@
+// @ts-check
 import { Fragment } from '@tiptap/pm/model'
 import { merge3 } from './merge3.js'
 
@@ -7,15 +8,32 @@ import { merge3 } from './merge3.js'
  * può differire dal file anche senza modifiche (spazi, `*` o `_`, numerazione degli elenchi) e un confronto per righe vedrebbe cambiamenti che non ci sono.
  */
 
-// I blocchi di primo livello di un testo Markdown, come nodi dello schema dell'editor.
+/** @typedef {import('@tiptap/pm/model').Node} PMNode */
+/**
+ * Ciò che serve dell'editor Tiptap (con l'estensione Markdown): lo schema, il lettore Markdown, lo stato e la vista.
+ * @typedef {{ schema: import('@tiptap/pm/model').Schema, markdown: { parse(text: string): any }, state: import('@tiptap/pm/state').EditorState, view: import('@tiptap/pm/view').EditorView }} EditorLike
+ */
+
+/**
+ * I blocchi di primo livello di un testo Markdown, come nodi dello schema dell'editor.
+ * @param {EditorLike} editor
+ * @param {string} markdown
+ * @returns {PMNode[]}
+ */
 export function blocksOfMarkdown(editor, markdown) {
   const document = editor.schema.nodeFromJSON(editor.markdown.parse(String(markdown)))
+  /** @type {PMNode[]} */
   const blocks = []
   document.forEach((node) => { blocks.push(node) })
   return blocks
 }
 
+/**
+ * @param {EditorLike} editor
+ * @returns {PMNode[]}
+ */
 export function blocksOfEditor(editor) {
+  /** @type {PMNode[]} */
   const blocks = []
   editor.state.doc.forEach((node) => { blocks.push(node) })
   return blocks
@@ -24,6 +42,11 @@ export function blocksOfEditor(editor) {
 /**
  * → il risultato di `merge3` sui blocchi (`merged`, `conflicts`, `fromTheirs`, `identical`), o null se non si può fondere: manca la base, o un testo non si legge.
  * `baseMarkdown` è il contenuto del file all'ultima lettura o scrittura dell'app; `theirsMarkdown` quello di adesso sul disco.
+ *
+ * @param {EditorLike} editor
+ * @param {unknown} baseMarkdown
+ * @param {unknown} theirsMarkdown
+ * @returns {ReturnType<typeof merge3<PMNode>> | null}
  */
 export function mergeExternalChange(editor, baseMarkdown, theirsMarkdown) {
   if (typeof baseMarkdown !== 'string' || typeof theirsMarkdown !== 'string') return null
@@ -40,15 +63,22 @@ export function mergeExternalChange(editor, baseMarkdown, theirsMarkdown) {
  * Si applica con `track` (di norma `trackEdit`): ogni tratto resta «da rivedere», con il testo di prima (quello dell'editor) in sosta. Accettare tiene la versione del disco,
  * rifiutare rimette quella dell'editor, e l'annullamento (Ctrl+Z) torna indietro come per ogni modifica. I tratti cambiati solo nell'editor non si toccano.
  * → { applied, conflicts } (quanti tratti dal disco e, tra questi, quanti in conflitto), o null se non si è potuto applicare (l'editor resta com'era).
+ *
+ * @param {EditorLike} editor
+ * @param {NonNullable<ReturnType<typeof mergeExternalChange>>} result
+ * @param {(editor: EditorLike, apply: () => void, options: { source: string }) => unknown} track
+ * @returns {{ applied: number, conflicts: number } | null}
  */
 export function applyExternalMerge(editor, result, track) {
   const regions = [...result.fromTheirs.map((region) => ({ ...region, conflict: false })), ...result.conflicts.map((region) => ({ ...region, conflict: true }))]
     .sort((left, right) => right.mineFrom - left.mineFrom)
   if (!regions.length) return { applied: 0, conflicts: 0 }
   try {
+    /** @type {number[]} */
     const starts = []
     let position = 0
     editor.state.doc.forEach((node) => { starts.push(position); position += node.nodeSize })
+    /** @param {number} index */
     const startOf = (index) => (index < starts.length ? starts[index] : editor.state.doc.content.size)
     track(editor, () => {
       const { tr } = editor.state
