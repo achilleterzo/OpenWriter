@@ -1,0 +1,95 @@
+// Contratto IPC: i nomi dei canali e delle funzioni di `electronAPI` devono combaciare tra il preload, il processo principale e l'interfaccia.
+// Un nome sbagliato non dà errori di sintassi né di lint: si scopre a runtime, quando la chiamata non arriva. Qui si legge il codice (nessuna app avviata).
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const Module = require('node:module')
+
+const root = path.join(__dirname, '..')
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
+const walk = (directory, extensions) => fs.readdirSync(path.join(root, directory), { withFileTypes: true }).flatMap((entry) => {
+  const relative = `${directory}/${entry.name}`
+  if (entry.isDirectory()) return walk(relative, extensions)
+  return extensions.some((extension) => entry.name.endsWith(extension)) ? [relative] : []
+})
+
+const electronFiles = fs.readdirSync(path.join(root, 'electron')).filter((name) => name.endsWith('.cjs') && name !== 'preload.cjs').map((name) => `electron/${name}`)
+const electronSource = electronFiles.map(read).join('\n')
+const preloadSource = read('electron/preload.cjs')
+
+// Canali scritti come testo fisso: `ipcRenderer.invoke('a:b'`. Quelli costruiti a runtime non si possono leggere e non contano.
+const literals = (source, call) => new Set([...source.matchAll(new RegExp(`${call}\\(\\s*'([^']+)'`, 'g'))].map((match) => match[1]))
+const sorted = (set) => [...set].sort()
+
+// Canali che il processo principale gestisce ma che il preload non chiama: chi li usa è un'altra pagina (ad esempio l'anteprima incorporata).
+const HANDLED_WITHOUT_PRELOAD = new Set(['embed:reply'])
+
+test('IPC: ogni invoke del preload ha un gestore nel processo principale', () => {
+  const invoked = literals(preloadSource, 'ipcRenderer\\.invoke')
+  const handled = literals(electronSource, 'ipcMain\\.handle')
+  assert.ok(invoked.size > 200, `letti solo ${invoked.size} invoke: il controllo non legge più il preload`)
+  assert.ok(handled.size > 200, `letti solo ${handled.size} gestori: il controllo non legge più il processo principale`)
+  assert.deepEqual(sorted(invoked).filter((name) => !handled.has(name)), [], 'chiamate senza gestore: a runtime falliscono con "No handler registered"')
+})
+
+test('IPC: ogni gestore del processo principale è chiamato dal preload (o è nell\'elenco delle eccezioni)', () => {
+  const invoked = literals(preloadSource, 'ipcRenderer\\.invoke')
+  const handled = literals(electronSource, 'ipcMain\\.handle')
+  assert.deepEqual(sorted(handled).filter((name) => !invoked.has(name) && !HANDLED_WITHOUT_PRELOAD.has(name)), [], 'gestori che nessuno chiama: codice morto o un nome cambiato da una parte sola')
+})
+
+test('IPC: ogni send/sendSync del preload ha un ipcMain.on', () => {
+  const sent = new Set([...literals(preloadSource, 'ipcRenderer\\.send'), ...literals(preloadSource, 'ipcRenderer\\.sendSync')])
+  const listened = literals(electronSource, 'ipcMain\\.on')
+  assert.ok(sent.size > 5)
+  assert.deepEqual(sorted(sent).filter((name) => !listened.has(name)), [], 'messaggi inviati che nessuno riceve')
+})
+
+test('IPC: ogni evento ascoltato dal preload è inviato dal processo principale', () => {
+  const listening = literals(preloadSource, 'ipcRenderer\\.on')
+  assert.ok(listening.size > 15)
+  // L'invio può essere `webContents.send('a:b'…)` oppure passare da una funzione che riceve il nome: basta che il nome compaia tra apici fuori dal preload.
+  const missing = sorted(listening).filter((name) => !electronSource.includes(`'${name}'`) && !electronSource.includes(`\`${name}\``))
+  assert.deepEqual(missing, [], 'eventi ascoltati che il processo principale non invia mai')
+})
+
+// La forma di `electronAPI`: si carica il preload con un `electron` finto che cattura l'oggetto esposto.
+function exposedApi() {
+  let exposed = null
+  const fakeElectron = {
+    contextBridge: { exposeInMainWorld: (name, api) => { if (name === 'electronAPI') exposed = api } },
+    ipcRenderer: { sendSync: () => ({}), send() {}, on() {}, removeListener() {}, invoke: async () => null },
+    webUtils: { getPathForFile: () => '' },
+  }
+  const originalLoad = Module._load
+  Module._load = function patched(request, ...rest) { return request === 'electron' ? fakeElectron : originalLoad.call(this, request, ...rest) }
+  try {
+    const file = path.join(root, 'electron', 'preload.cjs')
+    delete require.cache[file]
+    require(file)
+  } finally {
+    Module._load = originalLoad
+  }
+  return exposed
+}
+
+test('IPC: ogni electronAPI.x usato dall\'interfaccia esiste nel preload', () => {
+  const api = exposedApi()
+  assert.ok(api && Object.keys(api).length > 150, 'il preload non espone più electronAPI come prima')
+  const missing = []
+  let uses = 0
+  for (const file of walk('src', ['.js', '.jsx'])) {
+    const source = read(file)
+    for (const match of source.matchAll(/\belectronAPI\??\.([A-Za-z_]\w*)(?:\??\.([A-Za-z_]\w*))?/g)) {
+      uses += 1
+      const [, name, member] = match
+      if (!(name in api)) { missing.push(`${file}: electronAPI.${name}`); continue }
+      const value = api[name]
+      // Un gruppo (oggetto con funzioni): il secondo nome deve esistere. Una funzione o un valore: il resto è una proprietà o una chiamata, non un nome dell'API.
+      if (member && value && typeof value === 'object' && !(member in value)) missing.push(`${file}: electronAPI.${name}.${member}`)
+    }
+  }
+  assert.ok(uses > 300, `letti solo ${uses} usi di electronAPI: il controllo non legge più src/`)
+  assert.deepEqual([...new Set(missing)].sort(), [], 'funzioni usate dall\'interfaccia che il preload non espone')
+})
