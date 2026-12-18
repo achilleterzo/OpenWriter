@@ -2,6 +2,8 @@ import { anchorContext, buildTextIndex, findAll, foldText, locateQuote, toRange 
 import { t } from '../i18n/index.js'
 import { markdownFragment, replaceRangeWithMarkdown } from './editorInsert.js'
 import { trackEdit } from './pendingChangesExtension.js'
+import { conflictWith } from './rejectedEdits.js'
+import { rejectedEdits, rejectionKey } from './rejectedStore.js'
 import { pathKey } from './pathCompare.js'
 import { isPrivateHost } from './webAddress.js'
 import { formatOutline, OUTLINE_SCRIPT } from './pageOutline.js'
@@ -45,9 +47,9 @@ export const TOOL_DEFINITIONS = [
   { group: 'create', name: 'copy_file', required: ['from', 'to'], description: 'Copies a file or a whole folder INTO the project, leaving the original where it is (it never overwrites: if the destination exists it fails). Binary files (images, PDFs) are copied as they are. Use it to bring into the project what was produced or saved elsewhere: for example the images or documents that a connected service (MCP) exported to a folder outside the project. The source can be a "@name/…" path of a reference folder, an absolute path outside the project (the user is asked to allow its folder provisionally, which also adds it to the references), or a path of the project. Up to 500 files and 200 MB per call. You do not need to ask the user to copy files by hand.', parameters: { from: 'file or folder to copy: "@name/…", an absolute path, or a path relative to the project root', to: 'destination path relative to the project root (for a folder, the new folder that receives its content)' } },
   { group: 'create', name: 'delete_file', required: ['path'], description: 'Moves a file or folder of the project to the trash; the user can recover it from there. The user is asked to confirm in a dialog, EXCEPT for a temporary FILE: one whose name starts with "temp~" (for example "temp~draft.md") is removed without asking. Give that name to every scratch file you create only for your own work (a test export, a working draft) and delete it with this tool when you are done: never use "temp~" for anything the user should keep, and never delete a file you did not mark that way without the user\'s confirmation. Folders always ask. Use it only for mistakes you made (for example a duplicate you created), your own temp~ files, or when the user asks.', parameters: { path: 'path relative to the project root' } },
   { group: 'edit', name: 'open_document', required: ['path'], description: 'Opens an existing project document (.md, .txt, .docx, .pdf) in a tab, so that it can be edited with replace_text, insert_text or replace_document. A document that is not open cannot be edited: open it first. The instructions of the project (.ow/context.md and the other .md files in the root of .ow) can be opened too, when the user asks to read or update them: the user is asked for permission first.', parameters: { path: 'path of the document, relative to the project root (for the project instructions: .ow/context.md)' } },
-  { group: 'edit', name: 'replace_document', required: ['content'], description: 'Replaces the WHOLE content of the open document with the given Markdown (a full rewrite). The user can undo it with Ctrl+Z and a version of the previous text is archived; the edit stays marked for the user to accept or reject, and nothing is written to the file until the user saves. For small changes prefer replace_text.', parameters: { content: 'the complete new text of the document, in Markdown', allow_shrink: { type: 'boolean', description: 'optional: true only if the new text is meant to be much shorter than the current one' }, path: 'optional: document (default: the active one)' } },
-  { group: 'edit', name: 'replace_text', required: ['find', 'replace'], description: 'Replaces a passage of the open document. The user can undo the change with Ctrl+Z; the edit stays marked for the user to accept or reject, and nothing is written to the file until the user saves (a version of the previous text is archived).', parameters: { find: 'EXACT text to replace, as shown by read_file (plain text or Markdown source, e.g. a whole link [text](url)); it must appear only once', replace: 'new text, empty to delete; may contain Markdown', path: 'optional: document (default: the active one)' } },
-  { group: 'edit', name: 'insert_text', required: ['text'], description: 'Inserts text into the open document, in an undoable way.', parameters: { text: 'text to insert; may contain Markdown', position: 'optional (default: end): after | before | start | end', anchor: 'only for after/before: EXACT text next to which to insert, as shown by read_file (plain text or Markdown source); it must appear only once', path: 'optional: document (default: the active one)' } },
+  { group: 'edit', name: 'replace_document', required: ['content'], description: 'Replaces the WHOLE content of the open document with the given Markdown (a full rewrite). The user can undo it with Ctrl+Z and a version of the previous text is archived; the edit stays marked for the user to accept or reject, and nothing is written to the file until the user saves. For small changes prefer replace_text.', parameters: { content: 'the complete new text of the document, in Markdown', allow_shrink: { type: 'boolean', description: 'optional: true only if the new text is meant to be much shorter than the current one' }, allow_rejected: { type: 'boolean', description: 'optional: true only if the user asks again, in their latest message, for an edit they had rejected' }, path: 'optional: document (default: the active one)' } },
+  { group: 'edit', name: 'replace_text', required: ['find', 'replace'], description: 'Replaces a passage of the open document. The user can undo the change with Ctrl+Z; the edit stays marked for the user to accept or reject, and nothing is written to the file until the user saves (a version of the previous text is archived).', parameters: { find: 'EXACT text to replace, as shown by read_file (plain text or Markdown source, e.g. a whole link [text](url)); it must appear only once', replace: 'new text, empty to delete; may contain Markdown', allow_rejected: { type: 'boolean', description: 'optional: true only if the user asks again, in their latest message, for an edit they had rejected' }, path: 'optional: document (default: the active one)' } },
+  { group: 'edit', name: 'insert_text', required: ['text'], description: 'Inserts text into the open document, in an undoable way.', parameters: { text: 'text to insert; may contain Markdown', position: 'optional (default: end): after | before | start | end', anchor: 'only for after/before: EXACT text next to which to insert, as shown by read_file (plain text or Markdown source); it must appear only once', allow_rejected: { type: 'boolean', description: 'optional: true only if the user asks again, in their latest message, for an edit they had rejected' }, path: 'optional: document (default: the active one)' } },
   { group: 'web', name: 'browser_tabs', required: [], description: 'Lists the browser tabs of the app with their current number, address and title: the ones the user opened (the user\'s own, in which they are reading: you can read them, never navigate them) and your own working tab, if you have one.', parameters: {} },
   { group: 'web', name: 'browser_read', required: [], description: 'Reads the CURRENT content of a browser tab (even if the user opened or moved it): text and links. It does not change page. A long page comes in chunks: continue with offset (given at the end of the previous result). With outline=true it returns instead the outline of the page: its parts (header, navigation, sections, articles, tables, figures, footer) and headings, each with a CSS selector to pass to screenshot_browser to capture just that part.', parameters: { tab: 'optional: tab number or id, also one of the user\'s (default: your own working tab if you have one, otherwise the foreground one)', offset: 'optional: character to continue from, to keep reading the same page', outline: 'optional: true for the outline of the page with the selectors of its parts, instead of the text' } },
   { group: 'web', name: 'web_open', required: ['url'], description: 'Opens an http(s) address in a browser tab and returns its text and links.', parameters: { url: 'full address', tab: 'optional: number or id of the tab to navigate (default: the foreground one)', new_tab: 'optional: true to use your own working tab (opened once, reused, and closed automatically when you finish your answer: never close it yourself)' } },
@@ -441,6 +443,13 @@ const WEB_CHUNK = 12000
 export function createToolRunner(context) {
   const { api, project } = context
   const isTrue = (value) => value === true || value === 'true'
+  // Una modifica che l'utente ha già rifiutato non si rifà (vedi rejectedEdits.js), salvo che lo chieda di nuovo.
+  const refuseRejected = (tab, editor, args, edit) => {
+    if (isTrue(args.allow_rejected)) return
+    const current = editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n', '\n')
+    const found = conflictWith(rejectedEdits.list(rejectionKey(tab)), { ...edit, current })
+    if (found) throw new Error(`Refused: the user already REJECTED this edit in “${tab.title}” (the passage was restored to how it was). Do not apply it again, not even reworded. If the user asks for exactly that in their latest message, repeat the call with allow_rejected: true; otherwise propose something different or ask the user.`)
+  }
   // Complete recursive listings already given in this run: { path ('' = root), sort }. Cleared whenever a file or folder is created, moved or deleted.
   const listedTrees = []
   // The user allowed the assistant to open the project instruction files (.ow/context.md…) in this request.
@@ -1081,6 +1090,7 @@ export function createToolRunner(context) {
       if (currentLength >= 800 && value.length < currentLength * 0.4 && !isTrue(args.allow_shrink)) {
         throw new Error(`Refused: the new content (${value.length} characters) is much shorter than the current document (${currentLength} characters). Read the document first (read_file) and write the complete text; pass allow_shrink=true only if shortening it that much is really intended.`)
       }
+      refuseRejected(tab, editor, args, { replacement: value })
       await context.beforeEdit(tab, editor)
       context.onDocumentEdited?.(tab)
       if (!rewriteMarkdown(editor, value)) return NO_CHANGE_MESSAGE
@@ -1091,6 +1101,7 @@ export function createToolRunner(context) {
       const { tab, editor } = context.getDocument(args.path)
       if (tab.readOnly) throw new Error(READ_ONLY_MESSAGE)
       if (!text(args.find).trim()) throw new Error('Missing parameter "find"')
+      refuseRejected(tab, editor, args, { find: text(args.find), replacement: text(args.replace) })
       let located = null
       try { located = locateUnique(editor, text(args.find), 'The text to replace') } catch (error) { if (!isNotFound(error)) throw error }
       if (!located) {
@@ -1115,6 +1126,7 @@ export function createToolRunner(context) {
       const position = text(args.position || 'end')
       if (!['after', 'before', 'start', 'end'].includes(position)) throw new Error('"position" must be after, before, start or end')
       if (!text(args.text)) throw new Error('Missing parameter "text"')
+      refuseRejected(tab, editor, args, { replacement: text(args.text), insert: true })
       let at
       if (position === 'start') at = 1
       else if (position === 'end') at = editor.state.doc.content.size - 1

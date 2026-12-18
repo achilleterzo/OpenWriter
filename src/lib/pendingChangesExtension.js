@@ -202,11 +202,26 @@ export function acceptAll(editor) {
 // versione locale), quindi Rifiuta chiude la revisione e lascia il testo com'è.
 const restoreOf = (change) => (change.edited && change.source === 'external' ? null : change.old)
 
+// Chi vuole sapere dei rifiuti (il documento che li ricorda per l'assistente) si registra per vista: `onReject({ before, after })`, con il testo che è tornato e quello rifiutato.
+// Le modifiche arrivate dal disco non contano: non sono dell'assistente.
+const rejectListeners = new WeakMap()
+function reportRejection(view, change) {
+  if (change.source === 'external') return
+  const listener = rejectListeners.get(view.dom)
+  if (!listener) return
+  try {
+    const before = change.old.textBetween(0, change.old.size, '\n', '\n')
+    const after = view.state.doc.textBetween(change.from, change.to, '\n', '\n')
+    listener({ before, after })
+  } catch { /* il rifiuto vale anche se non si riesce a ricordarlo */ }
+}
+
 export function rejectAll(editor) {
   const changes = [...getPending(editor.state)].sort((x, y) => y.from - x.from)
   if (!changes.length) return
   const { tr } = editor.state
   for (const change of changes) {
+    reportRejection(editor.view, change)
     const restore = restoreOf(change)
     if (restore) tr.replaceWith(change.from, change.to, restore)
   }
@@ -389,6 +404,7 @@ function widget(view, change, labels, plan) {
     button(labels.reject, 'ow-pending-reject', () => {
       const current = getPending(view.state).find((item) => item.id === change.id)
       if (!current) return
+      reportRejection(view, current)
       const restore = restoreOf(current)
       const { tr } = view.state
       if (restore) tr.replaceWith(current.from, current.to, restore)
@@ -422,14 +438,19 @@ export const PendingChanges = Extension.create({
   name: 'pendingChanges',
 
   addOptions() {
-    return { labels: { caption: 'Edited by the assistant', externalCaption: 'Changed outside OpenWriter', accept: 'Accept', reject: 'Reject' } }
+    return { labels: { caption: 'Edited by the assistant', externalCaption: 'Changed outside OpenWriter', accept: 'Accept', reject: 'Reject' }, onReject: null }
   },
 
   addProseMirrorPlugins() {
     const { labels } = this.options
+    const options = this.options
     return [
       new Plugin({
         key: pendingKey,
+        view(view) {
+          rejectListeners.set(view.dom, (edit) => options.onReject?.(edit))
+          return { destroy: () => rejectListeners.delete(view.dom) }
+        },
         state: {
           init: () => ({ changes: [] }),
           apply(transaction, value, _oldState, newState) {

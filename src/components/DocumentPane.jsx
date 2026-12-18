@@ -32,6 +32,7 @@ import ChangeMarkers from './ChangeMarkers.jsx'
 import SourceEditor from './SourceEditor.jsx'
 import { displaySource, isInside, dirname, resolveDocumentLink, sourceForImage } from '../lib/imagePaths.js'
 import { t } from '../i18n/index.js'
+import { rejectedEdits, rejectionKey } from '../lib/rejectedStore.js'
 import { Placeholder } from '@tiptap/extensions'
 
 const electronAPI = window.electronAPI
@@ -105,6 +106,9 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
   // Barra fluttuante dei collegamenti: `linkRequest` cambia a ogni richiesta di inserire o modificare un collegamento (Ctrl+K o pulsante).
   const [linkRequest, setLinkRequest] = useState(0)
   const editorArea = useRef(null)
+  // L'ultima scheda: il rifiuto di una modifica si ricorda per il suo documento (vedi rejectedEdits.js).
+  const tabRef = useRef(tab)
+  tabRef.current = tab
 
   const editor = useEditor({
     editorProps: {
@@ -181,7 +185,7 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
       Bookmarks.configure({ onSelect: (id) => onBookmarkSelect?.(id) }),
       Search,
       KeepSelection,
-      PendingChanges.configure({ labels: { caption: t('Edited by the assistant'), externalCaption: t('Changed outside OpenWriter'), accept: t('Accept'), reject: t('Reject') } }),
+      PendingChanges.configure({ labels: { caption: t('Edited by the assistant'), externalCaption: t('Changed outside OpenWriter'), accept: t('Accept'), reject: t('Reject') }, onReject: (edit) => rejectedEdits.add(rejectionKey(tabRef.current), edit) }),
     ],
     content: tab.content,
     contentType: tab.contentType,
