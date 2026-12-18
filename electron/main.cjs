@@ -22,7 +22,7 @@ const { createMcpService, slugOf, MAX_TOOLS_PER_SERVER } = require('./mcp-servic
 const mcpOauth = require('./mcp-oauth.cjs')
 const { cleanTemperature } = require('./temperature.cjs')
 const { createProjectsStore } = require('./projects.cjs')
-const { execFile, spawn } = require('node:child_process')
+const { execFile } = require('node:child_process')
 const { createSystemIntegration } = require('./system-integration.cjs')
 const { createMcpBridge } = require('./mcp-bridge.cjs')
 const { createMcpHttp } = require('./mcp-http.cjs')
@@ -129,9 +129,8 @@ const viaContext = (name) => new Proxy({}, {
     return typeof value === 'function' ? value.bind(store) : value
   },
 })
-const storePath = () => windowContext.storePath()
 const historyFor = (agent) => windowContext.historyFor(agent)
-const [projectFile, chatStore, memoryStore, browserHistory, agentBrowserHistory, notesStore, bookmarksStore, linksStore, referencesStore, webStore, projectTools] = ['projectFile', 'chatStore', 'memoryStore', 'browserHistory', 'agentBrowserHistory', 'notesStore', 'bookmarksStore', 'linksStore', 'referencesStore', 'webStore', 'projectTools'].map(viaContext)
+const [projectFile, chatStore, memoryStore, _browserHistory, _agentBrowserHistory, notesStore, bookmarksStore, linksStore, referencesStore, webStore, projectTools] = ['projectFile', 'chatStore', 'memoryStore', 'browserHistory', 'agentBrowserHistory', 'notesStore', 'bookmarksStore', 'linksStore', 'referencesStore', 'webStore', 'projectTools'].map(viaContext)
 // Ogni gestore IPC gira nel contesto della finestra che lo ha chiamato (anche dopo un await): è così che `windowContext` e gli archivi sono quelli giusti.
 // Le pagine incorporate (le schede del browser) contano come la finestra che le ospita; chi non è di nessuna finestra usa quella in primo piano.
 const entryOfSender = (sender) => events.windowFor(sender) || events.windowFor(sender?.hostWebContents)

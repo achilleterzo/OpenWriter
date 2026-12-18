@@ -189,43 +189,6 @@ function runCliStream(provider, args, { cwd, input = '', timeout = CLI_TIMEOUT_M
   })
 }
 
-function runCli(provider, args, { cwd, input = '', timeout = CLI_TIMEOUT_MS } = {}) {
-  return new Promise((resolve, reject) => {
-    const invocation = cliInvocation(provider, args)
-    const child = spawn(invocation.command, invocation.args, { cwd: cwd || undefined, env: cliEnvironment(provider), windowsHide: true, shell: invocation.shell, stdio: ['pipe', 'pipe', 'pipe'] })
-    let stdout = ''
-    let stderr = ''
-    let settled = false
-    const timer = setTimeout(() => {
-      if (settled) return
-      settled = true
-      try { child.kill() } catch {}
-      reject(new Error(t('{value} did not answer within {round} seconds', { value: LABELS[provider], round: Math.round(timeout / 1000) })))
-    }, timeout)
-    child.stdout.setEncoding('utf8')
-    child.stderr.setEncoding('utf8')
-    child.stdout.on('data', (chunk) => { stdout += chunk })
-    child.stderr.on('data', (chunk) => { stderr += chunk })
-    child.once('error', (error) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      reject(error.code === 'ENOENT' ? new Error(t('{value} client not found. Install it and try again.', { value: LABELS[provider] })) : error)
-    })
-    child.once('close', (code) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      if (code !== 0) return reject(new Error(stderr.trim() || t('{value} exited with code {code}', { value: LABELS[provider], code })))
-      resolve(stdout)
-    })
-    // Se il client esce subito (non autenticato, errore all'avvio) la pipe è già chiusa e scriverci dà "write EOF".
-    // L'errore vero è nell'uscita del processo (stderr e codice), che 'close' riporta: qui si ignora.
-    child.stdin.on('error', () => {})
-    child.stdin.end(input)
-  })
-}
-
 // La CLI è installata? Si controlla il percorso, non il testo dell'errore del sistema (che cambia con la lingua).
 function cliInstalled(provider) {
   const command = cliCommand(provider)
@@ -246,20 +209,6 @@ function runCliStatus(provider, args) {
       resolve({ ok: !error, missing: error?.code === 'ENOENT' || error?.code === 9009, output })
     })
   })
-}
-
-function extractCliText(raw) {
-  const text = String(raw || '').trim()
-  const candidates = []
-  for (const line of text.split(/\r?\n/).map((value) => value.trim()).filter(Boolean)) {
-    try {
-      const value = JSON.parse(line)
-      for (const candidate of [value.result, value.output, value.item?.text, value.item?.content, value.message?.content, value.content]) {
-        if (typeof candidate === 'string') candidates.push(candidate)
-      }
-    } catch {}
-  }
-  return String(candidates.at(-1) || text).trim()
 }
 
 // Dettaglio leggibile da un corpo di errore: Ollama usa { error: "..." }, le API OpenAI-compatibili { error: { message } }.
@@ -646,14 +595,6 @@ function createAiProviders({ app, safeStorage, descriptors = OPENAI_DESCRIPTORS,
 
   function thinkingPayload(provider, reasoning = providerConfig(provider).reasoning) {
     return { think: reasoning === 'instant' ? false : reasoning }
-  }
-
-  async function ollamaChat(endpoint, body, provider, options = {}) {
-    const send = (extra) => requestJson(`${endpoint}/api/chat`, { ...options, method: 'POST' }, { ...body, ...extra })
-    try { return await send(thinkingPayload(provider)) } catch (error) {
-      if (providerConfig(provider).reasoning === 'instant') throw error
-      return send({ think: true })
-    }
   }
 
   // `provider` e `model` indicano un modello diverso da quello attivo (l'assistente di ricerca).

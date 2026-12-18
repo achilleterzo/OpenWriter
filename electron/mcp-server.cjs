@@ -43,10 +43,7 @@ const { analyzeMarkdown, markdownToPlain } = require('./markdown-plain.cjs')
 
 const SERVER_VERSION = '1.0.0'
 const SUPPORTED_PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
-const SEARCH_EXTENSIONS = /\.(md|markdown|mdown|txt)$/i
 const SKIPPED_NAMES = new Set(['.ow', '.git', 'node_modules'])
-const MAX_SEARCH_RESULTS = 50
-const MAX_SEARCH_FILE_BYTES = 2 * 1024 * 1024
 const DOCUMENT_EXTENSIONS = /\.(md|markdown|mdown|txt|docx|pdf)$/i
 const TREE_DEFAULT_ENTRIES = 1000
 const TREE_MAX_ENTRIES = 5000
@@ -506,7 +503,7 @@ const TOOLS = [
       properties: {
         pattern: { type: 'string', description: 'text to find, or a regular expression with regex=true' },
         query: { type: 'string', description: 'alias of pattern' },
-        regex: { type: 'boolean', description: 'true to read the pattern as a regular expression (default: literal text, but a pattern with | or other regex symbols such as \s, \w, .* is read as a regular expression, so a|b works); false forces literal text' },
+        regex: { type: 'boolean', description: 'true to read the pattern as a regular expression (default: literal text, but a pattern with | or other regex symbols such as \\s, \\w, .* is read as a regular expression, so a|b works); false forces literal text' },
         caseSensitive: { type: 'boolean', description: 'default false' },
         path: { type: 'string', description: 'optional: folder (or file) relative to the project root' },
         glob: { type: 'string', description: 'optional: file names to search, comma separated (default: .md, .markdown, .txt)' },
