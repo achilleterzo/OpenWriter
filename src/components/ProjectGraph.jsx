@@ -453,6 +453,8 @@ export default function ProjectGraph({ graph, matches = null, activePath = null,
 
     return () => {
       running = false
+      // `live` è un oggetto creato una volta: `live.current` resta lo stesso fino allo smontaggio.
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- vedi sopra
       live.current.apply = null
       iconsCancelled = true
       keeper.remove()

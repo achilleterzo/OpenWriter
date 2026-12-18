@@ -33,6 +33,7 @@ export default function FloatingToolbar({ editor, containerRef, open, children, 
   }, [editor, containerRef, open])
 
   // Senza dipendenze: si rilegge a ogni rendering; lo stato cambia solo se la posizione è davvero diversa.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- vedi sopra
   useLayoutEffect(() => {
     if (!open) { if (position) setPosition(null); return }
     const container = containerRef.current

@@ -186,6 +186,7 @@ export default function SelectionToolbar({ editor, containerRef, request, docume
 
   useEffect(() => {
     if (editing) urlRef.current?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- si porta il fuoco sul campo solo se cambia la modalità o l'inizio, non a ogni modifica di `editing`
   }, [editing?.mode, editing?.range.from])
 
   // In modifica la barra resta; altrimenti compare solo a selezione ferma.

@@ -141,7 +141,7 @@ function TreeNode({ entry, depth, activePath, refreshToken, expandedPaths, onTog
   useEffect(() => {
     // Solo le cartelle si leggono: un file Markdown "espanso" mostra il suo originale, che è già in `entry.originals`.
     if (expanded && entry.isDirectory) load()
-  }, [expanded, refreshToken, load])
+  }, [expanded, refreshToken, load, entry.isDirectory])
 
   const indent = { paddingLeft: 8 + depth * 14 }
   const rowClass = 'flex w-full items-center gap-1.5 py-1 pr-2 text-left text-sm outline-none transition hover:bg-slate-800/70 focus-visible:bg-slate-800 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent-400'

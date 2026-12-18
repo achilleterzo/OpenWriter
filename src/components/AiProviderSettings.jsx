@@ -254,7 +254,7 @@ export default function AiProviderSettings({ project = null }) {
     let cancelled = false
     saving.current.then(() => ai.hasApiKey(provider)).then((value) => { if (!cancelled) setSavedKeys((current) => ({ ...current, [provider]: Boolean(value) })) }).catch(() => {})
     return () => { cancelled = true }
-  }, [provider, config.preset, config.endpoint])
+  }, [provider, compatible, config.preset, config.endpoint])
 
   // Il modello scelto sa guardare le immagini? Serve per l'opzione "Immagini e schermate".
   useEffect(() => {

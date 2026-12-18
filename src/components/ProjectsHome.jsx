@@ -273,7 +273,7 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
     return () => { clearTimeout(timer); if (searchId.current) electronAPI.cancelProjectSearch?.(searchId.current) }
   }, [query, synonyms, whole, aiOn, researchModel, modelId, rerun, scope])
 
-  const nodes = graph?.nodes || []
+  const nodes = useMemo(() => graph?.nodes || [], [graph])
   const known = useMemo(() => new Map(nodes.map((node) => [node.path, node])), [nodes])
   const nodeFor = useCallback((directory) => nodes.find((node) => samePath(node.path, directory)) || null, [nodes])
 

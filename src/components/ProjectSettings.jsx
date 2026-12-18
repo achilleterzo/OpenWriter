@@ -140,6 +140,7 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
   useEffect(() => {
     electronAPI.getProject().then((open) => setIsOpenProject(Boolean(open && samePath(projectPath, String(open))))).catch(() => {})
   }, [projectPath])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- conta solo `form.editor`: gli altri campi del modulo non cambiano l'anteprima
   useEffect(() => { if (isOpenProject && form) setProjectEditor(form.editor) }, [isOpenProject, form?.editor])
   useEffect(() => () => {
     if (isOpenProject) electronAPI.getProjectSettings().then((saved) => setProjectEditor(saved.available ? saved.editor : null)).catch(() => {})

@@ -372,7 +372,7 @@ export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved,
     setFrame(box)
     setFrameSet(true)
   }
-  async function useFrame(kind) {
+  async function attachFrame(kind) {
     const area = frameOverlay.current?.getBoundingClientRect()
     if (!frame || !area) return
     const rect = { x: Math.min(frame.x0, frame.x1), y: Math.min(frame.y0, frame.y1), width: Math.abs(frame.x1 - frame.x0), height: Math.abs(frame.y1 - frame.y0) }
@@ -622,10 +622,10 @@ export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved,
                 onPointerDown={(event) => event.stopPropagation()}
                 onPointerUp={(event) => event.stopPropagation()}
               >
-                <FloatingButton label={t('Attach to chat')} disabled={frameBusy} active onClick={() => useFrame('send')}>{frameBusy ? <Loader2 size={15} className="animate-spin" /> : <Paperclip size={15} />}</FloatingButton>
+                <FloatingButton label={t('Attach to chat')} disabled={frameBusy} active onClick={() => attachFrame('send')}>{frameBusy ? <Loader2 size={15} className="animate-spin" /> : <Paperclip size={15} />}</FloatingButton>
                 <FloatingDivider />
-                <FloatingButton label={t('Copy the image')} disabled={frameBusy} onClick={() => useFrame('copy')}>{frameDone === 'copy' ? <Check size={15} /> : <Copy size={15} />}</FloatingButton>
-                <FloatingButton label={t('Save the image')} disabled={frameBusy} onClick={() => useFrame('save')}>{frameDone === 'save' ? <Check size={15} /> : <Download size={15} />}</FloatingButton>
+                <FloatingButton label={t('Copy the image')} disabled={frameBusy} onClick={() => attachFrame('copy')}>{frameDone === 'copy' ? <Check size={15} /> : <Copy size={15} />}</FloatingButton>
+                <FloatingButton label={t('Save the image')} disabled={frameBusy} onClick={() => attachFrame('save')}>{frameDone === 'save' ? <Check size={15} /> : <Download size={15} />}</FloatingButton>
                 <FloatingDivider />
                 <FloatingButton label={t('Cancel')} danger onClick={closeFrame}><X size={15} /></FloatingButton>
               </div>
