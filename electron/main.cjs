@@ -34,6 +34,7 @@ const projectIcon = require('./project-icon.cjs')
 const { planImageMove, applyImageMove } = require('./document-images.cjs')
 const { findImages, rewriteImageDestinations } = require('./markdown-images.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { writeDocument, diskConflict } = require('./document-write.cjs')
 const { createFontsStore } = require('./fonts.cjs')
 const { parsePdf, MARKER } = require('./pdf-import.cjs')
 const textFiles = require('./text-file.cjs')
@@ -675,6 +676,30 @@ async function importFiles({ paths, targetDirectory }) {
     }
   }
   return { copied, skipped }
+}
+
+// File trascinati nell'explorer che non hanno un percorso sul disco (un'immagine presa da una pagina web o da un'altra app): arrivano come dati.
+const DROP_DATA_MAX_BYTES = 100 * 1024 * 1024
+const MIME_EXTENSIONS = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'image/avif': '.avif', 'image/bmp': '.bmp', 'application/pdf': '.pdf', 'text/plain': '.txt', 'text/markdown': '.md' }
+async function importFileData({ files, targetDirectory }) {
+  const directory = resolveInProject(targetDirectory)
+  if (!(await fs.stat(directory)).isDirectory()) throw new Error(t('The destination is not a folder'))
+  const copied = []
+  let total = 0
+  for (const file of Array.isArray(files) ? files : []) {
+    if (typeof file?.data !== 'string') continue
+    const buffer = Buffer.from(file.data, 'base64')
+    total += buffer.length
+    if (total > DROP_DATA_MAX_BYTES) throw new Error(t('Too much to copy at once: copy a smaller folder or fewer files'))
+    // Solo il nome, senza percorso né caratteri vietati; senza estensione si ricava dal tipo del file.
+    let base = path.basename(String(file.name || '').replace(/\\/g, '/')).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim()
+    if (!base || base === '.' || base === '..') base = 'image'
+    if (!path.extname(base)) base += MIME_EXTENSIONS[String(file.mime || '').toLowerCase()] || ''
+    const destination = await uniqueDestination(directory, base)
+    await fs.writeFile(destination, buffer, { flag: 'wx' })
+    copied.push(destination)
+  }
+  return { copied, skipped: [] }
 }
 
 // Dove cercare chi usa ancora un'immagine quando un documento si sposta: tutto il progetto e i documenti collegati (vedi document-images.cjs).
@@ -2563,6 +2588,7 @@ ipcMain.handle('images:import', async (_event, { documentPath, sourcePath, data,
   return target
 })
 ipcMain.handle('workspace:import-files', (_event, request) => importFiles(request || {}))
+ipcMain.handle('workspace:import-file-data', (_event, request) => importFileData(request || {}))
 ipcMain.handle('edit:action', (event, action) => {
   const contents = event.sender
   if (action === 'cut') contents.cut()
@@ -2769,7 +2795,10 @@ async function externalizeImages(markdown, markdownPath) {
   })
 }
 
-ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, saveAs, defaultName }) => {
+// `returnContent`: risponde { path, content } (il testo com'è finito nel file, con le immagini già esterne) invece del solo percorso: serve a chi tiene la base per fondere le modifiche esterne.
+// `expectedContent`: il contenuto che l'app crede sia sul disco (la base della fusione). Se il file è diverso (e diverso anche da ciò che si sta scrivendo) un altro programma
+// lo ha cambiato dopo l'ultima lettura: non si scrive nulla e si risponde { conflict: true, content } con il testo che c'è sul disco, perché chi chiama lo fonda con l'editor.
+ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, saveAs, defaultName, returnContent, expectedContent }) => {
   const targetPath = await chooseSavePath({
     filePath,
     saveAs,
@@ -2780,7 +2809,14 @@ ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, sav
   if (!targetPath) return null
   const markdownPath = /\.(md|markdown|mdown)$/i.test(targetPath) ? targetPath : `${targetPath}.md`
   markdown = await externalizeImages(markdown, markdownPath)
-  await fs.writeFile(markdownPath, markdown, 'utf8')
+  if (!saveAs) {
+    const onDisk = diskConflict(markdownPath, expectedContent, markdown)
+    if (onDisk !== null) return { conflict: true, content: onDisk }
+  }
+  // Prima di sovrascrivere, un file diverso da quello scritto per ultimo (modificato fuori dall'app) passa nella cronologia; la scrittura è atomica (vedi document-write.cjs).
+  writeDocument(markdownPath, markdown, {
+    keepPrevious: projectFile.autoVersionsEnabled(markdownPath) ? (previous) => projectFile.addVersion(markdownPath, previous, { auto: true }) : null,
+  })
   // La cronologia non deve mai far fallire il salvataggio.
   try {
     if (projectFile.autoVersionsEnabled(markdownPath)) projectFile.addVersion(markdownPath, markdown, { auto: true })
@@ -2789,7 +2825,7 @@ ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, sav
   }
   // Le altre finestre che hanno aperto questo documento lo rileggono (anche se sta fuori dal progetto, dove nessuno controlla la cartella).
   events.toOthers(event.sender, 'document:saved', { path: markdownPath })
-  return markdownPath
+  return returnContent ? { path: markdownPath, content: markdown } : markdownPath
 })
 // Nome proposto per un'esportazione: il titolo del documento (senza estensione né caratteri non ammessi), o "Nuovo documento".
 const exportName = (name) => String(name || '').replace(/\.[^.]*$/, '').replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim() || t('New document')
