@@ -181,7 +181,7 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
       Bookmarks.configure({ onSelect: (id) => onBookmarkSelect?.(id) }),
       Search,
       KeepSelection,
-      PendingChanges.configure({ labels: { caption: t('Edited by the assistant'), accept: t('Accept'), reject: t('Reject') } }),
+      PendingChanges.configure({ labels: { caption: t('Edited by the assistant'), externalCaption: t('Changed outside OpenWriter'), accept: t('Accept'), reject: t('Reject') } }),
     ],
     content: tab.content,
     contentType: tab.contentType,
@@ -214,6 +214,10 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
   useEffect(() => {
     if (editor && !tab.dirty) savedMarkdown.current = editor.state.doc
   }, [editor, tab.dirty, tab.filePath, tab.content])
+  // Salvato mentre si scriveva: il testo di riferimento è quello finito nel file, non quello che c'è ora nell'editor.
+  useEffect(() => {
+    if (tab.savedDoc) savedMarkdown.current = tab.savedDoc
+  }, [tab.savedDoc])
 
   function applySource(text) {
     const current = editorRef.current

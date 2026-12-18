@@ -25,7 +25,8 @@ import ExportDocumentsDialog from './components/ExportDocumentsDialog.jsx'
 import FirstRunModelsDialog from './components/FirstRunModelsDialog.jsx'
 import { SettingsActionsContext } from './components/SettingsActions.jsx'
 import { useDialogs } from './components/Dialogs.jsx'
-import { acceptAll, getPending, serializePending } from './lib/pendingChangesExtension.js'
+import { acceptAll, getPending, serializePending, trackEdit } from './lib/pendingChangesExtension.js'
+import { applyExternalMerge, mergeExternalChange } from './lib/externalChanges.js'
 import OutlinePanel from './components/OutlinePanel.jsx'
 import AnchorsPanel from './components/AnchorsPanel.jsx'
 import ToastHost from './components/ToastHost.jsx'
@@ -90,7 +91,17 @@ function previewOf(markdown) {
 
 // Un salvataggio fatto da qui scatena la sorveglianza della cartella: per questo tempo quel documento non si rilegge dal disco.
 const OWN_SAVE_QUIET_MS = 2500
+// Oltre questa lunghezza la base della fusione non si salva nella sessione con la bozza (raddoppierebbe un file enorme): quel documento, ripristinato, non ha base.
+const SYNCED_SESSION_MAX_CHARS = 2_000_000
 const ownSaveTimes = new Map()
+
+// Dopo un salvataggio: il testo dell'editor è cambiato mentre si scriveva il file? Allora la scheda non va segnata come salvata.
+// → null se è ancora quello scritto, altrimenti { savedDoc } (il testo che sta nel file, riferimento per tornare a «non modificata»).
+function changedDuring(latest, id, markdown, savedDoc) {
+  const editor = latest.current.editors[id]
+  if (!editor || editor.isDestroyed || editor.state.doc.eq(savedDoc)) return null
+  return editor.getMarkdown() === markdown ? null : { savedDoc }
+}
 
 function createTab(document = null, id = crypto.randomUUID()) {
   if (!document) {
@@ -103,7 +114,7 @@ function createTab(document = null, id = crypto.randomUUID()) {
   }
   // Solo i Markdown si possono risalvare nello stesso file: DOCX e PDF diventano nuovi documenti.
   const savable = document.format === 'markdown'
-  return { id, filePath: savable ? document.filePath : null, sourcePath: document.filePath, title: baseName(document.filePath), content: document.content, contentType: document.contentType, dirty: false, ...(document.convertTo ? { convertTo: document.convertTo } : {}), ...(document.readOnly ? { readOnly: true } : {}) }
+  return { id, filePath: savable ? document.filePath : null, sourcePath: document.filePath, title: baseName(document.filePath), content: document.content, contentType: document.contentType, dirty: false, ...(savable && typeof document.content === 'string' ? { synced: document.content } : {}), ...(document.convertTo ? { convertTo: document.convertTo } : {}), ...(document.readOnly ? { readOnly: true } : {}) }
 }
 
 // La scheda del browser non è un documento: non ha editor, file né bozze, e non viene salvata nella sessione.
@@ -137,7 +148,7 @@ async function restoreTabs(session) {
       // Il numero dei documenti senza titolo è un dato salvato, non si ricava dal titolo (che può cambiare con la lingua).
       if (Number.isInteger(saved.untitled)) untitledCounter = Math.max(untitledCounter, saved.untitled)
       if (saved.markdown !== undefined) {
-        tabs.push({ id: saved.id, filePath: saved.filePath, sourcePath: saved.sourcePath, untitled: saved.untitled, title: saved.title, content: saved.markdown, contentType: 'markdown', dirty: Boolean(saved.dirty), pinned: Boolean(saved.pinned), ...(saved.aiScore ? { aiScore: saved.aiScore } : {}), ...(saved.pending ? { pending: saved.pending } : {}) })
+        tabs.push({ id: saved.id, filePath: saved.filePath, sourcePath: saved.sourcePath, untitled: saved.untitled, title: saved.title, content: saved.markdown, contentType: 'markdown', dirty: Boolean(saved.dirty), ...(typeof saved.synced === 'string' ? { synced: saved.synced } : {}), pinned: Boolean(saved.pinned), ...(saved.aiScore ? { aiScore: saved.aiScore } : {}), ...(saved.pending ? { pending: saved.pending } : {}) })
       } else if (saved.sourcePath) {
         tabs.push({ ...createTab({ ...(await electronAPI.reopenDocument(saved.sourcePath)), ...(saved.readOnly ? { readOnly: true } : {}) }, saved.id), pinned: Boolean(saved.pinned), ...(saved.aiScore ? { aiScore: saved.aiScore } : {}), ...(saved.pending ? { pending: saved.pending } : {}) })
       }
@@ -335,6 +346,8 @@ export default function App() {
           closed: Boolean(tab.closed),
           ...(tab.readOnly && !tab.heldElsewhere ? { readOnly: true } : {}),
           ...(keepText ? { markdown: unsavedText } : {}),
+          // La base della fusione (ciò che l'app sapeva del file) va con la bozza: senza, dopo un riavvio il primo salvataggio non potrebbe accorgersi che il file è cambiato nel frattempo.
+          ...(keepText && typeof tab.synced === 'string' && tab.synced.length <= SYNCED_SESSION_MAX_CHARS ? { synced: tab.synced } : {}),
         }
       }),
     }
@@ -629,11 +642,24 @@ export default function App() {
           const sameAsDisk = (left, right) => String(left).trimEnd() === String(right).trimEnd()
           if (sameAsDisk(tab.content, document.content) || sameAsDisk(current, document.content)) continue
           if (tab.dirty || (live && getPending(live.state).length)) {
-            setStatus(t('"{title}" was changed outside OpenWriter; your unsaved edits were kept', { title: tab.title }))
+            // Con la base (il file com'era quando l'app lo ha letto o scritto) si fondono le due versioni per blocchi: ciò che è cambiato solo sul disco entra nell'editor
+            // da rivedere (Accetta/Rifiuta), le modifiche dell'editor restano. Senza base (una bozza ripristinata) si tiene l'editor e si avvisa.
+            const merge = live && typeof tab.synced === 'string' ? mergeExternalChange(live, tab.synced, document.content) : null
+            const outcome = merge && !merge.identical ? applyExternalMerge(live, merge, trackEdit) : null
+            if (merge && (merge.identical || outcome)) {
+              setTabs((list) => list.map((item) => (item.id === tab.id ? { ...item, synced: document.content } : item)))
+              if (outcome?.applied) {
+                setStatus(outcome.conflicts
+                  ? t('"{title}" was changed outside OpenWriter. Changes merged, to review: {count} (in conflict with your edits: {conflicts}; your version is kept in the review)', { title: tab.title, count: outcome.applied, conflicts: outcome.conflicts })
+                  : t('"{title}" was changed outside OpenWriter. Changes merged, to review: {count}', { title: tab.title, count: outcome.applied }))
+              }
+              continue
+            }
+            setStatus(t('"{title}" was changed outside OpenWriter; your unsaved edits were kept. Saving keeps the outside version in the history', { title: tab.title }))
             continue
           }
           if (live) live.commands.setContent(document.content, { contentType: 'markdown', emitUpdate: false })
-          setTabs((list) => list.map((item) => (item.id === tab.id && !item.dirty ? { ...item, content: document.content } : item)))
+          setTabs((list) => list.map((item) => (item.id === tab.id && !item.dirty ? { ...item, content: document.content, synced: document.content } : item)))
           setStatus(t('"{title}" reloaded: it was changed outside OpenWriter', { title: tab.title }))
         }
       } finally {
@@ -820,14 +846,48 @@ export default function App() {
       }
     },
     // Salvataggio chiesto dall'utente: con modifiche dell'assistente ancora da rivedere chiede conferma e le accetta tutte, altrimenti resterebbero
-    // segnate "da rivedere" in un file già salvato. Annullando non si salva e non si accetta nulla.
+    // segnate "da rivedere" in un file già salvato. Annullando non si salva e non si accetta nulla. Si accetta solo dopo aver scritto il file: il testo scritto
+    // è quello dell'editor, con le modifiche già dentro, e se il salvataggio si annulla («Salva con nome»), fallisce o si ferma per un conflitto la revisione resta com'era.
     async saveWithReview(id, options) {
       const editor = latest.current.editors[id]
-      if (editor && !editor.isDestroyed && getPending(editor.state).length) {
-        if (!(await dialogsRef.current.confirm(t('This document has edits by the assistant still to review: saving accepts them all. Save and accept them?'), { confirmLabel: t('Save and accept all') }))) return false
-        acceptAll(editor)
+      const review = Boolean(editor && !editor.isDestroyed && getPending(editor.state).length)
+      if (review && !(await dialogsRef.current.confirm(t('This document has edits by the assistant still to review: saving accepts them all. Save and accept them?'), { confirmLabel: t('Save and accept all') }))) return false
+      const saved = await workspaceRef.current.saveTab(id, options)
+      if (saved && review) {
+        const live = latest.current.editors[id]
+        if (live && !live.isDestroyed) acceptAll(live)
       }
-      return workspaceRef.current.saveTab(id, options)
+      return saved
+    },
+    // Scrive il Markdown di una scheda nel suo file → { path, content }, o null se non si è scritto nulla (annullato, errore, o il file è cambiato sul disco).
+    // Il processo principale confronta il file con la base (`synced`, ciò che l'app ha letto o scritto per ultimo) e, se un altro programma lo ha cambiato, non scrive:
+    // la versione del disco si fonde con l'editor come per ogni modifica esterna, e a salvare si riprova dopo averla rivista.
+    async writeMarkdown(tab, markdown, saveAs) {
+      const request = (expectedContent) => electronAPI.saveMarkdown({ filePath: tab.filePath, markdown, saveAs, returnContent: true, ...(typeof expectedContent === 'string' && !saveAs ? { expectedContent } : {}) })
+      let saved = await request(tab.synced)
+      if (saved?.conflict) {
+        if (workspaceRef.current.resolveSaveConflict(tab.id, saved.content) !== 'retry') return null
+        saved = await request(saved.content)
+        if (saved?.conflict) { setStatus(t('"{title}" was changed outside OpenWriter: it was not saved, to avoid overwriting the outside changes', { title: tab.title })); return null }
+      }
+      return saved
+    },
+    // Il file è cambiato sul disco dopo l'ultima lettura e il salvataggio si è fermato prima di scrivere: si fonde la versione del disco con l'editor.
+    // → 'retry' se non c'è nulla da rivedere (il disco cambia solo ciò che l'editor ha già, o solo nella forma): si può salvare; 'stop' altrimenti.
+    resolveSaveConflict(id, diskContent) {
+      const { tabs: currentTabs, editors: currentEditors } = latest.current
+      const tab = currentTabs.find((item) => item.id === id)
+      const live = currentEditors[id]
+      const merge = tab && live && !live.isDestroyed && typeof tab.synced === 'string' ? mergeExternalChange(live, tab.synced, diskContent) : null
+      const outcome = merge ? (merge.identical ? { applied: 0, conflicts: 0 } : applyExternalMerge(live, merge, trackEdit)) : null
+      if (!outcome) {
+        setStatus(t('"{title}" was changed outside OpenWriter: it was not saved, to avoid overwriting the outside changes', { title: tab?.title || '' }))
+        return 'stop'
+      }
+      setTabs((list) => list.map((item) => (item.id === id ? { ...item, synced: diskContent } : item)))
+      if (!outcome.applied) return 'retry'
+      setStatus(t('"{title}" was changed outside OpenWriter while saving. Changes merged, to review: {count}. Review them and save again', { title: tab.title, count: outcome.applied }))
+      return 'stop'
     },
     // Salva una scheda: se ha già un file lo sovrascrive, altrimenti (o con "salva con nome") chiede dove. Restituisce true se salvata.
     async saveTab(id, { saveAs = false } = {}) {
@@ -836,9 +896,11 @@ export default function App() {
       const editor = currentEditors[id]
       if (!tab || !editor) return false
       try {
-        const savedPath = await electronAPI.saveMarkdown({ filePath: tab.filePath, markdown: editor.getMarkdown(), saveAs })
-        if (!savedPath) return false
-        workspaceRef.current.markSaved(id, savedPath)
+        const markdown = editor.getMarkdown()
+        const savedDoc = editor.state.doc
+        const saved = await workspaceRef.current.writeMarkdown(tab, markdown, saveAs)
+        if (!saved) return false
+        workspaceRef.current.markSaved(id, saved.path, { changed: changedDuring(latest, id, markdown, savedDoc), synced: saved.content })
         return true
       } catch (error) {
         console.error(error)
@@ -1056,9 +1118,11 @@ export default function App() {
       setTabs((current) => (current.some((tab) => tab.id === id && !tab.dirty) ? current.map((tab) => (tab.id === id ? { ...tab, dirty: true, preview: false, ...(tab.aiScore ? { aiScore: { ...tab.aiScore, stale: true } } : {}) } : tab)) : current))
       scheduleSave()
     },
-    markSaved(id, filePath) {
+    // `changed` (da `changedDuring`): mentre si scriveva il testo è cambiato, quindi la scheda resta modificata; `savedDoc` è il testo che ora sta nel file.
+    // `synced`: il contenuto del file com'è stato scritto: la base per fondere una modifica esterna (vedi `synced` in createTab).
+    markSaved(id, filePath, { changed, synced } = {}) {
       ownSaveTimes.set(id, Date.now())
-      setTabs((current) => current.map((tab) => (tab.id === id ? { ...tab, filePath, sourcePath: filePath, title: baseName(filePath), dirty: false, convertTo: undefined } : tab)))
+      setTabs((current) => current.map((tab) => (tab.id === id ? { ...tab, filePath, sourcePath: filePath, title: baseName(filePath), dirty: Boolean(changed), savedDoc: changed ? changed.savedDoc : undefined, ...(typeof synced === 'string' ? { synced } : {}), convertTo: undefined } : tab)))
       setExplorerRefresh((value) => value + 1)
       setHistoryVersion((value) => value + 1)
     },
@@ -1335,9 +1399,11 @@ export default function App() {
       const editor = currentEditors[id]
       if (!tab?.filePath || !editor) return false
       if (!force && getPending(editor.state).length) return false
-      const savedPath = await electronAPI.saveMarkdown({ filePath: tab.filePath, markdown: editor.getMarkdown(), saveAs: false })
-      if (!savedPath) return false
-      workspaceRef.current.markSaved(id, savedPath)
+      const markdown = editor.getMarkdown()
+      const savedDoc = editor.state.doc
+      const saved = await workspaceRef.current.writeMarkdown(tab, markdown, false)
+      if (!saved) return false
+      workspaceRef.current.markSaved(id, saved.path, { changed: changedDuring(latest, id, markdown, savedDoc), synced: saved.content })
       setStatus(t('Saved'))
       return true
     },
@@ -1463,9 +1529,9 @@ export default function App() {
       const editor = editors[tab.id]
       if (!tab.convertTo || !editor || converting.current.has(tab.id)) continue
       converting.current.add(tab.id)
-      electronAPI.saveMarkdown({ filePath: tab.convertTo, markdown: editor.getMarkdown(), saveAs: false })
+      electronAPI.saveMarkdown({ filePath: tab.convertTo, markdown: editor.getMarkdown(), saveAs: false, returnContent: true })
         .then((saved) => {
-          if (saved) { workspaceRef.current.markSaved(tab.id, saved); setStatus(t('Converted to Markdown: {name}', { name: baseName(saved) })) }
+          if (saved) { workspaceRef.current.markSaved(tab.id, saved.path, { synced: saved.content }); setStatus(t('Converted to Markdown: {name}', { name: baseName(saved.path) })) }
           else setTabs((current) => current.map((item) => (item.id === tab.id ? { ...item, convertTo: undefined } : item)))
         })
         .catch((error) => {
