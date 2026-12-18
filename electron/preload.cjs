@@ -81,6 +81,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Percorsi dei file (e delle cartelle) rilasciati; un elemento senza percorso su disco è ignorato, uno ripetuto conta una volta.
   getDroppedPaths: (files) => [...new Set(files.map((file) => { try { return webUtils.getPathForFile(file) } catch { return '' } }).filter(Boolean))],
   importFiles: (request) => ipcRenderer.invoke('workspace:import-files', request),
+  importFileData: (request) => ipcRenderer.invoke('workspace:import-file-data', request),
   getProjectSettings: () => ipcRenderer.invoke('project:get-settings'),
   getKnowledgeStatus: (directory) => ipcRenderer.invoke('project:knowledge-status', directory),
   rebuildKnowledge: (directory) => ipcRenderer.invoke('project:knowledge-rebuild', directory),

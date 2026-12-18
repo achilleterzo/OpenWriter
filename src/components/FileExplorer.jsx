@@ -11,6 +11,14 @@ import { isInsidePath, samePath } from '../lib/pathCompare.js'
 
 const electronAPI = window.electronAPI
 const revealLabel = /Win/.test(navigator.platform) ? t('Show in File Explorer') : /Mac/.test(navigator.platform) ? t('Reveal in Finder') : t('Show in file manager')
+// Contenuto di un file trascinato come base64 (a pezzi: String.fromCharCode non regge array enormi).
+async function fileToBase64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+  return btoa(binary)
+}
+
 const hasFiles = (event) => Array.from(event.dataTransfer?.types || []).includes('Files')
 const parentOf = (target) => target.replace(/[\\/][^\\/]*$/, '')
 // L'area libera dell'albero: il punto cliccato non è una riga, un campo, un pulsante o una riga delle sezioni dei riferimenti e dei collegamenti.
@@ -575,12 +583,29 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
       setDropTarget(null)
       // Una cartella può comparire tra gli elementi del trascinamento e non tra i file: si guardano entrambi.
       const fromItems = Array.from(event.dataTransfer.items || []).filter((item) => item.kind === 'file').map((item) => item.getAsFile()).filter(Boolean)
-      let paths = electronAPI.getDroppedPaths([...Array.from(event.dataTransfer.files), ...fromItems])
+      const dropped = [...Array.from(event.dataTransfer.files), ...fromItems]
+      let paths = electronAPI.getDroppedPaths(dropped)
       const dragged = internalDrag.current
       internalDrag.current = null
       if (dragged && paths.length < dragged.length) paths = dragged
-      if (!paths.length) { onStatus(t('Could not read the path of the dropped items')); return }
       const folderName = directory === project ? name : directory.split(/[\\/]/).filter(Boolean).at(-1)
+      // Un file senza percorso sul disco (un'immagine trascinata da una pagina web o da un'altra app, che la passa solo come dati): se ne salva il contenuto nella cartella.
+      // Lo stesso file compare due volte (tra i file e tra gli elementi del trascinamento, come oggetti diversi): si tiene una copia sola per nome, tipo, dimensione e data.
+      const sameFile = (one, other) => one === other || (one.name === other.name && one.type === other.type && one.size === other.size && one.lastModified === other.lastModified)
+      const pathless = dragged ? [] : dropped.filter((file, index) => file.size > 0 && dropped.findIndex((other) => sameFile(other, file)) === index && !electronAPI.getDroppedPaths([file]).length)
+      if (pathless.length) {
+        try {
+          const files = await Promise.all(pathless.map(async (file) => ({ name: file.name, mime: file.type, data: await fileToBase64(file) })))
+          const result = await electronAPI.importFileData({ files, targetDirectory: directory })
+          if (directory !== project && !expandedPaths.has(directory)) onToggle(directory)
+          setLocalRefresh((value) => value + 1)
+          onStatus(t('{copied} copied', { copied: result.copied.length }))
+        } catch (reason) {
+          onStatus(t('Copy failed: {message}', { message: reason.message }))
+        }
+        if (!paths.length) return
+      }
+      if (!paths.length) { onStatus(t('Could not read the path of the dropped items')); return }
       // Tutto ciò che viene dal progetto stesso si sposta (cronologia, note e memoria lo seguono, anche per un sotto-progetto).
       if (paths.every((item) => isInsideProject(item, project))) {
         let moved = 0
