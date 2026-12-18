@@ -1,0 +1,22 @@
+{
+  // Controllo dei tipi dei moduli puri (`npm run typecheck`): JavaScript con commenti JSDoc, niente compilazione.
+  // Si aggiungono qui i file man mano che si annotano; i file con `// @ts-check` in testa vanno elencati in "include".
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": [
+    "src/lib/merge3.js",
+    "src/lib/externalChanges.js",
+    "electron/document-write.cjs",
+    "electron/atomic-write.cjs"
+  ]
+}
