@@ -39,7 +39,7 @@ const CHUNKER_VERSION = '3'
 
 // Immagini incorporate (`data:image/png;base64,…`, spesso centinaia di migliaia di caratteri su una riga, tipiche delle definizioni `[image1]: <data:…>` dei
 // documenti esportati): non sono testo, non si cercano e fanno solo massa. Si sostituiscono con `…`, le righe restano le stesse.
-const DATA_URI = /(data:[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+;base64,)[A-Za-z0-9+\/=]{64,}/g
+const DATA_URI = /(data:[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+;base64,)[A-Za-z0-9+/=]{64,}/g
 const stripEmbeddedData = (line) => (line.length > 200 ? line.replace(DATA_URI, '$1…') : line)
 
 // Il testo che si trasforma in vettore per un frammento (il percorso delle intestazioni aiuta a capirne l'argomento). La sua impronta è la chiave
