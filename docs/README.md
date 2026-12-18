@@ -159,6 +159,13 @@ npm run build
 npm start
 ```
 
+### Checks
+
+- `npm run lint` runs ESLint on `electron/`, `src/` and `tests/` ([eslint.config.js](../eslint.config.js)): syntax errors, names that do not exist or are never used, the rules of React hooks. It allows no warnings. A hook dependency that is left out on purpose carries an `eslint-disable-next-line react-hooks/exhaustive-deps -- <reason>` comment. `no-control-regex` is off on purpose (the cleaning regexes strip control characters), and empty `catch {}` blocks are allowed.
+- `npm run lint` also runs the type check (`npm run typecheck`, `tsc -p tsconfig.json`) on the files listed in `include` of [tsconfig.json](../tsconfig.json): plain JavaScript with JSDoc types and `// @ts-check` at the top, in strict mode, no compilation. Today these are the pure modules `src/lib/merge3.js`, `src/lib/externalChanges.js`, `electron/document-write.cjs` and `electron/atomic-write.cjs`. To bring another file under the check, annotate it (parameters, return value, `@template` for generic helpers), add `// @ts-check` and list it in `include`.
+- `tests/ipc-contract.test.cjs` (part of the unit tests) keeps the three sides of the IPC in line by reading the code: every `ipcRenderer.invoke` in the preload has an `ipcMain.handle`, every handler is called by the preload (the only exception, `embed:reply`, is listed in the test), every `send` has an `ipcMain.on`, every event the preload listens to is sent by the main process, and every `electronAPI.x` (and `electronAPI.group.y`) used in `src/` exists in the preload. Channels built at run time are not read. When you add a channel, add it to the preload and to the main process in the same change.
+- `npm run test:unit` runs the unit tests (`node --test`); `npm test` also builds the renderer.
+
 ## Project Structure
 
 Documentation pages under `docs/reference/`, in their real directory hierarchy. Each entry links to its documentation page and, in parentheses, to the physical source file it documents.
@@ -281,6 +288,8 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
     - [mcpRequests.js.md](reference/src/lib/mcpRequests.js.md) ([mcpRequests.js](../src/lib/mcpRequests.js)) — Agent requests applied to the open editor, and to the workspace (opening a document or a project, a task for the assistant)
     - [pathCompare.js.md](reference/src/lib/pathCompare.js.md) ([pathCompare.js](../src/lib/pathCompare.js)) — Platform-aware path comparison in the interface
     - [pendingChangesExtension.js.md](reference/src/lib/pendingChangesExtension.js.md) ([pendingChangesExtension.js](../src/lib/pendingChangesExtension.js)) — Assistant edits marked for review
+    - [rejectedEdits.js.md](reference/src/lib/rejectedEdits.js.md) ([rejectedEdits.js](../src/lib/rejectedEdits.js)) — Edits the user rejected, so the assistant does not redo them
+    - [rejectedStore.js.md](reference/src/lib/rejectedStore.js.md) ([rejectedStore.js](../src/lib/rejectedStore.js)) — The shared store of rejections, kept in the preferences
     - [preferences.js.md](reference/src/lib/preferences.js.md) ([preferences.js](../src/lib/preferences.js)) — Interface preferences in the app data
     - [projectIcons.js.md](reference/src/lib/projectIcons.js.md) ([projectIcons.js](../src/lib/projectIcons.js)) — Project icons: reading, caching, choosing
     - [animatedIcon.js.md](reference/src/lib/animatedIcon.js.md) ([animatedIcon.js](../src/lib/animatedIcon.js)) — Decodes animated GIF/WebP icons of the Home graph and picks the frame by time
