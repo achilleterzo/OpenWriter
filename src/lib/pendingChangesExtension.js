@@ -3,6 +3,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { DOMSerializer, Fragment } from '@tiptap/pm/model'
 import { alignBlocks, diffText } from './inlineDiff.js'
+import { matchSequences } from './merge3.js'
 
 /**
  * Modifiche dell'assistente "in sosta". Le modifiche dirette restano applicate al documento, ma ognuna è segnata come da rivedere:
@@ -14,13 +15,27 @@ import { alignBlocks, diffText } from './inlineDiff.js'
  */
 export const pendingKey = new PluginKey('owPendingChanges')
 
-const MAX_MATRIX_CELLS = 2_000_000
 let counter = 0
 const newId = () => `pending-${(counter += 1)}`
 // Durante una modifica tracciata non si scartano le voci "uguali al vecchio": lo fa trackEdit a fine lavoro.
 let tracking = false
 
 export const getPending = (state) => pendingKey.getState(state)?.changes || []
+
+// La transazione ha modificato qualcosa dentro l'intervallo di una modifica in sosta (posizioni del documento di prima)?
+function touches(transaction, change) {
+  let hit = false
+  transaction.mapping.maps.forEach((stepMap, index) => {
+    if (hit) return
+    const earlier = transaction.mapping.slice(0, index)
+    const from = earlier.map(change.from, 1)
+    const to = earlier.map(change.to, -1)
+    stepMap.forEach((start, end) => {
+      if (Math.max(start, from) < Math.min(end, to) || (start === end && start > from && start < to)) hit = true
+    })
+  })
+  return hit
+}
 
 function topLevel(doc) {
   const list = []
@@ -45,36 +60,22 @@ function diffBlocks(before, after) {
   const spans = []
   const push = (i0, i1, j0, j1) => spans.push({ preFrom: posA(i0), preTo: posA(i1), postFrom: posB(j0), postTo: posB(j1) })
 
-  if (!middleA.length || !middleB.length || middleA.length * middleB.length > MAX_MATRIX_CELLS) {
+  if (!middleA.length || !middleB.length) {
     if (middleA.length || middleB.length) push(start, endA, start, endB)
     return spans
   }
-
-  const n = middleA.length
-  const m = middleB.length
-  const width = m + 1
-  const lcs = new Uint32Array((n + 1) * width)
-  for (let i = n - 1; i >= 0; i -= 1) {
-    for (let j = m - 1; j >= 0; j -= 1) {
-      lcs[i * width + j] = middleA[i].node.eq(middleB[j].node) ? lcs[(i + 1) * width + j + 1] + 1 : Math.max(lcs[(i + 1) * width + j], lcs[i * width + j + 1])
-    }
+  // I blocchi che coincidono si abbinano come nella fusione (costo proporzionale alle differenze, non alla lunghezza: due cambi lontani in un documento lungo restano due intervalli);
+  // ciò che sta tra due blocchi abbinati è un intervallo cambiato.
+  const map = matchSequences(middleA.map((item) => item.node), middleB.map((item) => item.node), (left, right) => left.eq(right))
+  let previousI = 0
+  let previousJ = 0
+  for (let i = 0; i <= middleA.length; i += 1) {
+    const matched = i < middleA.length ? map[i] : middleB.length
+    if (i < middleA.length && matched < 0) continue
+    if (i > previousI || matched > previousJ) push(start + previousI, start + i, start + previousJ, start + matched)
+    previousI = i + 1
+    previousJ = matched + 1
   }
-  let i = 0
-  let j = 0
-  let open = null
-  const flush = () => { if (open) { push(start + open.i, start + i, start + open.j, start + j); open = null } }
-  while (i < n || j < m) {
-    if (i < n && j < m && middleA[i].node.eq(middleB[j].node)) {
-      flush()
-      i += 1
-      j += 1
-    } else {
-      if (!open) open = { i, j }
-      if (j >= m || (i < n && lcs[(i + 1) * width + j] >= lcs[i * width + j + 1])) i += 1
-      else j += 1
-    }
-  }
-  flush()
   return spans
 }
 
@@ -95,9 +96,10 @@ function mapThroughDiff(position, spans, end) {
 /**
  * Esegue `edit` (una o più modifiche dell'assistente al documento) e segna come da rivedere ciò che è cambiato.
  * Modifiche successive sullo stesso punto si fondono, conservando il testo originale più vecchio.
+ * `source` (es. 'external': il file è cambiato fuori dall'app) è l'origine delle modifiche nuove, per l'etichetta; dove c'è già una modifica in sosta vale la sua.
  * Restituisce false se la modifica non ha cambiato il documento.
  */
-export function trackEdit(editor, edit) {
+export function trackEdit(editor, edit, { source } = {}) {
   if (!editor?.view || !pendingKey.get(editor.state)) { const start = editor?.state?.doc; edit(); return !start || !start.eq(editor.state.doc) }
   const before = editor.state.doc
   const existing = getPending(editor.state)
@@ -107,7 +109,7 @@ export function trackEdit(editor, edit) {
   if (before.eq(after)) return false
 
   const spans = diffBlocks(before, after)
-  const units = existing.map((change) => ({ id: change.id, existing: true, preFrom: change.from, preTo: change.to, from: mapThroughDiff(change.from, spans, false), to: mapThroughDiff(change.to, spans, true), old: change.old }))
+  const units = existing.map((change) => ({ id: change.id, existing: true, preFrom: change.from, preTo: change.to, from: mapThroughDiff(change.from, spans, false), to: mapThroughDiff(change.to, spans, true), old: change.old, source: change.source, edited: change.edited }))
   for (const span of spans) units.push({ existing: false, preFrom: span.preFrom, preTo: span.preTo, from: span.postFrom, to: span.postTo })
   units.sort((x, y) => x.preFrom - y.preFrom || x.preTo - y.preTo)
 
@@ -132,13 +134,16 @@ export function trackEdit(editor, edit) {
     let old = Fragment.empty
     for (const member of group.members.filter((item) => item.existing)) {
       if (member.preFrom > cursor) old = old.append(before.slice(cursor, member.preFrom).content)
-      old = old.append(member.old)
+      // Il testo di prima è quello più vecchio, ma se nel frattempo l'utente ha scritto dentro la modifica quella è la sua versione più recente: è quella da non perdere.
+      old = old.append(member.edited ? before.slice(member.preFrom, member.preTo).content : member.old)
       cursor = Math.max(cursor, member.preTo)
     }
     if (cursor < group.preTo) old = old.append(before.slice(cursor, group.preTo).content)
-    const id = group.members.find((item) => item.existing)?.id || newId()
+    const known = group.members.find((item) => item.existing)
+    const id = known?.id || newId()
+    const origin = known ? known.source : source
     const current = after.slice(group.from, group.to).content
-    if (!old.eq(current)) changes.push({ id, from: group.from, to: group.to, old })
+    if (!old.eq(current)) changes.push({ id, from: group.from, to: group.to, old, ...(origin ? { source: origin } : {}) })
   }
   editor.view.dispatch(editor.state.tr.setMeta(pendingKey, { set: changes }).setMeta('addToHistory', false))
   return true
@@ -166,7 +171,7 @@ export function serializePending(editor) {
     version: 1,
     blocks: starts.length,
     length: doc.textContent.length,
-    changes: changes.map((change) => ({ fromBlock: indexAt(change.from), toBlock: indexAt(change.to), old: change.old.toJSON() })),
+    changes: changes.map((change) => ({ fromBlock: indexAt(change.from), toBlock: indexAt(change.to), old: change.old.toJSON(), ...(change.source ? { source: change.source } : {}), ...(change.edited ? { edited: true } : {}) })),
   }
 }
 
@@ -179,7 +184,7 @@ export function restorePending(editor, data) {
   if (data.blocks !== starts.length || data.length !== doc.textContent.length) return false
   try {
     const position = (block) => (block < starts.length ? starts[block] : doc.content.size)
-    const changes = data.changes.map((change) => ({ id: newId(), from: position(change.fromBlock), to: position(change.toBlock), old: Fragment.fromJSON(schema, change.old) }))
+    const changes = data.changes.map((change) => ({ id: newId(), from: position(change.fromBlock), to: position(change.toBlock), old: Fragment.fromJSON(schema, change.old), ...(change.source ? { source: change.source } : {}), ...(change.edited ? { edited: true } : {}) }))
     editor.view.dispatch(editor.state.tr.setMeta(pendingKey, { set: changes }).setMeta('addToHistory', false))
     return true
   } catch {
@@ -192,11 +197,19 @@ export function acceptAll(editor) {
   editor.view.dispatch(editor.state.tr.setMeta(pendingKey, { clear: true }).setMeta('addToHistory', false))
 }
 
+// Il testo che Rifiuta rimette al posto della modifica; null = niente da rimettere. Per una modifica arrivata dal disco (`source: 'external'`) in cui l'utente ha poi
+// scritto a mano, «old» è la versione locale di prima di quella scrittura: rimetterla cancellerebbe ciò che l'utente ha scritto (il testo di adesso è la sua ultima
+// versione locale), quindi Rifiuta chiude la revisione e lascia il testo com'è.
+const restoreOf = (change) => (change.edited && change.source === 'external' ? null : change.old)
+
 export function rejectAll(editor) {
   const changes = [...getPending(editor.state)].sort((x, y) => y.from - x.from)
   if (!changes.length) return
   const { tr } = editor.state
-  for (const change of changes) tr.replaceWith(change.from, change.to, change.old)
+  for (const change of changes) {
+    const restore = restoreOf(change)
+    if (restore) tr.replaceWith(change.from, change.to, restore)
+  }
   editor.view.dispatch(tr.setMeta(pendingKey, { clear: true }))
 }
 
@@ -358,7 +371,7 @@ function widget(view, change, labels, plan) {
   const bar = document.createElement('div')
   bar.className = 'ow-pending-bar'
   const caption = document.createElement('span')
-  caption.textContent = labels.caption
+  caption.textContent = change.source === 'external' && labels.externalCaption ? labels.externalCaption : labels.caption
   bar.append(caption)
   const button = (text, className, onClick) => {
     const element = document.createElement('button')
@@ -376,7 +389,10 @@ function widget(view, change, labels, plan) {
     button(labels.reject, 'ow-pending-reject', () => {
       const current = getPending(view.state).find((item) => item.id === change.id)
       if (!current) return
-      view.dispatch(view.state.tr.replaceWith(current.from, current.to, current.old).setMeta(pendingKey, { remove: [change.id] }))
+      const restore = restoreOf(current)
+      const { tr } = view.state
+      if (restore) tr.replaceWith(current.from, current.to, restore)
+      view.dispatch(tr.setMeta(pendingKey, { remove: [change.id] }))
     }),
   )
   root.append(bar)
@@ -406,7 +422,7 @@ export const PendingChanges = Extension.create({
   name: 'pendingChanges',
 
   addOptions() {
-    return { labels: { caption: 'Edited by the assistant', accept: 'Accept', reject: 'Reject' } }
+    return { labels: { caption: 'Edited by the assistant', externalCaption: 'Changed outside OpenWriter', accept: 'Accept', reject: 'Reject' } }
   },
 
   addProseMirrorPlugins() {
@@ -422,7 +438,9 @@ export const PendingChanges = Extension.create({
             if (transaction.docChanged) {
               changes = changes.map((change) => {
                 const from = transaction.mapping.map(change.from, 1)
-                return { ...change, from, to: Math.max(from, transaction.mapping.map(change.to, -1)) }
+                // Una modifica a mano dentro l'intervallo: il testo di prima («old») non è più l'ultima versione scritta qui (vedi trackEdit).
+                const edited = change.edited || (!tracking && !meta?.set && touches(transaction, change))
+                return { ...change, from, to: Math.max(from, transaction.mapping.map(change.to, -1)), ...(edited ? { edited: true } : {}) }
               })
             }
             if (meta?.set) changes = meta.set
