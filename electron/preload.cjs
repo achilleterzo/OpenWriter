@@ -327,6 +327,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('projects:search-partial', listener)
     return ipcRenderer.invoke('projects:search', args).finally(() => ipcRenderer.removeListener('projects:search-partial', listener))
   },
+  projectSearchLabels: (workspace) => ipcRenderer.invoke('projects:search-labels', { workspace }),
   cancelProjectSearch: (id) => ipcRenderer.send('projects:search-cancel', id),
   openProject: (directory, options) => ipcRenderer.invoke('workspace:open-project', directory, options),
   createProject: (name) => ipcRenderer.invoke('workspace:create-project', name),
@@ -372,8 +373,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     signIn: (directory, id) => ipcRenderer.invoke('mcp:sign-in', { directory, id }),
     signOut: (directory, id) => ipcRenderer.invoke('mcp:sign-out', { directory, id }),
     tools: () => ipcRenderer.invoke('mcp:tools'),
-    callTool: (name, args, options = {}) => ipcRenderer.invoke('mcp:call-tool', { name, args, autoApprove: options.autoApprove === true }),
-    revokeTool: (directory, id, tool) => ipcRenderer.invoke('mcp:revoke-tool', { directory, id, tool }),
+    callTool: (name, args, options = {}) => ipcRenderer.invoke('mcp:call-tool', { name, args, autoApprove: options.autoApprove === true, session: options.session }),
+    setPermission: (directory, id, value) => ipcRenderer.invoke('mcp:set-permission', { directory, id, value }),
   },
   ai: {
     getSettings: () => ipcRenderer.invoke('ai:get-settings'),

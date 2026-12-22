@@ -18,7 +18,7 @@ const { AsyncLocalStorage } = require('node:async_hooks')
 const { createMcpServersStore } = require('./mcp-servers-store.cjs')
 const { createPasswordStore, originOf, parseCapture, fillScript, CAPTURE_SCRIPT } = require('./browser-passwords.cjs')
 const { createMcpClient } = require('./mcp-client.cjs')
-const { createMcpService, slugOf, MAX_TOOLS_PER_SERVER } = require('./mcp-service.cjs')
+const { createMcpService, slugOf } = require('./mcp-service.cjs')
 const mcpOauth = require('./mcp-oauth.cjs')
 const { cleanTemperature } = require('./temperature.cjs')
 const { createProjectsStore } = require('./projects.cjs')
@@ -61,7 +61,7 @@ const { affinityEdges, uniformEdges, collectVectors, parentProjects } = require(
 const { findOwnersAsync } = require('./project-owner.cjs')
 const { createCombinedMemory, globalMemoryDirectory } = require('./global-memory.cjs')
 const { markOutdated } = require('./decision-status.cjs')
-const { createFolderMarksStore, excludedFolders, activeExclusions, isExcluded, searchLabel, labelledFolders, nothingLabelled, describeMarks, markFolder } = require('./folder-marks.cjs')
+const { createFolderMarksStore, excludedFolders, activeExclusions, isExcluded, searchLabel, labelledFolders, nothingLabelled, describeMarks, markFolder, LABELS } = require('./folder-marks.cjs')
 const { mergeLayout } = require('./layout-merge.cjs')
 const { mergeSearches, cleanTerms, markTerms } = require('./search-merge.cjs')
 // Un carattere UTF-8 occupa al massimo 4 byte: oltre, il file supera di sicuro il limite delle skill.
@@ -1672,11 +1672,9 @@ async function runKnowledgeSearch(args = {}, { project: asked = null, home = fal
   const prefixes = new Map(sources.map((source) => [source.key, source.prefix]))
   const bySource = new Map(sources.map((source) => [source.key, source]))
   found.results = found.results.map((entry) => ({ ...entry, source: bySource.get(entry.project), path: withPrefix(prefixes.get(entry.project) ?? '', entry.path), relative: entry.path }))
-  // Le decisioni superate (nelle cartelle ADR di ciascun progetto) si segnalano e vanno in fondo; la ricerca della Home resta com'era.
-  if (!home) {
-    const decisions = new Map(sources.map((source) => [source.key, labelledFolders(rootOf(source), 'adr')]))
-    found.results = markOutdated(found.results, (entry) => ({ root: entry.source && rootOf(entry.source), relative: entry.relative, folders: decisions.get(entry.project) || [] }))
-  }
+  // Le decisioni superate (nelle cartelle ADR di ciascun progetto) si segnalano e vanno in fondo, anche nella ricerca della Home.
+  const decisions = new Map(sources.map((source) => [source.key, labelledFolders(rootOf(source), 'adr')]))
+  found.results = markOutdated(found.results, (entry) => ({ root: entry.source && rootOf(entry.source), relative: entry.relative, folders: decisions.get(entry.project) || [] }))
   return { query, found, files: stats.reduce((total, item) => total + item.files, 0), outside, ...(label && !found.results.length ? { note: nothingLabelled(query, label) } : {}) }
 }
 async function searchKnowledgeTool(args = {}, readTool = 'read_file', context = {}) {
@@ -1713,7 +1711,9 @@ async function searchProjectsForHome(args = {}, { onPartial = null, cancelled = 
   const includeWeak = args.includeWeak === true
   // `workspace`: dove cerca la Home: non indicato = lo spazio di lavoro attivo; 'all' = tutti i progetti; un id = quello spazio (lo sceglie l'utente accanto al campo di ricerca).
   const workspace = typeof args.workspace === 'string' && args.workspace ? args.workspace : undefined
-  const base = await runKnowledgeSearch({ query, maxResults, includeWeak, workspace, exact }, { home: true })
+  // `label`: solo le cartelle segnate con quel tipo (la tendina accanto a quella degli spazi di lavoro).
+  const label = searchLabel(args.label)
+  const base = await runKnowledgeSearch({ query, maxResults, includeWeak, workspace, exact, label }, { home: true })
   const { found, files, outside } = base
   // Le pagine web salvate di un progetto (`@nome-web`) appartengono a quel progetto.
   const ownerOf = (item) => (item.web ? outside.find((other) => other.project && (item.name === `${other.name}-web` || item.name.startsWith(`${other.name}-web-`))) || null : item)
@@ -1730,6 +1730,7 @@ async function searchProjectsForHome(args = {}, { onPartial = null, cancelled = 
       ...(entry.relevance !== undefined ? { relevance: Math.round(entry.relevance * 100) / 100 } : {}),
       ...(entry.z !== undefined ? { z: Math.round(entry.z * 10) / 10 } : {}),
       ...(entry.weak ? { weak: true } : {}),
+      ...(entry.outdated ? { outdated: entry.outdated } : {}),
     }]
   })
   // Le parole scritte dall'utente trovate davvero (tutte, nel testo o nel titolo) sono la risposta più diretta: la loro pertinenza è alta (almeno 0,9) a prescindere dalla vicinanza di significato;
@@ -1749,7 +1750,7 @@ async function searchProjectsForHome(args = {}, { onPartial = null, cancelled = 
     const merged = () => mergeSearches([{ term: query, original: true, results }, ...extra.filter(Boolean)], { limit: maxResults + 10 })
     await Promise.all(terms.map(async (term, index) => {
       try {
-        const { found: termFound } = await runKnowledgeSearch({ query: term, maxResults: 10, includeWeak, workspace }, { home: true })
+        const { found: termFound } = await runKnowledgeSearch({ query: term, maxResults: 10, includeWeak, workspace, label }, { home: true })
         weakCount += termFound.weakCount || 0
         extra[index] = { term, original: false, results: shape(termFound.results, term) }
       } catch { extra[index] = { term, original: false, results: [] } }
@@ -1773,6 +1774,15 @@ ipcMain.handle('projects:search', async (event, args = {}) => {
   } finally {
     if (id) activeSearches.delete(id)
   }
+})
+// I tipi di cartella presenti dove cerca la Home, ognuno con quante cartelle lo hanno. Per il codice (`source`) la Home trova i documenti di quelle cartelle: il codice non è indicizzato.
+ipcMain.handle('projects:search-labels', (_event, args = {}) => {
+  const workspace = typeof args.workspace === 'string' && args.workspace ? args.workspace : undefined
+  const roots = outsideFor(null, { everything: true, workspace }).map((item) => item.path)
+  return Object.fromEntries(LABELS.flatMap((label) => {
+    const folders = new Set(roots.flatMap((root) => labelledFolders(root, label).map((folder) => path.resolve(root, folder))))
+    return folders.size ? [[label, folders.size]] : []
+  }))
 })
 ipcMain.on('projects:search-cancel', (_event, id) => { const state = activeSearches.get(String(id || '')); if (state) state.cancelled = true })
 
@@ -2958,31 +2968,26 @@ function mcp() {
   }
   const store = createMcpServersStore({ directory: app.getPath('userData'), secrets, getChain })
   const client = createMcpClient({ log: (message) => aiProviders.log?.(message) })
-  // Prima di una chiamata che può scrivere si chiede all'utente, mostrando il servizio, lo strumento e gli argomenti per intero (per i servizi "a passaggio",
-  // come quello che esegue qualunque funzione del sito, sono gli argomenti a dire che cosa succede).
-  const confirm = async ({ server, tool, args, readOnly, alwaysAsk, canRemember = false }) => {
+  // Il permesso di usare un servizio, con lo strumento e gli argomenti di questa chiamata (per i servizi «a passaggio», che eseguono qualunque funzione del sito,
+  // sono gli argomenti a dire che cosa succede). «Annulla» è il tasto di Esc: chiudere la finestra non deve spegnere il servizio.
+  const confirm = async ({ server, tool, args, everyTime }) => {
     let detail = ''
     try { detail = JSON.stringify(args ?? {}, null, 2) } catch { detail = String(args) }
-    if (detail.length > 1500) detail = `${detail.slice(0, 1500)}
-…`
-    const reason = alwaysAsk ? t('You set this service to ask every time.') : readOnly ? '' : t('The service does not declare this tool as read-only.')
+    if (detail.length > 600) detail = `${detail.slice(0, 600)}\n…`
+    const choices = [['once', t('Only this time')], ...(everyTime ? [] : [['session', t('This session')], ['always', t('Always')]]), ['never', t('Never')], [false, t('Cancel')]]
     const { response } = await dialog.showMessageBox(currentWindow(), {
       type: 'question',
-      // Consenti / Consenti sempre questo strumento (non se il servizio è impostato su «chiedi ogni volta») / Non consentire.
-      buttons: canRemember ? [t('Allow'), t('Always allow this tool'), t("Don't allow")] : [t('Allow'), t("Don't allow")],
-      defaultId: canRemember ? 2 : 1,
-      cancelId: canRemember ? 2 : 1,
+      buttons: choices.map(([, label]) => label),
+      defaultId: choices.length - 1,
+      cancelId: choices.length - 1,
       title: t('Service call'),
-      message: t('Allow the assistant to use “{tool}” of “{server}”?', { tool, server }),
-      detail: `${reason ? `${reason}
-
-` : ''}${t('Arguments')}:
-${detail}`,
+      message: t('Allow the assistant to use “{server}”?', { server }),
+      detail: `${tool}\n${detail}`,
       noLink: true,
     })
-    return response === 0 ? true : canRemember && response === 1 ? 'always' : false
+    return choices[response]?.[0] ?? false
   }
-  mcpParts = { store, client, service: createMcpService({ store, client, confirm, eagerLimit: () => aiProviders.getSettings().mcpEagerTools, oauth: mcpOauth, openExternal: (url) => (/^https:\/\//.test(url) ? shell.openExternal(url) : false), log: (message) => aiProviders.log?.(message) }) }
+  mcpParts = { store, client, service: createMcpService({ store, client, confirm, oauth: mcpOauth, openExternal: (url) => (/^https:\/\//.test(url) ? shell.openExternal(url) : false), log: (message) => aiProviders.log?.(message) }) }
   return mcpParts
 }
 const mcpProject = (directory) => (directory ? path.resolve(String(directory)) : windowContext.project)
@@ -2991,7 +2996,7 @@ const mcpKeys = (id) => [`g:${id}`, `p:${id}`]
 ipcMain.handle('mcp:list', (_event, { directory } = {}) => {
   const data = mcp().store.list(mcpProject(directory))
   const withSlug = (server) => ({ ...server, slug: slugOf(server.name) })
-  return { ...data, toolLimit: Math.min(MAX_TOOLS_PER_SERVER, aiProviders.getSettings().mcpEagerTools), global: data.global.map(withSlug), project: data.project.map(withSlug) }
+  return { ...data, global: data.global.map(withSlug), project: data.project.map(withSlug) }
 })
 // Controlla se i server rispondono (e ne rilegge gli strumenti): la schermata si aggiorna a ogni esito.
 ipcMain.handle('mcp:check-server', (_event, { directory = null, id } = {}) => mcp().service.check(directory ? mcpProject(directory) : windowContext.project, id))
@@ -3021,18 +3026,18 @@ ipcMain.handle('mcp:tools', async () => (windowContext.project ? mcp().service.t
 // Canali di notifica per il debug (impostazioni > Strumenti): di default nessun toast per le chiamate ai servizi.
 const noticeChannelOn = (key) => { try { return aiProviders.getSettings().noticeChannels?.[key] === true } catch { return false } }
 const brief = (value, size) => { try { return JSON.stringify(value ?? {}).slice(0, size) } catch { return '' } }
-ipcMain.handle('mcp:call-tool', async (_event, { name, args, autoApprove } = {}) => {
+ipcMain.handle('mcp:call-tool', async (_event, { name, args, autoApprove, session } = {}) => {
   if (!windowContext.project) throw new Error('No project open')
   if (noticeChannelOn('mcpCalls')) events.broadcast('app:notice', { level: 'info', message: `MCP: ${String(name).slice(0, 120)}`, detail: brief(args, 600) })
   try {
-    return await mcp().service.call(windowContext.project, String(name), args, { autoApprove: autoApprove === true })
+    return await mcp().service.call(windowContext.project, String(name), args, { autoApprove: autoApprove === true, session: String(session || '') })
   } catch (error) {
     if (noticeChannelOn('mcpErrors')) events.broadcast('app:notice', { level: 'warning', message: `MCP ${String(name).slice(0, 80)}: ${String(error?.message || error).slice(0, 220)}`, detail: brief(args, 600) })
     throw error
   }
 })
-// Toglie il «consenti sempre» a uno strumento di un servizio (o a tutti, senza nome).
-ipcMain.handle('mcp:revoke-tool', (_event, { directory = null, id, tool = null } = {}) => mcp().store.revokeTool(directory ? mcpProject(directory) : windowContext.project, id, tool ? String(tool) : null))
+// Il permesso di un servizio in un progetto, dalle sue impostazioni: chiedi al primo uso, sempre, mai.
+ipcMain.handle('mcp:set-permission', (_event, { directory = null, id, value } = {}) => mcp().service.setPermission(directory ? mcpProject(directory) : windowContext.project, id, String(value)))
 app.on('before-quit', () => { if (mcpParts) mcpParts.service.closeAll().catch(() => {}) })
 ipcMain.handle('ai:get-settings', () => aiProviders.getSettings())
 // Le impostazioni in vigore nel progetto aperto: le generali con sopra il modello scelto dal progetto.

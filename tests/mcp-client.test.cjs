@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { createMcpServersStore } = require('../electron/mcp-servers-store.cjs')
+const { createMcpServersStore, launchHash } = require('../electron/mcp-servers-store.cjs')
 const { createMcpClient } = require('../electron/mcp-client.cjs')
 const { createMcpService, toolName, MAX_RESULT_CHARS } = require('../electron/mcp-service.cjs')
 
@@ -89,13 +89,15 @@ test('mcp: nomi degli strumenti per il modello (prefisso, caratteri ammessi, lun
   assert.ok(toolName('docs', 'x'.repeat(100)).length <= 64)
 })
 
-test('mcp: con un server vero gli strumenti si elencano, si chiamano, e le regole di conferma e di limite valgono', async (context) => {
+test('mcp: con un server vero ogni servizio offre elenca e chiama, e il permesso vale per il servizio', async (context) => {
   const { store, project } = setup()
   const asked = []
   const client = createMcpClient()
   context.after(() => client.closeAll())
-  let answer = true
+  let answer = 'once'
   const service = createMcpService({ store, client, confirm: async (request) => { asked.push(request); return answer } })
+  const run = (tool, args = {}, options) => service.call(project, 'fake__call_tool', { tool, arguments: args }, options)
+  const permission = () => store.list(project).project[0].permission
 
   const saved = store.save({ project, server: stdio({ enabledTools: ['echo', 'write', 'big', 'fail'] }), credentials: { env: { FAKE_TOKEN: 'tok-123' } } })
   // Non confermato: nessuno strumento al modello, e si segnala il perché.
@@ -106,62 +108,85 @@ test('mcp: con un server vero gli strumenti si elencano, si chiamano, e le regol
 
   store.trust(project, saved.id)
   offered = await service.tools(project)
-  assert.deepEqual(offered.tools.map((tool) => tool.name).sort(), ['fake__big', 'fake__echo', 'fake__fail', 'fake__write'], "'env' non è acceso: non si offre")
-  assert.equal(offered.tools.find((tool) => tool.name === 'fake__echo').inputSchema.properties.text.type, 'string')
+  assert.deepEqual(offered.tools.map((tool) => tool.name), ['fake__list_tools', 'fake__call_tool'])
+  assert.match(await service.call(project, 'fake__list_tools', {}), /4 of 4 tools/)
+  assert.match(await service.call(project, 'fake__list_tools', { query: 'echo' }), /1 of 4 tools/)
+  assert.match(await service.call(project, 'fake__list_tools', { tool: 'echo' }), /Parameters \(JSON schema\)/)
+  await assert.rejects(service.call(project, 'fake__list_tools', { tool: 'env' }), /No tool named/)
+  assert.equal(asked.length, 0, 'elencare non chiede il permesso')
 
-  // Sola lettura: nessuna conferma. Scrittura: conferma.
-  assert.equal(await service.call(project, 'fake__echo', { text: 'ciao' }), 'echo: ciao')
-  assert.equal(asked.length, 0)
-  assert.equal(await service.call(project, 'fake__write', { value: 'a' }), 'wrote a')
-  assert.equal(asked.length, 1)
-  assert.deepEqual(asked[0].args, { value: 'a' })
-  answer = false
-  await assert.rejects(service.call(project, 'fake__write', { value: 'b' }), /did not allow/)
-
-  // «Approva per me»: nessuna domanda. «Consenti sempre»: la risposta 'always' lo ricorda e le chiamate dopo non chiedono più.
-  asked.length = 0
-  assert.equal(await service.call(project, 'fake__write', { value: 'auto' }, { autoApprove: true }), 'wrote auto')
-  assert.equal(asked.length, 0)
-  answer = 'always'
-  assert.equal(await service.call(project, 'fake__write', { value: 'c' }), 'wrote c')
-  assert.equal(asked.length, 1)
-  assert.equal(asked[0].canRemember, true)
-  answer = false
-  assert.equal(await service.call(project, 'fake__write', { value: 'd' }), 'wrote d')
-  assert.equal(asked.length, 1)
-  assert.deepEqual(store.list(project).project[0].allowedTools, ['write'])
-  // Lo si può togliere: poi si chiede di nuovo.
-  store.revokeTool(project, saved.id, 'write')
-  await assert.rejects(service.call(project, 'fake__write', { value: 'e' }), /did not allow/)
-  answer = true
-
-  // Un risultato lungo si taglia; un errore dello strumento arriva come errore.
-  assert.ok((await service.call(project, 'fake__big', {})).length < MAX_RESULT_CHARS + 100)
-  await assert.rejects(service.call(project, 'fake__fail', {}), /something went wrong/)
-  await assert.rejects(service.call(project, 'fake__env', {}), /not available/)
-
-  // «Chiedi ogni volta»: anche uno strumento di sola lettura chiede.
-  store.save({ project, server: { ...stdio({ enabledTools: ['echo'] }), id: saved.id, alwaysAsk: true } })
-  answer = true
-  asked.length = 0
-  await service.tools(project)
-  await service.call(project, 'fake__echo', { text: 'x' })
-  assert.equal(asked.length, 1)
-  // Con «chiedi ogni volta» né «Approva per me» né il consenso permanente valgono, e non si offre di ricordare.
-  await service.call(project, 'fake__echo', { text: 'y' }, { autoApprove: true })
+  // Una volta: la chiamata dopo richiede. Anche uno strumento di sola lettura chiede.
+  assert.equal(await run('echo', { text: 'ciao' }), 'echo: ciao')
+  assert.equal(await run('write', { value: 'a' }), 'wrote a')
   assert.equal(asked.length, 2)
-  assert.equal(asked[1].canRemember, false)
+  assert.deepEqual(asked[1].args, { value: 'a' })
+  answer = false
+  await assert.rejects(run('write', { value: 'b' }), /did not allow/)
+
+  // Questa sessione: vale per la conversazione, non per le altre.
+  asked.length = 0
+  answer = 'session'
+  await run('write', { value: 'c' }, { session: 'one' })
+  await run('echo', { text: 'x' }, { session: 'one' })
+  assert.equal(asked.length, 1)
+  answer = false
+  await assert.rejects(run('echo', { text: 'x' }, { session: 'two' }), /did not allow/)
+  assert.equal(permission(), 'ask')
+
+  // «Approva per me»: nessuna domanda.
+  asked.length = 0
+  await run('write', { value: 'auto' }, { autoApprove: true })
+  assert.equal(asked.length, 0)
+
+  // Sempre, e poi revocato dalle impostazioni (con lui cade anche il permesso di sessione).
+  answer = 'always'
+  await run('write', { value: 'd' })
+  answer = false
+  await run('write', { value: 'e' })
+  assert.equal(permission(), 'always')
+  service.setPermission(project, saved.id, 'ask')
+  await assert.rejects(run('write', { value: 'f' }, { session: 'one' }), /did not allow/)
+
+  // Un risultato lungo si taglia; un errore dello strumento arriva come errore; uno strumento non acceso non si chiama.
+  answer = 'once'
+  assert.ok((await run('big')).length < MAX_RESULT_CHARS + 100)
+  await assert.rejects(run('fail'), /something went wrong/)
+  await assert.rejects(run('env'), /not available/)
+
+  // Mai: il servizio si spegne (nemmeno «Approva per me» vale) finché non lo si riaccende dalle impostazioni.
+  answer = 'never'
+  await assert.rejects(run('echo', { text: 'x' }), /turned this service off/)
+  assert.equal(permission(), 'never')
+  await assert.rejects(run('echo', { text: 'x' }, { autoApprove: true }), /turned this service off/)
+  offered = await service.tools(project)
+  assert.deepEqual(offered, { tools: [], problems: [{ server: 'Fake', state: 'denied' }] })
+  // Vale per quel progetto: in un altro si chiede di nuovo.
+  assert.equal(store.permission(path.join(project, '..', 'altro'), `p:${saved.id}`, ''), 'ask')
+  service.setPermission(project, saved.id, 'ask')
+  assert.equal((await service.tools(project)).tools.length, 2)
+
+  // «Chiedi ogni volta»: né «Approva per me» né un permesso dato prima valgono.
+  service.setPermission(project, saved.id, 'always')
+  store.save({ project, server: { ...stdio({ enabledTools: ['echo'] }), id: saved.id, alwaysAsk: true } })
+  store.trust(project, saved.id)
+  await service.tools(project)
+  answer = 'once'
+  asked.length = 0
+  await run('echo', { text: 'x' }, { autoApprove: true })
+  await run('echo', { text: 'y' })
+  assert.equal(asked.length, 2)
+  assert.equal(asked[0].everyTime, true)
 })
 
 test('mcp: la credenziale arriva al processo del server come variabile d\'ambiente e un server inesistente dà un errore chiaro', async (context) => {
   const { store, project } = setup()
   const client = createMcpClient()
   context.after(() => client.closeAll())
-  const service = createMcpService({ store, client, confirm: async () => true })
+  const service = createMcpService({ store, client, confirm: async () => 'once' })
   const saved = store.save({ project, server: stdio({ enabledTools: ['env'] }), credentials: { env: { FAKE_TOKEN: 'tok-123' } } })
   store.trust(project, saved.id)
   await service.tools(project)
-  assert.equal(await service.call(project, 'fake__env', {}), 'tok-123')
+  assert.equal(await service.call(project, 'fake__call_tool', { tool: 'env' }), 'tok-123')
 
   const broken = store.save({ project, server: { name: 'Broken', type: 'stdio', command: process.execPath, args: ['-e', 'process.exit(1)'], enabledTools: ['x'] } })
   store.trust(project, broken.id)
@@ -221,16 +246,19 @@ test('mcp: un progetto sceglie gli strumenti di un server del computer al posto 
   const { store, project } = setup()
   const client = createMcpClient()
   context.after(() => client.closeAll())
-  const service = createMcpService({ store, client, confirm: async () => true })
+  const service = createMcpService({ store, client, confirm: async () => 'once' })
   const global = store.save({ server: stdio({ name: 'Shared', enabledTools: ['echo', 'write'] }), credentials: { env: { FAKE_TOKEN: 'tok' } } })
   store.setUse(project, [global.id])
-  const names = async () => (await service.tools(project)).tools.map((tool) => tool.name).sort()
+  const names = async () => {
+    if (!(await service.tools(project)).tools.length) return []
+    return (await service.call(project, 'shared__list_tools', {})).split('\n').filter((line) => line.startsWith('- ')).map((line) => `shared__${line.slice(2).split(/[ :]/)[0]}`).sort()
+  }
   assert.deepEqual(await names(), ['shared__echo', 'shared__write'], 'senza scelta del progetto vale quella generale')
   assert.equal(store.list(project).global[0].projectTools, null)
 
   store.setProjectTools(project, global.id, ['echo'])
   assert.deepEqual(await names(), ['shared__echo'])
-  await assert.rejects(service.call(project, 'shared__write', {}), /not available/)
+  await assert.rejects(service.call(project, 'shared__call_tool', { tool: 'write' }), /not available/)
   const listed = store.list(project).global[0]
   assert.deepEqual(listed.projectTools, ['echo'])
   assert.deepEqual(listed.effectiveTools, ['echo'])
@@ -243,32 +271,6 @@ test('mcp: un progetto sceglie gli strumenti di un server del computer al posto 
   assert.deepEqual(await names(), ['shared__echo', 'shared__write'])
   assert.equal(JSON.parse(fs.readFileSync(path.join(project, '.ow', 'mcp.json'), 'utf8')).tools, undefined)
   assert.throws(() => store.setProjectTools(project, 'nope-nope', []), /not found/)
-})
-
-test('mcp: un servizio con molti strumenti accesi si offre a richiesta (elenca e chiama), con le stesse regole di conferma', async (context) => {
-  const { store, project } = setup()
-  const client = createMcpClient()
-  context.after(() => client.closeAll())
-  const asked = []
-  const service = createMcpService({ store, client, confirm: async (request) => { asked.push(request.tool); return true }, eagerLimit: () => 2 })
-  const saved = store.save({ project, server: stdio({ name: 'Big', enabledTools: ['echo', 'write', 'big', 'fail'] }), credentials: { env: { FAKE_TOKEN: 't' } } })
-  store.trust(project, saved.id)
-  const offered = await service.tools(project)
-  assert.deepEqual(offered.tools.map((tool) => tool.name).sort(), ['big__call_tool', 'big__list_tools'], 'due strumenti al posto di quattro')
-
-  const all = await service.call(project, 'big__list_tools', {})
-  assert.match(all, /4 of 4 tools/)
-  assert.match(all, /- echo/)
-  assert.doesNotMatch(all, /- env/, "uno strumento spento non si elenca")
-  assert.match(await service.call(project, 'big__list_tools', { query: 'echo' }), /1 of 4 tools/)
-  assert.match(await service.call(project, 'big__list_tools', { tool: 'echo' }), /Parameters \(JSON schema\)/)
-  await assert.rejects(service.call(project, 'big__list_tools', { tool: 'env' }), /No tool named/)
-
-  assert.ok((await service.call(project, 'big__call_tool', { tool: 'echo', arguments: { text: 'ciao' } })).includes('ciao'))
-  assert.deepEqual(asked, [], 'echo si dichiara di sola lettura: nessuna conferma')
-  await service.call(project, 'big__call_tool', { tool: 'write', arguments: { value: 'x' } })
-  assert.deepEqual(asked, ['write'], 'uno strumento che può modificare chiede conferma anche dal "call_tool"')
-  await assert.rejects(service.call(project, 'big__call_tool', { tool: 'env', arguments: {} }), /not available/, 'uno strumento non acceso non si chiama')
 })
 
 test('servizi: quelli del computer valgono in ogni progetto salvo quelli spenti, e il sotto-progetto può riaccendere', (t) => {
@@ -287,4 +289,15 @@ test('servizi: quelli del computer valgono in ogni progetto salvo quelli spenti,
   store.setUse(inner, [one.id, two.id])
   assert.deepEqual(store.list(inner).use, [one.id, two.id])
   assert.deepEqual(store.active(outer).map((entry) => entry.server.id), [two.id])
+})
+
+test('mcp: «sempre» e «mai» per un server del computer valgono nel progetto in cui si sono scelti', () => {
+  const { store, project } = setup()
+  const other = path.join(project, '..', 'altro')
+  const saved = store.save({ server: stdio({ name: 'Shared' }) })
+  const shown = (directory) => store.list(directory).global[0].permission
+  store.setPermission(project, `g:${saved.id}`, launchHash(saved), 'never')
+  assert.equal(shown(project), 'never')
+  assert.equal(shown(other), 'ask')
+  assert.equal(shown(null), 'ask')
 })
