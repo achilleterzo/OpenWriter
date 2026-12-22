@@ -94,3 +94,10 @@ test('memoria: le proposte in attesa hanno un tetto e non tolgono posto alle voc
   store.add({ text: 'voce valida' })
   assert.equal(store.list().filter((entry) => !entry.status).length, 1)
 })
+
+test('ricerca della Home: unendo domanda e sinonimi le decisioni superate restano in fondo anche se più pertinenti', () => {
+  const { mergeSearches } = require('../electron/search-merge.cjs')
+  const hit = (file, relevance, extra = {}) => ({ project: 'p', file, startLine: 1, relevance, ...extra })
+  const merged = mergeSearches([{ term: 'a', original: true, results: [hit('old.md', 0.95, { outdated: { state: 'superseded' } }), hit('new.md', 0.5)] }, { term: 'b', original: false, results: [hit('other.md', 0.9)] }])
+  assert.deepEqual(merged.map((entry) => entry.file), ['other.md', 'new.md', 'old.md'])
+})

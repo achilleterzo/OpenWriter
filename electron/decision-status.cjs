@@ -4,7 +4,7 @@ const path = require('node:path')
 /**
  * Le decisioni (ADR) non più valide. Un documento in una cartella segnata `adr` dichiara il suo stato nell'intestazione: `Status: …` (o `Stato: …`,
  * anche nel front matter) oppure un titolo "Status" con lo stato sotto. Una decisione superata o deprecata resta dov'è e si trova ancora: nelle
- * ricerche dell'assistente e degli agenti è segnalata e va in fondo.
+ * ricerche (dell'assistente, degli agenti e della Home) è segnalata e va in fondo.
  */
 const HEADER_LINES = 40
 const HEADER_BYTES = 8192
