@@ -1743,5 +1743,12 @@
   "Every service call": "Cada chamada a serviços",
   "A message for each call to a service (MCP), with its parameters. Useful for debugging; it can be a lot.": "Uma mensagem por cada chamada a um serviço (MCP), com os seus parâmetros. Útil para depurar; podem ser muitas.",
   "Sent with the next message only. Pin it to keep it in the context.": "Enviado apenas com a próxima mensagem. Fixe (pin) para mantê-lo no contexto.",
-  "Attach to the next message": "Anexar à próxima mensagem"
+  "Attach to the next message": "Anexar à próxima mensagem",
+  "Changed outside OpenWriter. The document was updated: blocks changed {count}.": "Alterado fora do OpenWriter. O documento foi atualizado: blocos alterados {count}.",
+  "Changed outside OpenWriter. The document was updated.": "Alterado fora do OpenWriter. O documento foi atualizado.",
+  "Changed outside OpenWriter. Changes merged and marked for review: {count} (in conflict with your edits: {conflicts}).": "Alterado fora do OpenWriter. Alterações mescladas e marcadas para revisão: {count} (em conflito com as suas: {conflicts}).",
+  "Changed outside OpenWriter. Changes merged and marked for review: {count}.": "Alterado fora do OpenWriter. Alterações mescladas e marcadas para revisão: {count}.",
+  "Changed outside OpenWriter. Your unsaved edits were kept: saving keeps the outside version in the history.": "Alterado fora do OpenWriter. Suas alterações não salvas foram mantidas: ao salvar, a versão externa fica no histórico.",
+  "Changed outside OpenWriter, but it could not be re-read: {error}": "Alterado fora do OpenWriter, mas não foi possível relê-lo: {error}",
+  "\"{title}\" was changed outside OpenWriter but could not be re-read: {error}": "«{title}» foi alterado fora do OpenWriter, mas não foi possível relê-lo: {error}"
 }
