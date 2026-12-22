@@ -17,7 +17,7 @@ OpenWriter already has an MCP **server** (`electron/mcp-server.cjs`, hand-writte
 | Scope          | Servers are **global** (active in every project, which can switch off the ones it does not need) or **of a project** (defined in its `.ow`). |
 | Project servers | Configuration in `.ow`, secrets never there. A sub-project inherits those of its parents; on a name clash the nearest project wins. |
 | Trust          | A server defined by a project (so one that arrives with a copied or cloned project) never starts before the user confirms it, showing the full command or address; a new confirmation is asked whenever it changes. |
-| Confirmation   | Ask before a call when the tool is not declared read-only (`readOnlyHint`), and always when the server is set to "ask every time" (the default for a tool that declares nothing). |
+| Permission     | The first use of a service asks: only this time, this session, always, never (off until changed in the settings); always and never are per project. A service set to "ask every time" asks at every call. |
 | First version  | stdio and HTTP (Streamable HTTP) servers with a token or key, or with OAuth sign-in (the user's own OAuth client). The older SSE transport comes later. |
 | Where it lives | Settings → Services (global) and the project settings → Services tab; the tools reach the model as `service__tool`, through the same text protocol or native tool calls as the app's own tools. |
 
@@ -39,11 +39,11 @@ OpenWriter already has an MCP **server** (`electron/mcp-server.cjs`, hand-writte
 
 ## Phase 2: the assistant uses them
 
-- [x] The tools of the connected servers are offered to the model as `service__tool` (the service name reduced to letters and digits, at most 64 characters in all), with the server's JSON schema passed as it is to the providers with native tool calls (a schema over 6000 characters is replaced by a plain object), and described in the text of the prompt for the others. They are not a group of `TOOL_DEFINITIONS` (the list is dynamic): `toolSchemas` and `toolsPrompt` take `mcpTools`, and the chat asks `mcp:tools` at each request. A service that is switched on but cannot be used (not confirmed, credentials missing, it fails to start) is named in the prompt, so the model tells the user instead of inventing.
+- [x] Each connected service is offered to the model as a namespace with `service__list_tools` and `service__call_tool`: its tools are loaded on demand. `toolSchemas` and `toolsPrompt` take `mcpTools`, and the chat asks `mcp:tools` at each request. A service that is switched on but cannot be used (not confirmed, credentials missing, it fails to start, turned off) is named in the prompt, so the model tells the user instead of inventing.
 - [x] `createToolRunner` routes those names to `callMcp` and puts in front of every result a warning that the content is untrusted, like `WEB_WARNING` for browsing.
-- [x] Confirmation before a call when the tool is not declared read-only (`readOnlyHint`), and always when the server is set to "ask every time": a native dialog of the main process (so the renderer cannot skip it) with service, tool and the arguments in full, which is what shows which ability a gateway server (such as the WordPress adapter) is about to run. A refusal reaches the model as an error that says not to insist.
+- [x] Permission per service before a call (see the table): a native dialog of the main process, so the renderer cannot skip it, with service, tool and the start of the arguments. A refusal reaches the model as an error that says not to insist. "Always" lets every switched-on tool of the service run without asking, also the ones that change things.
 - [ ] A queued task (see the assistant's queue) that reaches a tool needing confirmation stops there and says so in its pill, instead of waiting for a dialog nobody is looking at. Today the dialog just waits.
-- [x] Limits: at most 30 tools per server, only the ones the user switched on (none at the start), results cut at 20000 characters.
+- [x] Limits: only the tools the user switched on (none at the start), results cut at 20000 characters.
 
 ## Phase 3: interface
 
@@ -65,12 +65,12 @@ OpenWriter already has an MCP **server** (`electron/mcp-server.cjs`, hand-writte
 - [ ] A stdio server starts on first use (tested) and its process is gone when the app quits (the app closes the connections on `before-quit`; no orphans on Windows still to be checked by hand).
 - [x] A server that crashes or times out gives the assistant a clear error and does not block the conversation (tested for a server that exits at once; the others still work).
 - [~] Tokens never appear in logs, in `ai-diagnostics.log` or in the project files; they are stored encrypted (tested for the project file and the secrets file; nothing is logged but the connection key; the last stderr lines of a server that fails to start are shown in the error, so they could include what the server printed).
-- [x] A write tool without `readOnlyHint` always asks; a read-only one does not (tested).
+- [x] The first use of a service asks, whatever the tool; once, session, always and never behave as described (tested).
 - [~] Tool results are marked as untrusted and the prompt says to treat them as data (done; how well a model obeys it is not tested).
 - [x] With the server switched off for a project, its tools are not offered to the model (tested: only used servers and switched-on tools are offered).
 - [x] A server defined in a project that was just copied or cloned does not start until confirmed, and asks again if its command or address changes (tested).
 - [x] A project copied without its credentials still opens: the server shows as "missing credentials" and does not start (tested).
-- [~] A server with many tools does not overflow the context (the allow-list is tested; the limit of 30 tools and the size cap of schemas are in the code, not tested).
+- [~] A server with many tools does not overflow the context (the allow-list is tested; loading on demand is tested; the size cap of schemas is in the code, not tested).
 - [ ] Works with a provider with native tool calls and with one without (both paths are written; neither tried with a real model).
 - [x] Checked what the CLI providers (Claude, Codex) see (2026-11-13): the app's tools reach them only as text in the prompt (`<tool_call>` blocks that the app runs), so MCP client tools can use the same path, with its lower reliability. Codex already ignores the user's configuration (`--ignore-user-config`, no shell, apps or browser). Claude used to inherit the user's MCP servers, skills and slash commands (on a machine where Claude is connected to the OpenWriter MCP server, the model could have called it directly, skipping the app's confirmations): it now starts with `--strict-mcp-config` and an empty MCP config file, and `--disable-slash-commands` (`claudeIsolationArgs`, tested in `tests/ai-providers.test.cjs`; the start event shows no MCP servers, skills or commands). `--bare` is not an option: it drops the OAuth login.
 - [x] Lint, unit tests and the build pass (2026-11-13).

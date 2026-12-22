@@ -10,7 +10,8 @@ Where things are kept:
 - servers of a project, which global ones it has switched off (all the others are used, so a service added to the computer is active everywhere; `on` turns back on in a sub-project what an enclosing one switched off) and, optionally, which tools of a global one the project switches on instead of the general selection: `<project>/.ow/mcp.json` (`{ servers, off, on, tools }`, `tools` being `{ serverId: [toolName] }`, the nearest project winning), configuration only, never credentials;
 - credentials (environment variables of a program, headers of a web address): one blob per server, encrypted with `safeStorage`, in `mcp-secrets.json`, tied to the server id. A project copied to another computer therefore still opens, and its servers show as "credentials missing";
 - last outcome of each connection: `mcp-status.json` (`{ ok, at, error?, tools }` per server id), so the settings show the tools already read and whether the server answers; `setStatus(id, { tools?, error? })` writes it (on failure the known tools are kept) and `list` returns it as `status` on each server;
-- trust: `mcp-trust.json`, outside the project: for each project and server, the hash of what the user confirmed.
+- trust: `mcp-trust.json`, outside the project: for each project and server, the hash of what the user confirmed;
+- permission to use a server, per project: `mcp-permissions.json`, on the computer and never in the project: `always` (dropped if what starts the server changes) or `never`; without an entry the user is asked at the first use in that project (a moved project asks again). `permission(project, key, hash)` / `setPermission(project, key, hash, value)`; `list(project)` returns it as `permission` on each server.
 
 `createMcpServersStore({ directory, secrets, getChain })` (`secrets`: `available`, `encrypt`, `decrypt`; `getChain(project)`: the folders of the projects that apply, outermost first):
 
