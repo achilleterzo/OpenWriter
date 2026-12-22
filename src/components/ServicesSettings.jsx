@@ -100,7 +100,7 @@ function ServerForm({ server, directory, secureStorage, onCancel, onSaved }) {
       )}
       {type === 'http' && auth === 'oauth' && (
         <div className="grid gap-3">
-          <p className="text-xs leading-5 text-slate-500">{t('Create an OAuth client of type “Desktop app” with the service provider (for Google, in the Cloud console, enabling the APIs of the service) and paste its ID and secret here: the service does not register clients by itself. Then use “Sign in” on the service card.')}</p>
+          <p className="text-xs leading-5 text-slate-500">{t('Needs a “Desktop app” OAuth client from the provider. Then use “Sign in”.')}</p>
           <label className="grid gap-1 text-sm text-slate-300">{t('Client ID')}
             <input className={`${field} font-mono`} value={clientId} required autoComplete="off" onChange={(event) => setClientId(event.target.value)} />
           </label>
@@ -110,7 +110,6 @@ function ServerForm({ server, directory, secureStorage, onCancel, onSaved }) {
           <label className="grid gap-1 text-sm text-slate-300">{t('Scopes, one per line')}
             <textarea className={`${field} font-mono`} rows={3} value={scopes} placeholder="https://www.googleapis.com/auth/documents.readonly" onChange={(event) => setScopes(event.target.value)} />
           </label>
-          <p className="text-xs leading-5 text-slate-500">{t('Start with read-only scopes: what you grant here is what the service can do for the assistant.')}</p>
         </div>
       )}
       {!(type === 'http' && auth === 'oauth') && <fieldset className="grid gap-2">
@@ -152,11 +151,6 @@ function ToolPicker({ server, directory, projectLevel = false, onChanged }) {
   const needle = filter.trim().toLowerCase()
   const shown = needle ? tools.filter((tool) => `${tool.name} ${tool.description}`.toLowerCase().includes(needle)) : tools
 
-  async function revoke(name) {
-    setError('')
-    try { await electronAPI.mcp.revokeTool(directory, server.id, name); onChanged() } catch (reason) { setError(reason.message) }
-  }
-
   async function save(next) {
     setError('')
     try {
@@ -192,7 +186,6 @@ function ToolPicker({ server, directory, projectLevel = false, onChanged }) {
       {server.status && !server.status.ok && <p className="flex items-start gap-2 text-xs leading-5 text-amber-300"><AlertTriangle size={14} className="mt-0.5 shrink-0" /> {t('The service does not answer: {error}', { error: server.status.error || '' })}</p>}
       {tools.length > 0 && (
         <>
-          <p className="text-xs leading-5 text-slate-500">{t('The assistant sees them as “{prefix}__tool”.', { prefix: server.slug })}</p>
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative min-w-48 flex-1">
               <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
@@ -208,8 +201,7 @@ function ToolPicker({ server, directory, projectLevel = false, onChanged }) {
                 <Switch checked={enabled.has(tool.name)} disabled={locked} onChange={(value) => toggle(tool.name, value)} label={tool.name} />
                 <span className="min-w-0">
                   <span className="font-mono text-slate-200"><span className="text-slate-500">{server.slug}__</span>{tool.name}</span>
-                  <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] ${tool.readOnly ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{tool.readOnly ? t('only reads') : (server.allowedTools || []).includes(tool.name) ? t('may change things: always allowed') : t('may change things: asks first')}</span>
-                  {(server.allowedTools || []).includes(tool.name) && <button type="button" className="ml-2 text-[11px] text-slate-400 underline hover:text-slate-100" onClick={() => revoke(tool.name)}>{t('Ask again')}</button>}
+                  <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] ${tool.readOnly ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>{tool.readOnly ? t('only reads') : t('may change things')}</span>
                   {tool.description && <span className="mt-0.5 block text-xs leading-5 text-slate-400">{tool.description}</span>}
                 </span>
               </li>
@@ -235,7 +227,7 @@ function statusLine(server, checking, untrusted) {
 }
 const TONES = { ok: 'bg-emerald-400', bad: 'bg-red-400', warn: 'bg-amber-400', idle: 'bg-slate-500' }
 
-function ServerCard({ server, directory, secureStorage, toolLimit, used, onUse, onChanged }) {
+function ServerCard({ server, directory, secureStorage, used, onUse, onChanged }) {
   const dialogs = useDialogs()
   const [editing, setEditing] = useState(false)
   const [picking, setPicking] = useState(false)
@@ -257,6 +249,9 @@ function ServerCard({ server, directory, secureStorage, toolLimit, used, onUse, 
   async function trust() {
     try { await electronAPI.mcp.trustServer(directory, server.id); onChanged() } catch (reason) { setError(reason.message) }
   }
+  async function setPermission(value) {
+    try { await electronAPI.mcp.setPermission(directory, server.id, value); onChanged() } catch (reason) { setError(reason.message) }
+  }
   async function signIn() {
     setSigning(true)
     setError('')
@@ -275,8 +270,6 @@ function ServerCard({ server, directory, secureStorage, toolLimit, used, onUse, 
   // Nel progetto, per un servizio del computer, vale la scelta del progetto se c'è.
   const projectLevel = server.scope === 'global' && Boolean(directory)
   const toolCount = (server.effectiveTools || server.enabledTools).length
-  // Un servizio acceso nel progetto ma senza strumenti accesi non dà nulla all'assistente: lo si dice, invece di tacere.
-  const silent = onUse ? used && !toolCount : false
   return (
     <div className="grid gap-3 rounded-lg border border-slate-800 bg-slate-950/50 p-4">
       <div className="flex flex-wrap items-start gap-3">
@@ -286,11 +279,8 @@ function ServerCard({ server, directory, secureStorage, toolLimit, used, onUse, 
           <p className="break-all font-mono text-xs text-slate-400">{server.type === 'stdio' ? [server.command, ...server.args].join(' ') : server.url}</p>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
             <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`inline-block h-2 w-2 rounded-full ${TONES[status.tone]}`} /> <span className={status.tone === 'bad' ? 'text-red-300' : undefined}>{status.text}</span></span>
-            <span>· {toolCount ? t('{count} tools on', { count: toolCount }) : projectLevel ? t('No tool is on yet: open “Tools” and switch some on.') : t('No tool is on yet: open “Edit” and switch some on.')}{projectLevel && server.projectTools ? ` (${t('chosen by this project')})` : ''}</span>
-            <span className="font-mono">· {server.slug}__…</span>
+            <span>· {toolCount ? t('{count} tools on', { count: toolCount }) : <span className="text-amber-300">{t('No tool is on')}</span>}{projectLevel && server.projectTools ? ` (${t('chosen by this project')})` : ''}</span>
           </p>
-          {silent && <p className="mt-1 text-xs text-amber-300">{t('Used in this project, but no tool is on: the assistant sees nothing of this service.')}</p>}
-          {onUse && !used && <p className="mt-1 text-xs text-slate-500">{t('Not used in this project: the assistant does not see this service until you switch it on.')}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {reachable && <button type="button" aria-label={t('Check the service')} title={t('Check the service')} className={smallButton} disabled={checking} onClick={check}><RefreshCw size={13} className={checking ? 'animate-spin' : undefined} /></button>}
@@ -299,6 +289,15 @@ function ServerCard({ server, directory, secureStorage, toolLimit, used, onUse, 
           {editable && <button type="button" aria-label={t('Remove')} title={t('Remove')} className={smallButton} onClick={remove}><Trash2 size={13} /></button>}
         </div>
       </div>
+      {directory && !untrusted && (
+        <label className="flex flex-wrap items-center gap-2 text-sm text-slate-300">{t('Permission')}
+          <select className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none focus:border-accent-500" value={server.alwaysAsk && server.permission !== 'never' ? 'ask' : server.permission} onChange={(event) => setPermission(event.target.value)}>
+            <option value="ask">{server.alwaysAsk ? t('Ask every time') : t('Ask on first use')}</option>
+            {!server.alwaysAsk && <option value="always">{t('Always')}</option>}
+            <option value="never">{t('Never (off)')}</option>
+          </select>
+        </label>
+      )}
       {server.auth === 'oauth' && !untrusted && (
         <div className="flex flex-wrap items-center gap-3 text-sm text-slate-300">
           <span>{server.signedIn ? t('Signed in') : t('Not signed in')}</span>
@@ -308,7 +307,7 @@ function ServerCard({ server, directory, secureStorage, toolLimit, used, onUse, 
       )}
       {untrusted && (
         <div className="grid gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100">
-          <p className="flex items-start gap-2"><AlertTriangle size={15} className="mt-0.5 shrink-0" /> {server.type === 'stdio' ? t('This project asks to run this program on your computer, with your permissions. Check the command above before confirming. It will not start until you do, and you will be asked again if it changes.') : t('This project asks to connect to this address. Check it before confirming. It will not be used until you do, and you will be asked again if it changes.')}</p>
+          <p className="flex items-start gap-2"><AlertTriangle size={15} className="mt-0.5 shrink-0" /> {server.type === 'stdio' ? t('This project asks to run this program on your computer. Check the command before confirming.') : t('This project asks to connect to this address. Check it before confirming.')}</p>
           <div><button type="button" className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-medium text-slate-950 hover:bg-amber-400" onClick={trust}><ShieldCheck size={14} /> {t('I trust it: allow')}</button></div>
         </div>
       )}
@@ -348,8 +347,8 @@ export default function ServicesSettings({ project }) {
     <div className="grid grid-cols-1 gap-6">
       <section className="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-6">
         <p className="max-w-2xl text-sm leading-6 text-slate-400">{project
-          ? t('Services are external programs or sites (MCP servers) whose tools the assistant can use, for example to work on documents that live in the cloud. The services of this computer are active here: switch off those this project does not need, and add the ones that belong to this project only.')
-          : t('Services are external programs or sites (MCP servers) whose tools the assistant can use, for example to work on documents that live in the cloud. Add them here; they are active in every project, which can switch off those it does not need. The assistant sees only the tools you switch on, and asks you before a tool that may change something.')}</p>
+          ? t('External tools for the assistant (MCP servers). Switch off what this project does not need.')
+          : t('External tools for the assistant (MCP servers), active in every project.')}</p>
         {error && <p className="text-sm text-red-400">{error}</p>}
       </section>
 
@@ -357,13 +356,13 @@ export default function ServicesSettings({ project }) {
         <section className="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-6">
           <h2 className="text-lg font-semibold">{t('Services of this computer')}</h2>
           {data.global.length === 0 && <p className="text-sm text-slate-400">{t('There are none yet: add them in the general settings, “Services”.')}</p>}
-          {data.global.map((server) => <ServerCard key={server.id} server={server} directory={project} secureStorage={data.secureStorage} toolLimit={data.toolLimit} used={used.has(server.id)} onUse={(on) => toggleUse(server.id, on)} onChanged={load} />)}
+          {data.global.map((server) => <ServerCard key={server.id} server={server} directory={project} secureStorage={data.secureStorage} used={used.has(server.id)} onUse={(on) => toggleUse(server.id, on)} onChanged={load} />)}
         </section>
       )}
 
       <section className="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-6">
         <h2 className="text-lg font-semibold">{project ? t('Services of this project') : t('Services')}</h2>
-        {(project ? data.project : data.global).map((server) => <ServerCard key={server.id} server={server} directory={project} secureStorage={data.secureStorage} toolLimit={data.toolLimit} onChanged={load} />)}
+        {(project ? data.project : data.global).map((server) => <ServerCard key={server.id} server={server} directory={project} secureStorage={data.secureStorage} onChanged={load} />)}
         {!(project ? data.project : data.global).length && !adding && <p className="text-sm text-slate-400">{t('No services yet.')}</p>}
         {adding
           ? <ServerForm directory={project || null} secureStorage={data.secureStorage} onCancel={() => setAdding(false)} onSaved={finish} />
