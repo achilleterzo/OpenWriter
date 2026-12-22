@@ -348,8 +348,8 @@ export default function ServicesSettings({ project }) {
     <div className="grid grid-cols-1 gap-6">
       <section className="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-6">
         <p className="max-w-2xl text-sm leading-6 text-slate-400">{project
-          ? t('Services are external programs or sites (MCP servers) whose tools the assistant can use, for example to work on documents that live in the cloud. Choose which of the services of this computer this project uses, and add the ones that belong to this project only.')
-          : t('Services are external programs or sites (MCP servers) whose tools the assistant can use, for example to work on documents that live in the cloud. Add them here; each project chooses which ones to use. The assistant sees only the tools you switch on, and asks you before a tool that may change something.')}</p>
+          ? t('Services are external programs or sites (MCP servers) whose tools the assistant can use, for example to work on documents that live in the cloud. The services of this computer are active here: switch off those this project does not need, and add the ones that belong to this project only.')
+          : t('Services are external programs or sites (MCP servers) whose tools the assistant can use, for example to work on documents that live in the cloud. Add them here; they are active in every project, which can switch off those it does not need. The assistant sees only the tools you switch on, and asks you before a tool that may change something.')}</p>
         {error && <p className="text-sm text-red-400">{error}</p>}
       </section>
 
