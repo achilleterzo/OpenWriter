@@ -79,12 +79,6 @@ export default function AssistantToolsSettings() {
             {[...new Set([5, 8, 10, 15, 20, 30, 50, settings.maxToolSteps])].sort((left, right) => left - right).map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
-        <label className="flex items-start justify-between gap-3 text-sm text-slate-300">
-          <span>{t('Tools of a service offered in full')}<span className="block text-xs text-slate-500">{t('A service with more tools switched on than this is not sent tool by tool in every message: the assistant lists them when it needs one, which saves space for the conversation.')}</span></span>
-          <select className={selectClass} value={settings.mcpEagerTools || 15} onChange={(event) => persist({ ...settings, mcpEagerTools: Number(event.target.value) })}>
-            {[...new Set([5, 10, 15, 20, 30, settings.mcpEagerTools || 15])].sort((left, right) => left - right).map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-        </label>
         <div className="grid gap-2 text-sm text-slate-300">
           <SwitchRow checked={Boolean(settings.autoContinue)} onChange={(value) => persist({ ...settings, autoContinue: value })} label={t('Continue automatically after a countdown')} help={t('When the step limit is reached, the assistant continues by itself after the countdown, so unattended work does not stay waiting for you. Click the question to stop the countdown.')} />
           {settings.autoContinue && (

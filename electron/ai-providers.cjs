@@ -427,8 +427,6 @@ function normalizeSettings(settings = {}) {
     // Al limite di passaggi, continuare da soli dopo un conto alla rovescia (utile se ci si assenta).
     autoContinue: settings.autoContinue === true,
     autoContinueSeconds: Math.min(300, Math.max(5, Math.round(Number(settings.autoContinueSeconds)) || 20)),
-    // Fino a quanti strumenti un servizio MCP si offre per intero; oltre, l'assistente li elenca a richiesta.
-    mcpEagerTools: Math.min(30, Math.max(1, Math.round(Number(settings.mcpEagerTools)) || 15)),
     // Canali di notifica (toast) accendibili per il debug; spenti, i fatti restano solo nel terminale. mcpErrors: chiamate a servizi MCP fallite; mcpCalls: ogni chiamata.
     noticeChannels: { mcpErrors: settings.noticeChannels?.mcpErrors === true, mcpCalls: settings.noticeChannels?.mcpCalls === true },
     maxToolSteps: Math.min(50, Math.max(1, Math.round(Number(settings.maxToolSteps)) || 30)),
