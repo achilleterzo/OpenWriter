@@ -14,7 +14,7 @@ OpenWriter already has an MCP **server** (`electron/mcp-server.cjs`, hand-writte
 | Topic          | Choice                                                                                        |
 | -------------- | --------------------------------------------------------------------------------------------- |
 | Implementation | Official SDK `@modelcontextprotocol/sdk` (stdio and HTTP transports, OAuth client for later). |
-| Scope          | Servers are **global** (each project chooses which ones to use) or **of a project** (defined in its `.ow`). |
+| Scope          | Servers are **global** (active in every project, which can switch off the ones it does not need) or **of a project** (defined in its `.ow`). |
 | Project servers | Configuration in `.ow`, secrets never there. A sub-project inherits those of its parents; on a name clash the nearest project wins. |
 | Trust          | A server defined by a project (so one that arrives with a copied or cloned project) never starts before the user confirms it, showing the full command or address; a new confirmation is asked whenever it changes. |
 | Confirmation   | Ask before a call when the tool is not declared read-only (`readOnlyHint`), and always when the server is set to "ask every time" (the default for a tool that declares nothing). |

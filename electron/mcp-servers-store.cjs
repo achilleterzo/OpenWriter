@@ -3,7 +3,8 @@
  *
  * Dove sta cosa:
  *  - server globali: `mcp-servers.json` nei dati dell'app, sul computer;
- *  - server di un progetto: `<progetto>/.ow/mcp.json` ({ servers, use }): solo configurazione, mai credenziali;
+ *  - server di un progetto: `<progetto>/.ow/mcp.json` ({ servers, off, on }): solo configurazione, mai credenziali. I server globali valgono in ogni
+ *    progetto salvo quelli spenti (`off`); `on` riaccende in un sotto-progetto ciò che un progetto che lo contiene ha spento;
  *  - credenziali (variabili d'ambiente e intestazioni): cifrate con safeStorage in `mcp-secrets.json`, legate all'id del server, sul computer;
  *  - fiducia: `mcp-trust.json`, fuori dal progetto: per ogni server di un progetto l'impronta di ciò che l'utente ha confermato.
  *
@@ -95,9 +96,9 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
     const data = readJson(file, {})
     return (Array.isArray(data.servers) ? data.servers : []).map(cleanServer).filter(Boolean).slice(0, MAX_SERVERS)
   }
-  const readUse = (project) => {
+  const readIds = (project, key) => {
     const data = readJson(projectFile(project), {})
-    return [...new Set((Array.isArray(data.use) ? data.use : []).map((item) => String(item)))].slice(0, MAX_SERVERS)
+    return [...new Set((Array.isArray(data[key]) ? data[key] : []).map((item) => String(item)))].slice(0, MAX_SERVERS)
   }
   // Gli strumenti che il progetto sceglie per un server del computer, al posto della selezione generale: { idServer: [nome] }.
   const readTools = (project) => {
@@ -111,8 +112,9 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
   // La scelta del progetto più vicino vince su quella dei progetti che lo contengono.
   const toolsFor = (project) => Object.assign({}, ...getChain(project).map(readTools))
   const writeProject = (project, patch) => {
-    const next = { servers: readServers(projectFile(project)), use: readUse(project), tools: readTools(project), ...patch }
+    const next = { servers: readServers(projectFile(project)), off: readIds(project, 'off'), on: readIds(project, 'on'), tools: readTools(project), ...patch }
     if (!Object.keys(next.tools).length) delete next.tools
+    if (!next.on.length) delete next.on
     fs.mkdirSync(path.dirname(projectFile(project)), { recursive: true })
     writeFileAtomic(projectFile(project), `${JSON.stringify(next, null, 2)}\n`)
   }
@@ -156,7 +158,19 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
     }
     return [...found.values()]
   }
-  const usedGlobalIds = (project) => [...new Set(getChain(project).flatMap(readUse))]
+  // I server globali spenti per una catena di progetti: la scelta del più vicino vince.
+  const offIn = (chain) => {
+    const off = new Set()
+    for (const origin of chain) {
+      for (const id of readIds(origin, 'off')) off.add(id)
+      for (const id of readIds(origin, 'on')) off.delete(id)
+    }
+    return off
+  }
+  const usedGlobalIds = (project) => {
+    const off = offIn(getChain(project))
+    return readServers(globalFile).map((server) => server.id).filter((id) => !off.has(id))
+  }
 
   const allowedOf = (key, hash) => {
     const saved = readJson(allowedFile, {})[key]
@@ -313,10 +327,12 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
       return true
     },
 
-    /** Quali server globali usa il progetto. */
+    /** Quali server globali usa il progetto: si ricordano quelli tolti, così uno aggiunto poi al computer vale da subito anche qui. */
     setUse(project, ids) {
-      const known = new Set(readServers(globalFile).map((server) => server.id))
-      writeProject(project, { use: [...new Set((Array.isArray(ids) ? ids : []).map(String).filter((id) => known.has(id)))] })
+      const known = readServers(globalFile).map((server) => server.id)
+      const wanted = new Set((Array.isArray(ids) ? ids : []).map(String))
+      const inherited = offIn(getChain(project).filter((origin) => path.resolve(origin) !== path.resolve(project)))
+      writeProject(project, { off: known.filter((id) => !wanted.has(id)), on: known.filter((id) => wanted.has(id) && inherited.has(id)) })
     },
 
     /** L'utente ha visto comando o indirizzo per intero e conferma: vale finché l'impronta non cambia. */

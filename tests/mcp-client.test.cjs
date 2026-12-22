@@ -73,11 +73,11 @@ test('mcp: un sotto-progetto eredita i server del padre; sul nome uguale vince i
   assert.equal(list.find((server) => server.name === 'Wiki').inherited, true)
 })
 
-test('mcp: ogni progetto sceglie quali server globali usare', () => {
+test('mcp: i server globali valgono nel progetto finché non li si spegne', () => {
   const { store, project } = setup()
   const one = store.save({ server: stdio({ name: 'One' }) })
   const two = store.save({ server: stdio({ name: 'Two' }) })
-  assert.equal(store.active(project).length, 0)
+  assert.deepEqual(store.active(project).map((entry) => entry.server.name), ['One', 'Two'])
   store.setUse(project, [one.id, 'sconosciuto'])
   assert.deepEqual(store.active(project).map((entry) => entry.server.name), ['One'])
   assert.deepEqual(store.list(project).use, [one.id])
@@ -269,4 +269,22 @@ test('mcp: un servizio con molti strumenti accesi si offre a richiesta (elenca e
   await service.call(project, 'big__call_tool', { tool: 'write', arguments: { value: 'x' } })
   assert.deepEqual(asked, ['write'], 'uno strumento che può modificare chiede conferma anche dal "call_tool"')
   await assert.rejects(service.call(project, 'big__call_tool', { tool: 'env', arguments: {} }), /not available/, 'uno strumento non acceso non si chiama')
+})
+
+test('servizi: quelli del computer valgono in ogni progetto salvo quelli spenti, e il sotto-progetto può riaccendere', (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-off-'))
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }))
+  const outer = path.join(base, 'p')
+  const inner = path.join(outer, 'sub')
+  fs.mkdirSync(inner, { recursive: true })
+  const store = createMcpServersStore({ directory: path.join(base, 'data'), secrets: { available: () => false }, getChain: (project) => (project === inner ? [outer, inner] : [project]) })
+  const one = store.save({ server: { name: 'Uno', type: 'http', url: 'https://uno.example/mcp' } })
+  assert.deepEqual(store.list(outer).use, [one.id])
+  store.setUse(outer, [])
+  const two = store.save({ server: { name: 'Due', type: 'http', url: 'https://due.example/mcp' } })
+  assert.deepEqual(store.list(outer).use, [two.id], 'uno aggiunto dopo è attivo; quello spento resta spento')
+  assert.deepEqual(store.list(inner).use, [two.id])
+  store.setUse(inner, [one.id, two.id])
+  assert.deepEqual(store.list(inner).use, [one.id, two.id])
+  assert.deepEqual(store.active(outer).map((entry) => entry.server.id), [two.id])
 })
