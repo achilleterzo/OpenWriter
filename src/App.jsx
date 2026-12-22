@@ -214,6 +214,7 @@ export default function App() {
   // Cambia quando le modifiche dell'assistente da rivedere vengono accettate o rifiutate: serve a ridisegnare il pulsante "Salva tutto".
   const [, setPendingTick] = useState(0)
   const [memoryVersion, setMemoryVersion] = useState(0)
+  const [memoryPending, setMemoryPending] = useState(0)
   const [historyVersion, setHistoryVersion] = useState(0)
   const [status, setStatus] = useState('')
   const [screen, setScreen] = useState(() => {
@@ -253,7 +254,8 @@ export default function App() {
   // Cambia quando l'elenco dei progetti cambia (tolto, spostato, rinominato): la Home ricarica il grafo.
   const [projectsVersion, setProjectsVersion] = useState(0)
   // Cambia lo spazio di lavoro (o i suoi membri): la Home ricarica il grafo; l'elenco dei progetti si rilegge da sé.
-  useEffect(() => (electronAPI?.onWorkspacesChanged ? electronAPI.onWorkspacesChanged(() => setProjectsVersion((value) => value + 1)) : undefined), [])
+  // La memoria globale visibile dipende dallo spazio: si rilegge anche lei.
+  useEffect(() => (electronAPI?.onWorkspacesChanged ? electronAPI.onWorkspacesChanged(() => { setProjectsVersion((value) => value + 1); setMemoryVersion((value) => value + 1) }) : undefined), [])
   const [notes, setNotes] = useState([])
   const [notesVersion, setNotesVersion] = useState(0)
   // Segnalibri del documento di contesto (ancore con nome: link `file#nome`, punti da far notare all'assistente).
@@ -733,8 +735,14 @@ export default function App() {
   // Note e segnalibri scritti da fuori (l'agente, tramite il server MCP) compaiono subito, senza riaprire il documento.
   useEffect(() => {
     if (!electronAPI?.onAnnotationsChanged || !project) return undefined
-    return electronAPI.onAnnotationsChanged(() => { setNotesVersion((value) => value + 1); setBookmarksVersion((value) => value + 1) })
+    return electronAPI.onAnnotationsChanged(() => { setNotesVersion((value) => value + 1); setBookmarksVersion((value) => value + 1); setMemoryVersion((value) => value + 1) })
   }, [project])
+
+  // Le proposte di memoria in attesa: il numero sull'icona della Memoria.
+  useEffect(() => {
+    if (!electronAPI || !project) { setMemoryPending(0); return }
+    electronAPI.listMemory().then((entries) => setMemoryPending(entries.filter((entry) => entry.status === 'proposed').length)).catch(() => setMemoryPending(0))
+  }, [project, memoryVersion])
 
   // Carattere dell'editor specifico del progetto aperto, se le sue impostazioni ne indicano uno.
   useEffect(() => {
@@ -1896,6 +1904,7 @@ export default function App() {
     <ContextMenuContext.Provider value={setContextMenu}>
       <div className="flex h-screen overflow-clip bg-slate-950 text-slate-100">
         <ActivityBar
+          badges={{ memory: memoryPending }}
           activeTab={sideTab}
           onSelect={(id) => setSideTab((current) => (current === id ? null : id))}
           onSettings={() => openSettings()}
@@ -1922,7 +1931,7 @@ export default function App() {
             {sideTab === 'bookmarks' && (editors[contextTab?.id]
               ? <BookmarksPanel tab={contextTab} editor={editors[contextTab.id]} project={workspaceRoot} bookmarks={bookmarks} activeId={activeBookmarkId} onSelect={setActiveBookmarkId} onChanged={() => setBookmarksVersion((value) => value + 1)} onStatus={setStatus} onAskAi={(text, attachment) => { setAssistantOpen(true); setChatRequest({ id: Date.now(), text, attachment }) }} onOpenBookmark={(path, name) => openLink({ kind: 'file', path, fragment: name })} />
               : <p className="px-3 py-3 text-xs text-slate-500">{t('No document open.')}</p>)}
-            {sideTab === 'memory' && <MemoryPanel project={workspaceRoot} memoryVersion={memoryVersion} activePath={contextTab?.filePath ? relativeToProject(project, contextTab.filePath) : null} onOpenFile={(relative) => openFromExplorer(`${project}/${relative}`)} onStatus={setStatus} />}
+            {sideTab === 'memory' && <MemoryPanel project={workspaceRoot} memoryVersion={memoryVersion} onChanged={() => setMemoryVersion((value) => value + 1)} activePath={contextTab?.filePath ? relativeToProject(project, contextTab.filePath) : null} onOpenFile={(relative) => openFromExplorer(`${project}/${relative}`)} onStatus={setStatus} />}
             {sideTab === 'web' && <WebReferencesPanel project={workspaceRoot} version={webRefsVersion} onOpenUrl={(url) => workspace.openBrowser(url)} onOpenFile={(file) => openFromExplorer(file)} onChanged={() => setWebRefsVersion((value) => value + 1)} onStatus={setStatus} />}
             {sideTab === 'info' && <InfoPanel tab={contextTab} editor={editors[contextTab?.id]} project={workspaceRoot} historyVersion={historyVersion} openNotes={notes.filter((note) => note.status === 'open').length} bookmarkCount={bookmarks.length} />}
             {sideTab === 'history' && (

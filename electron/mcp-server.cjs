@@ -39,6 +39,9 @@ const { outsideFolders } = require('./shared-knowledge.cjs')
 const { createWorkspacesStore } = require('./workspaces-store.cjs')
 const { isSameOrInside, samePath } = require('./path-compare.cjs')
 const { findOwners } = require('./project-owner.cjs')
+const { createCombinedMemory } = require('./global-memory.cjs')
+const { markOutdated } = require('./decision-status.cjs')
+const { createFolderMarksStore, excludedFolders, activeExclusions, searchLabel, labelledFolders, nothingLabelled, markFolder, MARKS, LABELS } = require('./folder-marks.cjs')
 const { analyzeMarkdown, markdownToPlain } = require('./markdown-plain.cjs')
 
 const SERVER_VERSION = '1.0.0'
@@ -108,6 +111,7 @@ const projectFile = createProjectFile({ getProjectPath: projectPath, getMainPath
 const notesStore = createNotesStore({ getProjectPath: projectPath, getMainPath: mainDirectory })
 const bookmarksStore = createBookmarksStore({ getProjectPath: projectPath, getMainPath: mainDirectory })
 const memoryStore = createMemoryStore({ getProjectPath: projectPath })
+const folderMarks = createFolderMarksStore({ getProjectPath: projectPath })
 const skillsStore = createSkillsStore({ getGlobalDirectory: () => path.join(dataDirectory, 'skills') })
 
 // DOCX si legge come nell'app; il PDF richiede la conversione che fa l'app (diventa un .md accanto all'originale).
@@ -129,6 +133,7 @@ const projectsStore = createProjectsStore({ filePath: () => path.join(dataDirect
 // Lo spazio di lavoro attivo (un filtro: workspaces-store.cjs) si legge dai file a ogni chiamata, così un cambio fatto nell'app vale subito per questo agente.
 // `granted`: i progetti che questo agente ha aperto da sé con open_project durante la sua vita: li vede anche se non sono membri (gli altri no, finché l'utente non li aggiunge).
 const workspacesStore = createWorkspacesStore({ directory: () => dataDirectory })
+const combinedMemory = createCombinedMemory({ project: memoryStore, dataDirectory: () => dataDirectory, workspaces: workspacesStore })
 const granted = new Set()
 // L'argomento `workspace` di search_knowledge: false (o "all") = tutti i progetti; un nome = quello spazio; non indicato = lo spazio attivo (undefined).
 const workspaceArg = (value) => (value === false || /^(false|all)$/i.test(typeof value === 'string' ? value.trim() : '') ? false : (typeof value === 'string' && value.trim() ? value.trim() : undefined))
@@ -373,7 +378,7 @@ function readChat({ id, from, limit, includeTools }) {
 const TOOLS = [
   {
     name: 'project_info',
-    description: 'Describes the OpenWriter project this server is reading: folder, how it was chosen, name, sub-projects, languages and active skills, the documents it can reach outside the project folder (linked documents and documents open in OpenWriter; any other path is refused), and the DOCUMENT THE USER HAS IN FRONT in OpenWriter (activeDocument) with the other open ones. Call it first to know where you are and what the user is working on: tools that take a "document" default to the active one.',
+    description: 'Describes the OpenWriter project this server is reading: folder, how it was chosen, name, sub-projects, languages and active skills, the documents it can reach outside the project folder (linked documents and documents open in OpenWriter; any other path is refused), the folders the user marked (markedFolders: documentation, adr = decision records, design, source = code, bibliography = source material by others to cite and not rewrite, manuscript = the work itself, sheets = reference sheets to check consistency against, or excluded: search_files and search_knowledge skip an excluded folder unless their path points into it, so search there only when the user asks) and the DOCUMENT THE USER HAS IN FRONT in OpenWriter (activeDocument) with the other open ones. Call it first to know where you are and what the user is working on: tools that take a "document" default to the active one.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     run() {
       const { path: project, source } = resolveProject()
@@ -394,6 +399,8 @@ const TOOLS = [
         ...(app ? { sessionIsCurrent: app.isOpenInApp } : {}),
         name: settings.name || path.basename(project),
         subProjects: findOwners(project).map((owner) => relativeTo(project, owner)),
+        // Le cartelle che l'utente ha segnato (tipo di riferimento, o escluse da search_files e search_knowledge).
+        markedFolders: folderMarks.list(),
         assistantLanguage: settings.ai?.language || '',
         documentLanguage: settings.ai?.documentLanguage || '',
         inheritsParentContext: settings.inherit === true,
@@ -496,6 +503,12 @@ const TOOLS = [
     run: (args) => bridgeCall('read_open_document', args),
   },
   {
+    name: 'related_documents',
+    description: 'Shows the explicit relations of a project file: the documents it links to (broken links included), the documents that link to it, what decision records declare (supersedes, superseded by, builds on) and the memory entries linked to it. Use it before changing or relying on a document, to know what else it affects. Only what is written is reported: nothing is guessed, so a document can be related in content without appearing here.',
+    inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'file path relative to the project root' } }, required: ['path'], additionalProperties: false },
+    run: ({ path: file }) => projectTools.related(text(file), { memories: memoryStore.list() }),
+  },
+  {
     name: 'search_files',
     description: 'Searches the text of the project files for a word, a phrase or a regular expression, so you read only the files that matter. By default it returns the LIST OF FILES that contain it, with the number of matches; to judge whether a file really is about the subject do not open it whole: output=lines gives the matching lines (long lines are shown around the match) (with "context" lines around them), output=count only the totals. Case-insensitive and literal unless regex=true. Searches .md, .markdown and .txt unless you give "glob" (for example "*.md, *.js", "src/**/*.js"), so it also covers code. Sub-projects included; .ow, .git, node_modules, hidden folders, binaries and files over 2 MB are skipped. It uses the unsaved text of the documents open in OpenWriter when the app is running (otherwise the files on disk). search_documents is an alias.',
     inputSchema: {
@@ -506,6 +519,7 @@ const TOOLS = [
         regex: { type: 'boolean', description: 'true to read the pattern as a regular expression (default: literal text, but a pattern with | or other regex symbols such as \\s, \\w, .* is read as a regular expression, so a|b works); false forces literal text' },
         caseSensitive: { type: 'boolean', description: 'default false' },
         path: { type: 'string', description: 'optional: folder (or file) relative to the project root' },
+        label: { type: 'string', enum: LABELS, description: 'optional: only the folders the user marked so (project_info lists them); with "source" and no glob every text file is searched, code included' },
         glob: { type: 'string', description: 'optional: file names to search, comma separated (default: .md, .markdown, .txt)' },
         output: { type: 'string', enum: ['files', 'lines', 'count'], description: 'default "files"' },
         context: { type: 'integer', minimum: 0, maximum: 5, description: 'with output=lines: lines of context around each match' },
@@ -517,7 +531,7 @@ const TOOLS = [
       // Con l'app aperta, il testo non salvato dei documenti aperti vale al posto del file su disco (altrimenti si cercherebbe in una versione vecchia).
       let overrides = []
       try { overrides = JSON.parse(await bridgeCall('dirty_documents', {})) } catch { /* app chiusa o modifiche degli agenti spente: si cerca su disco */ }
-      return projectTools.search({ overrides, pattern: args.pattern ?? args.query, regex: args.regex === undefined || args.regex === null || args.regex === '' ? undefined : isTrue(args.regex), caseSensitive: isTrue(args.caseSensitive), path: args.path, glob: args.glob, output: args.output || 'files', context: args.context, maxResults: args.maxResults })
+      return projectTools.search({ overrides, pattern: args.pattern ?? args.query, regex: args.regex === undefined || args.regex === null || args.regex === '' ? undefined : isTrue(args.regex), caseSensitive: isTrue(args.caseSensitive), path: args.path, label: args.label, glob: args.glob, output: args.output || 'files', context: args.context, maxResults: args.maxResults })
     },
   },
   {
@@ -539,7 +553,7 @@ const TOOLS = [
   {
     name: 'search_knowledge',
     description: 'Finds the PASSAGES of the documents that best deal with a subject, ranked by relevance, from the search index that OpenWriter keeps up to date. It covers the project and also what the user shares with it: the reference folders linked to the project and the user\'s OTHER PROJECTS (their paths start with "@name/", which read_document opens, read-only), so a subject may well be answered there and not in the project itself. Write a few significant words, not a sentence; accents and capitals do not matter and the last word also matches its beginnings. Each result gives file, line range and the path of its headings, plus the text around the match: read the lines with read_document startLine/endLine before relying on them. With OpenWriter open on this project it is the same search as the app\'s assistant, so it also finds passages by MEANING (synonyms, other words) when the project turned that on; without the app it matches words only (try other words or synonyms). It reflects the saved files, a few seconds behind. Use it to explore ("where do we talk about X?"); use search_files for an exact phrase, a regular expression, code files or every occurrence. Needs OpenWriter to have opened the project at least once. By default it covers the projects of the user\'s ACTIVE WORKSPACE (list_workspaces shows them); pass workspace=false to search every project instead, or workspace="name" to search one particular workspace.',
-    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'a few significant words to look for' }, workspace: { description: 'omit: the active workspace; false: every project, no workspace filter; a string: the name of the workspace to search (see list_workspaces)', anyOf: [{ type: 'boolean', enum: [false] }, { type: 'string' }] }, path: { type: 'string', description: 'optional: folder or file relative to the project root, or "@name/…" for a reference folder or another project' }, scope: { type: 'string', enum: ['all', 'project', 'others'], description: '"all" (default): the project, its reference folders and the other shared projects; "project": the project only; "others": only the reference folders and the other projects' }, maxResults: { type: 'integer', minimum: 1, maximum: 50, description: 'maximum passages (default 10)' } }, required: ['query'], additionalProperties: false },
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'a few significant words to look for' }, workspace: { description: 'omit: the active workspace; false: every project, no workspace filter; a string: the name of the workspace to search (see list_workspaces)', anyOf: [{ type: 'boolean', enum: [false] }, { type: 'string' }] }, path: { type: 'string', description: 'optional: folder or file relative to the project root, or "@name/…" for a reference folder or another project' }, label: { type: 'string', enum: LABELS, description: 'optional: only the folders the user marked so (project_info lists them), in the project and in the shared ones; code is not indexed, so for "source" use search_files' }, scope: { type: 'string', enum: ['all', 'project', 'others'], description: '"all" (default): the project, its reference folders and the other shared projects; "project": the project only; "others": only the reference folders and the other projects' }, maxResults: { type: 'integer', minimum: 1, maximum: 50, description: 'maximum passages (default 10)' } }, required: ['query'], additionalProperties: false },
     async run(rawArgs) {
       // Lo spazio di lavoro scelto dall'agente: un nome sconosciuto è un errore chiaro (con l'elenco), uguale con o senza l'app.
       const workspace = workspaceArg(rawArgs.workspace)
@@ -559,28 +573,39 @@ const TOOLS = [
       const asked = String(args.scope || '').toLowerCase()
       const scope = asked === 'project' ? 'project' : (asked === 'others' || asked === 'references') ? 'others' : 'all'
       const projectSource = project ? { key: projectKey(project), prefix: '' } : null
-      const otherSources = () => outsideSources({ workspace }).map((item) => ({ key: projectKey(item.path), name: item.name }))
+      const otherSources = () => outsideSources({ workspace }).map((item) => ({ key: projectKey(item.path), name: item.name, root: item.path }))
       let sources
       let folder = ''
       if (given.startsWith('@')) {
         const outside = outsideRoot(given)
-        sources = [{ key: projectKey(outside.root), name: outside.name }]
+        sources = [{ key: projectKey(outside.root), name: outside.name, root: outside.root }]
         folder = outside.relative
       } else {
         if (given && given !== '.') { if (!project) throw new Error('A path of the project needs a project: use "@name/…" or leave the path out'); folder = path.relative(project, projectPathInside(given)).split(path.sep).join('/') }
         sources = folder ? [projectSource] : [...(scope === 'others' || !projectSource ? [] : [projectSource]), ...(scope === 'project' ? [] : otherSources())]
       }
       if (!sources.length) throw new Error('There are no reference folders or shared projects: use scope "project" or leave it out')
+      const label = searchLabel(args.label)
+      let include = null
+      if (label) {
+        include = Object.fromEntries(sources.map((source) => [source.key, labelledFolders(source.root || project, label)]).filter(([, folders]) => folders.length))
+        sources = sources.filter((source) => include[source.key])
+        if (!sources.length) return `No folder is marked "${label}" where you searched: search without label.`
+      }
       const file = path.join(dataDirectory, 'knowledge.db')
       const unavailable = (reason) => `The search index is not available (${reason}). Use search_files.`
       if (!fs.existsSync(file)) return unavailable('OpenWriter has not built it yet: open the project in OpenWriter')
       let index
       try { index = require('./knowledge-index.cjs').createKnowledgeIndex({ file, readOnly: true }) } catch (error) { return unavailable(error.message) }
       try {
-        const found = index.search(sources.map((source) => source.key), query, { folder, limit: Number(args.maxResults) || 10 })
+        const exclude = Object.fromEntries(sources.map((source) => [source.key, activeExclusions(excludedFolders(source.root || project), folder)]))
+        const found = index.search(sources.map((source) => source.key), query, { include, exclude, folder, limit: Number(args.maxResults) || 10 })
         const names = new Map(sources.filter((source) => source.name).map((source) => [source.key, source.name]))
-        found.results = found.results.map((entry) => (names.has(entry.project) ? { ...entry, path: withPrefix(names.get(entry.project), entry.path).replace(/\/$/, '') } : entry))
+        found.results = found.results.map((entry) => (names.has(entry.project) ? { ...entry, relative: entry.path, path: withPrefix(names.get(entry.project), entry.path).replace(/\/$/, '') } : entry))
         const files = sources.reduce((total, source) => total + index.stats(source.key).files, 0)
+        const rootOf = new Map(sources.map((source) => [source.key, source.root || project]))
+        found.results = markOutdated(found.results, (entry) => ({ root: rootOf.get(entry.project), relative: entry.relative ?? entry.path, folders: labelledFolders(rootOf.get(entry.project), 'adr') }))
+        if (label && !found.results.length) return nothingLabelled(query, label)
         return formatKnowledgeResults(query, found, { files }, 'read_document')
       } finally { index.close() }
     },
@@ -630,9 +655,9 @@ const TOOLS = [
   },
   {
     name: 'list_memory',
-    description: 'Project memory: lasting information saved by the user or by the assistant (decisions, terms, style rules, facts), each possibly linked to files.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    run: () => ({ entries: memoryStore.list() }),
+    description: 'Project memory, with the global entries of the active workspace (scope "global"): lasting information saved by the user or by the assistant (decisions, terms, style rules, facts), each possibly linked to files. Only the current entries; superseded=true adds those that are no longer valid (status "superseded", with when and by which entry).',
+    inputSchema: { type: 'object', properties: { superseded: { type: 'boolean', description: 'true to include the superseded entries' } }, additionalProperties: false },
+    run: ({ superseded }) => ({ entries: combinedMemory.list().filter((entry) => !entry.status || (isTrue(superseded) && entry.status === 'superseded')) }),
   },
 ]
 
@@ -763,6 +788,16 @@ const WRITE_TOOLS = [
     },
   },
   {
+    name: 'propose_memory',
+    description: 'Proposes something to keep in the project memory (a decision, a term, a style rule, a lasting fact): the user confirms or discards it in the Memory panel, and until then it is not part of the memory. Short and self-contained; not trivia or the content of documents. Something already there, or already discarded, is not proposed again.',
+    inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'the information, self-contained' }, title: { type: 'string', description: 'optional short label' }, files: { type: 'array', items: { type: 'string' }, description: 'optional project paths it applies to' }, replaces: { type: 'string', description: 'optional id of a memory entry that is out of date and this one would replace' }, scope: { type: 'string', enum: ['project', 'global'], description: 'global: it holds beyond this project (a preference or convention of the user), for the projects of the active workspace; default project' } }, required: ['text'], additionalProperties: false },
+    run({ text: body, title, files, replaces, scope }) {
+      const result = combinedMemory.propose({ scope: scope === 'global' ? 'global' : 'project', text: text(body), title: text(title), files: Array.isArray(files) ? files.map(text) : [], author: 'ai', supersedes: text(replaces).trim() || undefined })
+      if (result.duplicate) return result.duplicate.status === 'rejected' ? 'The user already discarded this: do not propose it again.' : `Already in the memory (id ${result.duplicate.id}).`
+      return `Proposed (id ${result.entry.id}): the user confirms or discards it in the Memory panel of OpenWriter.`
+    },
+  },
+  {
     name: 'create_folder',
     description: 'Creates a folder in the project (and the missing parent folders); if it already exists nothing happens. Only inside the project folder, never in .ow, .git or node_modules.',
     inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'folder path relative to the project root' } }, required: ['path'], additionalProperties: false },
@@ -770,6 +805,12 @@ const WRITE_TOOLS = [
       const result = await projectTools.createDirectory(text(folder))
       return result.created ? `Created the folder ${result.path}.` : `The folder ${result.path} already exists.`
     },
+  },
+  {
+    name: 'mark_folder',
+    description: 'Marks a folder of the project (or removes marks), as the user does from the explorer: documentation, adr (decision records), design, source (code), bibliography (source material written by others), manuscript (the work itself), sheets (reference sheets), or excluded (search_files and search_knowledge skip it). The marks tell the assistant and the agents what a folder holds and can be searched as labels (project_info lists them). Use it when the user asks to, or propose it: do not exclude a folder, or make an excluded one searchable again, unless the user asked for that.',
+    inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'folder relative to the project root; "." for the root' }, marks: { type: 'array', items: { type: 'string', enum: MARKS }, description: 'the marks to add (or to remove)' }, remove: { type: 'boolean', description: 'true to remove these marks instead of adding them' } }, required: ['path', 'marks'], additionalProperties: false },
+    run: (args) => markFolder(folderMarks, args),
   },
   {
     name: 'open_document',

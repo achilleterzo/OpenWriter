@@ -59,6 +59,9 @@ const { createWorkspacesStore } = require('./workspaces-store.cjs')
 const { STOPWORDS, createStatsReader } = require('./knowledge-index.cjs')
 const { affinityEdges, uniformEdges, collectVectors, parentProjects } = require('./project-graph.cjs')
 const { findOwnersAsync } = require('./project-owner.cjs')
+const { createCombinedMemory, globalMemoryDirectory } = require('./global-memory.cjs')
+const { markOutdated } = require('./decision-status.cjs')
+const { createFolderMarksStore, excludedFolders, activeExclusions, isExcluded, searchLabel, labelledFolders, nothingLabelled, describeMarks, markFolder } = require('./folder-marks.cjs')
 const { mergeLayout } = require('./layout-merge.cjs')
 const { mergeSearches, cleanTerms, markTerms } = require('./search-merge.cjs')
 // Un carattere UTF-8 occupa al massimo 4 byte: oltre, il file supera di sicuro il limite delle skill.
@@ -107,6 +110,8 @@ const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp']
 const projectsStore = createProjectsStore({ filePath: () => path.join(app.getPath('userData'), 'projects.json') })
 // Gli spazi di lavoro (workspace): un filtro sull'elenco dei progetti e sulla conoscenza che l'assistente e gli agenti raggiungono (workspaces-store.cjs).
 const workspacesStore = createWorkspacesStore({ directory: () => app.getPath('userData') })
+// I segni sulle cartelle (riferimento, escluse dalla ricerca) del progetto della finestra che chiede.
+const folderMarks = createFolderMarksStore({ getProjectPath: () => windowContext.project })
 // Progetto "main": una cartella con la sua `.ow` nei dati dell'app. Quando nessun progetto è aperto fa da progetto (chat, note, memoria,
 // contesto, skill) e tiene sempre cronologia e note dei documenti sparsi, cioè fuori dal progetto aperto.
 const mainDirectory = () => path.join(app.getPath('userData'), 'main')
@@ -738,6 +743,7 @@ function moveArtifacts(source, destination) {
   try { notesStore.move(source, destination) } catch (error) { console.error('Note non spostate:', error) }
   try { bookmarksStore.move(source, destination) } catch (error) { console.error('Segnalibri non spostati:', error) }
   try { memoryStore.relocate(source, destination) } catch (error) { console.error('Memoria non aggiornata:', error) }
+  try { folderMarks.relocate(source, destination) } catch (error) { console.error('Segni delle cartelle non spostati:', error) }
 }
 
 // Gli originali (DOCX/PDF con lo stesso nome) che l'albero mostra sotto un documento Markdown: lo seguono quando si sposta, si rinomina, si copia o si trascina.
@@ -936,12 +942,22 @@ async function listDirectory(directory) {
   }
   const shown = visible.filter((entry) => !originalOf(entry))
   const states = new Map(await Promise.all(shown.filter((entry) => entry.isDirectory()).map(async (entry) => [entry.name, await emptiness(entry.name)])))
+  // I segni delle cartelle: `marks` quelli propri, `excluded` se l'elemento sta dentro (o è) una cartella esclusa. Un file rovinato non deve svuotare l'albero.
+  let marked = []
+  try { marked = folderMarks.list() } catch (error) { console.error('Segni delle cartelle non letti:', error.message) }
+  const excluded = marked.filter((item) => item.marks.includes('excluded')).map((item) => item.path)
+  const marksOf = (name) => {
+    const relative = path.relative(windowContext.project, path.join(resolved, name)).split(path.sep).join('/')
+    const own = marked.find((item) => samePath(path.join(windowContext.project, item.path), path.join(resolved, name)))
+    return { ...(own ? { marks: own.marks } : {}), ...(isExcluded(excluded, relative) ? { excluded: true } : {}) }
+  }
   return shown
     // Una cartella con una `.ow` propria è un sotto-progetto: l'explorer la distingue dalle altre.
     .map((entry) => ({
       name: entry.name,
       path: path.join(directory, entry.name),
       isDirectory: entry.isDirectory(),
+      ...(windowContext.project ? marksOf(entry.name) : {}),
       isProject: entry.isDirectory() && fsSync.existsSync(path.join(resolved, entry.name, projectFile.directoryName)),
       ...(entry.isDirectory() && states.get(entry.name) ? { emptiness: states.get(entry.name) } : {}),
       // Documenti e immagini si aprono come sempre; ogni altro file che non sia di un tipo noto come binario si apre nel lettore testuale (se poi non è testo lo dice).
@@ -1456,6 +1472,7 @@ ipcMain.handle('ai:chat-stream', async (event, { requestId, messages, tools, rea
 })
 ipcMain.handle('ai:cancel', (_event, requestId) => { aiRequests.get(requestId)?.abort(); return true })
 // Ricerca nei file per l'assistente: vale anche per le cartelle di riferimento (`@sigla/…`), i cui percorsi tornano con il prefisso.
+ipcMain.handle('tools:related', (_event, args = {}) => projectTools.related(args.path, { memories: memoryStore.list() }))
 ipcMain.handle('tools:search-files', async (_event, args = {}) => {
   const { tools, relative, prefix } = await toolsFor(String(args.path || ''))
   const result = await tools.search({ ...args, path: relative || '.' })
@@ -1636,17 +1653,35 @@ async function runKnowledgeSearch(args = {}, { project: asked = null, home = fal
     sources = folder ? [projectSource] : [...(scope === 'others' || !projectSource ? [] : [projectSource]), ...(scope === 'project' ? [] : outside.map(sourceOf))]
   }
   if (!sources.length) throw new Error('There are no other projects or reference folders to search: use scope "project" or leave it out')
+  // Con un'etichetta si cercano solo le cartelle segnate così, e solo nei progetti che ne hanno.
+  const label = searchLabel(args.label)
+  const rootOf = (source) => (source.item ? source.item.path : base)
+  let include = null
+  if (label) {
+    const labelled = new Map(sources.map((source) => [source, labelledFolders(rootOf(source), label)]))
+    sources = sources.filter((source) => labelled.get(source).length)
+    if (!sources.length) return { query, found: { mode: 'and', results: [] }, files: 0, outside, note: `No folder is marked "${label}" where you searched: search without label.` }
+    include = Object.fromEntries(sources.map((source) => [source.key, labelled.get(source)]))
+  }
+  // Le cartelle escluse di ogni progetto cercato; la ricerca della Home è quella globale e le vede.
+  const exclude = home ? {} : Object.fromEntries(sources.map((source) => [source.key, activeExclusions(excludedFolders(rootOf(source)), folder)]))
   const [found, ...stats] = await Promise.all([
-    knowledge.search(sources.map((source) => source.key), query, { folder, limit: Number(args.maxResults) || 10, semantic: semanticAvailable() && args.exact !== true, includeWeak: args.includeWeak === true, exact: args.exact === true }),
+    knowledge.search(sources.map((source) => source.key), query, { include, exclude, folder, limit: Number(args.maxResults) || 10, semantic: semanticAvailable() && args.exact !== true, includeWeak: args.includeWeak === true, exact: args.exact === true }),
     ...sources.map((source) => knowledge.stats(source.key)),
   ])
   const prefixes = new Map(sources.map((source) => [source.key, source.prefix]))
   const bySource = new Map(sources.map((source) => [source.key, source]))
   found.results = found.results.map((entry) => ({ ...entry, source: bySource.get(entry.project), path: withPrefix(prefixes.get(entry.project) ?? '', entry.path), relative: entry.path }))
-  return { query, found, files: stats.reduce((total, item) => total + item.files, 0), outside }
+  // Le decisioni superate (nelle cartelle ADR di ciascun progetto) si segnalano e vanno in fondo; la ricerca della Home resta com'era.
+  if (!home) {
+    const decisions = new Map(sources.map((source) => [source.key, labelledFolders(rootOf(source), 'adr')]))
+    found.results = markOutdated(found.results, (entry) => ({ root: entry.source && rootOf(entry.source), relative: entry.relative, folders: decisions.get(entry.project) || [] }))
+  }
+  return { query, found, files: stats.reduce((total, item) => total + item.files, 0), outside, ...(label && !found.results.length ? { note: nothingLabelled(query, label) } : {}) }
 }
 async function searchKnowledgeTool(args = {}, readTool = 'read_file', context = {}) {
-  const { query, found, files } = await runKnowledgeSearch(args, context)
+  const { query, found, files, note } = await runKnowledgeSearch(args, context)
+  if (note) return note
   return formatKnowledgeResults(query, { ...found, results: found.results.map(({ source: _source, relative: _relative, ...entry }) => entry) }, { files }, readTool)
 }
 // Ricerca della Home: gli stessi passaggi che vedrebbe l'assistente, ma strutturati (con il progetto di ogni passaggio e il file da aprire).
@@ -2450,10 +2485,17 @@ ipcMain.handle('workspace:remove-project', (_event, directory) => {
   return listedProjects()
 })
 // Per l'assistente: sposta nel cestino (con la conferma dell'utente) o sposta/rinomina dentro il progetto.
-ipcMain.handle('memory:list', () => memoryStore.list())
-ipcMain.handle('memory:add', (_event, entry) => memoryStore.add(entry))
-ipcMain.handle('memory:update', (_event, { id, changes } = {}) => memoryStore.update(id, changes))
-ipcMain.handle('memory:delete', (_event, id) => memoryStore.remove(id))
+ipcMain.handle('folders:set-mark', (_event, { folder, mark, on } = {}) => folderMarks.set(folder, mark, on === true))
+ipcMain.handle('folders:mark', (_event, args) => markFolder(folderMarks, args))
+ipcMain.handle('folders:root-marks', () => (windowContext.project ? folderMarks.list().find((item) => item.path === '')?.marks || [] : []))
+ipcMain.handle('folders:describe', () => (windowContext.project ? describeMarks(folderMarks.list()) : ''))
+// La memoria del progetto e quella globale, viste come una (global-memory.cjs).
+const combinedMemory = createCombinedMemory({ project: memoryStore, dataDirectory: () => app.getPath('userData'), workspaces: workspacesStore })
+ipcMain.handle('memory:list', () => combinedMemory.list())
+ipcMain.handle('memory:add', (_event, entry) => combinedMemory.add(entry))
+ipcMain.handle('memory:propose', (_event, proposal) => combinedMemory.propose(proposal))
+ipcMain.handle('memory:update', (_event, { id, changes } = {}) => combinedMemory.update(id, changes))
+ipcMain.handle('memory:delete', (_event, id) => combinedMemory.remove(id))
 ipcMain.handle('tools:delete-path', async (_event, relativePath) => {
   const { target, relative } = projectTools.resolvePath(relativePath)
   if (!relative) throw new Error(t('The project folder cannot be deleted from here'))
@@ -3340,11 +3382,13 @@ ipcMain.handle('workspace:watch', () => {
       const parts = name ? String(name).split(/[\\/]/) : []
       // Note e segnalibri scritti da altri programmi (per esempio l'agente tramite il server MCP): l'interfaccia li rilegge.
       const owner = parts.indexOf('.ow')
-      if (owner !== -1 && (parts[owner + 1] === 'notes' || parts[owner + 1] === 'bookmarks')) {
+      if (owner !== -1 && (parts[owner + 1] === 'notes' || parts[owner + 1] === 'bookmarks' || parts[owner + 1] === 'memory.json')) {
         clearTimeout(context.annotationsWatchTimer)
         context.annotationsWatchTimer = setTimeout(() => events.toProject(watched, 'workspace:annotations-changed'), 300)
         return
       }
+      // I segni delle cartelle scritti da un agente (server MCP): l'albero si rilegge; nessun documento è cambiato.
+      if (owner !== -1 && parts[owner + 1] === 'folders.json') { events.toProject(watched, 'workspace:changed', []); return }
       if (parts.some((part) => CLIPBOARD_IGNORED.has(part))) return
       // Senza nome del file il sistema non dice cosa è cambiato: riscansione completa. Altrimenti si aggiorna solo quel percorso.
       if (context.knowledgeOn) knowledge.changed(watched, name ? [parts.join('/')] : null)
@@ -3534,6 +3578,13 @@ app.on('open-file', (event, filePath) => {
 })
 
 app.whenReady().then(async () => {
+  // La memoria globale scritta da un agente (server MCP) compare subito in tutte le finestre.
+  try {
+    const directory = path.join(globalMemoryDirectory(app.getPath('userData')), '.ow')
+    fsSync.mkdirSync(directory, { recursive: true })
+    let timer = null
+    fsSync.watch(directory, () => { clearTimeout(timer); timer = setTimeout(() => events.broadcast('workspace:annotations-changed'), 300) }).on('error', () => {})
+  } catch { /* senza sorveglianza il pannello si aggiorna riaprendolo */ }
   protocol.handle('ow-file', (request) => {
     const file = path.normalize(decodeURIComponent(new URL(request.url).pathname.slice(1)))
     if (!IMAGE_EXTENSIONS.includes(path.extname(file).toLowerCase())) return new Response('Forbidden', { status: 403 })
