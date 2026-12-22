@@ -14,14 +14,15 @@ export const sideTabs = [
   { id: 'memory', label: t('Memory'), icon: Brain },
 ]
 
-export default function ActivityBar({ activeTab, onSelect, onSettings, update, onUpdate }) {
+export default function ActivityBar({ activeTab, onSelect, onSettings, update, onUpdate, badges = {} }) {
   const buttonClass = (active) => `flex h-11 w-12 items-center justify-center border-l-2 transition ${active ? 'border-accent-400 text-slate-50' : 'border-transparent text-slate-500 hover:text-slate-200'}`
   return (
     <nav aria-label={t('Side views')} className="flex w-12 shrink-0 flex-col justify-between border-r border-slate-800 bg-slate-950">
       <div role="tablist" aria-orientation="vertical">
         {sideTabs.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" role="tab" aria-selected={activeTab === id} aria-label={label} title={label} className={buttonClass(activeTab === id)} onClick={() => onSelect(id)}>
+          <button key={id} type="button" role="tab" aria-selected={activeTab === id} aria-label={label} title={label} className={`relative ${buttonClass(activeTab === id)}`} onClick={() => onSelect(id)}>
             <Icon size={20} />
+            {badges[id] > 0 && <span className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-accent-600 px-1 text-center text-[10px] leading-4 text-white" aria-label={t('{count} to confirm', { count: badges[id] })}>{badges[id]}</span>}
           </button>
         ))}
       </div>
