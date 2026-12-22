@@ -150,6 +150,7 @@ function formatKnowledgeResults(query, { mode, results }, { files = 0 } = {}, re
   ]
   results.forEach((entry, position) => {
     lines.push(`${position + 1}. ${entry.path}:${entry.startLine}-${entry.endLine}${entry.heading ? ` — ${markTerms(entry.heading, query)}` : ''}`)
+    if (entry.outdated) lines.push(`   NOT CURRENT: this decision is ${entry.outdated.state} (“${entry.outdated.status}”). Do not rely on it as valid: look for what replaced it.`)
     lines.push(`   ${entry.snippet.replace(/\s+/g, ' ').trim()}`)
   })
   lines.push('', `The passages come from an index that can be a few seconds behind the files: read the lines with ${readTool} (startLine/endLine) before quoting or editing them. The words between « » are the matches (a passage chosen by meaning may have none).`)
