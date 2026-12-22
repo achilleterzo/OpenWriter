@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronRight, FileCode, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, FolderRoot, Library, Link2, Lock, Pin, RefreshCw, Settings, X } from 'lucide-react'
+import { AlertCircle, BookOpen, ChevronDown, ChevronRight, CodeXml, Contact, EyeOff, Feather, FileCode, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, FolderRoot, Library, Link2, Lock, Pin, PencilRuler, Quote, RefreshCw, Scale, Settings, X } from 'lucide-react'
+import PanelResizer from './PanelResizer.jsx'
 import FileIcon from './FileIcon.jsx'
 
 import { ContextMenuContext } from './ContextMenu.jsx'
@@ -22,9 +23,36 @@ async function fileToBase64(file) {
 const hasFiles = (event) => Array.from(event.dataTransfer?.types || []).includes('Files')
 const parentOf = (target) => target.replace(/[\\/][^\\/]*$/, '')
 // L'area libera dell'albero: il punto cliccato non è una riga, un campo, un pulsante o una riga delle sezioni dei riferimenti e dei collegamenti.
+// Riquadro dei riferimenti (pixel): una riga, il massimo predefinito (cinque righe), intestazione e margini, dove si ricorda la scelta.
+const REFERENCE_ROW = 28
+const REFERENCES_HEIGHT = 5 * REFERENCE_ROW
+const REFERENCES_CHROME = 34
+const REFERENCES_HEIGHT_KEY = 'openwriter.referencesHeight'
 const isEmptyArea = (event) => !event.target.closest?.('input, textarea, select, button, a, [data-tree-path], [data-tree-row], [data-aside-row]')
 // Il percorso sta dentro la cartella del progetto (maiuscole e separatori come in pathCompare.js).
 const isInsideProject = (target, project) => isInsidePath(target.replace(/\/+$/, ''), project.replace(/\/+$/, ''))
+
+// I segni che una cartella può avere (vedi electron/folder-marks.cjs): nel sottomenu e, accanto al nome, come icone.
+const FOLDER_MARKS = [
+  { id: 'documentation', label: t('Documentation'), Icon: BookOpen },
+  { id: 'adr', label: 'Decision Record', Icon: Scale },
+  { id: 'design', label: t('Design'), Icon: PencilRuler },
+  { id: 'source', label: t('Source code'), Icon: CodeXml },
+  { id: 'bibliography', label: t('Sources'), Icon: Quote },
+  { id: 'manuscript', label: t('Manuscript'), Icon: Feather },
+  { id: 'sheets', label: t('Reference sheets'), Icon: Contact },
+  { id: 'excluded', label: t('Excluded from search'), Icon: EyeOff },
+]
+
+// Le icone dei segni, a destra del nome.
+function MarkIcons({ marks }) {
+  if (!marks?.length) return null
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-1 text-slate-400">
+      {FOLDER_MARKS.filter((mark) => marks.includes(mark.id)).map(({ id, label, Icon }) => <span key={id} title={label}><Icon size={12} aria-label={label} /></span>)}
+    </span>
+  )
+}
 
 // Campo di rinomina in linea: Invio conferma, Esc annulla, la perdita del focus conferma. Seleziona il nome senza estensione.
 function RenameInput({ entry, onCommit, onCancel }) {
@@ -163,7 +191,7 @@ function TreeNode({ entry, depth, activePath, refreshToken, expandedPaths, onTog
           onDragEnd={drop.end}
           onDragOver={(event) => drop.over(event, parentOf(entry.path))}
           onDrop={(event) => drop.drop(event, parentOf(entry.path))}
-          className={`${rowClass} ${menu.isSelected(entry.path) ? 'bg-accent-500/25 text-slate-50' : active ? 'bg-slate-800 text-slate-50' : 'text-slate-400'}`}
+          className={`${rowClass} ${entry.excluded ? 'opacity-50' : ''} ${menu.isSelected(entry.path) ? 'bg-accent-500/25 text-slate-50' : active ? 'bg-slate-800 text-slate-50' : 'text-slate-400'}`}
           onClick={(event) => { if (menu.pick(event, entry)) return; menu.select(parentOf(entry.path)); if (entry.openable !== false) onOpenFile(entry.path, { preview: true }) }}
           onDoubleClick={() => { if (entry.openable !== false) onOpenFile(entry.path, { permanent: true }) }}
           onContextMenu={(event) => menu.open(event, entry)}
@@ -231,7 +259,7 @@ function TreeNode({ entry, depth, activePath, refreshToken, expandedPaths, onTog
         draggable={menu.renaming !== entry.path}
         onDragStart={(event) => drop.start(event, entry)}
         onDragEnd={drop.end}
-        className={`${rowClass} text-slate-300 ${drop.target === entry.path ? 'bg-accent-500/20 ring-1 ring-inset ring-accent-400' : menu.isSelected(entry.path) ? 'bg-accent-500/25' : menu.selected === entry.path ? 'bg-slate-800/60' : ''}`}
+        className={`${rowClass} ${entry.excluded ? 'opacity-50' : ''} text-slate-300 ${drop.target === entry.path ? 'bg-accent-500/20 ring-1 ring-inset ring-accent-400' : menu.isSelected(entry.path) ? 'bg-accent-500/25' : menu.selected === entry.path ? 'bg-slate-800/60' : ''}`}
         // Una cartella davvero vuota non si apre (si può comunque selezionare, creare dentro, rinominare o eliminare dal menu).
         onClick={(event) => { if (menu.pick(event, entry)) return; menu.select(entry.path); if (entry.emptiness !== 'empty' || expanded) onToggle(entry.path) }}
         onContextMenu={(event) => menu.open(event, entry)}
@@ -244,6 +272,7 @@ function TreeNode({ entry, depth, activePath, refreshToken, expandedPaths, onTog
           ? <ProjectIcon directory={entry.path} size={14} fallback={<FolderRoot size={14} className="shrink-0 text-amber-400" aria-label={t('Sub-project')} />} />
           : expanded ? <FolderOpen size={14} className="shrink-0 text-accent-400" /> : <Folder size={14} className="shrink-0 text-accent-400" />}
         {menu.renaming === entry.path ? <RenameInput entry={entry} onCommit={menu.commitRename} onCancel={menu.cancelRename} /> : <span className="truncate">{entry.name}</span>}
+        <MarkIcons marks={entry.marks} />
       </button>
       {expanded && error && <p style={indent} className="py-1 text-xs text-rose-400">{error}</p>}
       {expanded && menu.creating?.parent === entry.path && <CreateRow depth={depth + 1} menu={menu} />}
@@ -308,6 +337,27 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
   }
   const deleteEntry = (entry) => deleteEntries([entry.path])
 
+  // Accende o spegne un segno della cartella, poi rilegge l'albero.
+  async function toggleMark(entry, mark) {
+    try {
+      await electronAPI.setFolderMark(entry.path, mark, !entry.marks?.includes(mark))
+      setLocalRefresh((value) => value + 1)
+    } catch (reason) {
+      onStatus(t('Could not mark the folder: {message}', { message: reason.message }))
+    }
+  }
+
+  // I segni della radice e se la sua riga è chiusa.
+  const [rootMarks, setRootMarks] = useState([])
+  const [rootClosed, setRootClosed] = useState(false)
+  useEffect(() => { setRootClosed(false) }, [project])
+  useEffect(() => {
+    if (!project) { setRootMarks([]); return undefined }
+    let cancelled = false
+    electronAPI.rootFolderMarks().then((marks) => { if (!cancelled) setRootMarks(marks) }).catch(() => { if (!cancelled) setRootMarks([]) })
+    return () => { cancelled = true }
+  }, [project, token])
+
   async function createSubproject(entry) {
     try {
       await electronAPI.createSubproject(entry.path)
@@ -353,6 +403,7 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
   function startCreate(parent, type) {
     // La cartella di destinazione si apre, così la riga di creazione si vede dove comparirà il nuovo elemento.
     if (parent !== project && !expandedPaths.has(parent)) onToggle(parent)
+    setRootClosed(false)
     setCreating({ parent, type })
     setNewName('')
   }
@@ -436,6 +487,8 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
           entry.isProject && { label: t('Open as project'), onClick: () => onOpenProject(entry.path) },
           entry.isProject && { label: t('Make standalone project…'), onClick: () => moveSubprojectOut(entry) },
           entry.isDirectory && { label: t('Move a project here…'), onClick: () => moveProjectIn(entry.path) },
+          entry.isDirectory && { separator: true },
+          entry.isDirectory && { label: t('Mark folder'), items: FOLDER_MARKS.map(({ id, label }) => ({ label, checked: Boolean(entry.marks?.includes(id)), onClick: () => toggleMark(entry, id) })) },
           entry.isDirectory && { separator: true },
           { label: t('Copy'), hint: 'Ctrl+C', onClick: () => copyToClipboard(entry, false) },
           { label: t('Cut'), hint: 'Ctrl+X', onClick: () => copyToClipboard(entry, true) },
@@ -673,6 +726,24 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
   }
   // Cartelle di riferimento: stanno fuori dal progetto, l'assistente le legge (come @sigla/…) ma non le modifica; se spostate si ricollegano.
   const [references, setReferences] = useState([])
+  // Il riquadro dei riferimenti è alto quanto le sue righe, fino al massimo scelto trascinando il bordo: mai meno di una riga, mai più di metà
+  // dell'esplora file (se la finestra si rimpicciolisce il limite stringe, ma la scelta resta).
+  const [explorer, setExplorer] = useState(null)
+  const [explorerHeight, setExplorerHeight] = useState(0)
+  const [referencesMax, setReferencesMax] = useState(() => Number(localStorage.getItem(REFERENCES_HEIGHT_KEY)) || REFERENCES_HEIGHT)
+  const referencesMaxRef = useRef(referencesMax)
+  useEffect(() => {
+    if (!explorer) return undefined
+    const observer = new ResizeObserver(() => setExplorerHeight(explorer.clientHeight))
+    observer.observe(explorer)
+    return () => observer.disconnect()
+  }, [explorer])
+  const referencesLimit = explorerHeight ? Math.max(REFERENCE_ROW, Math.floor(explorerHeight / 2) - REFERENCES_CHROME) : REFERENCES_HEIGHT
+  const referencesHeight = Math.min(references.length * REFERENCE_ROW, referencesMax, referencesLimit)
+  const resizeReferences = (height) => {
+    referencesMaxRef.current = Math.round(Math.min(referencesLimit, Math.max(REFERENCE_ROW, height)))
+    setReferencesMax(referencesMaxRef.current)
+  }
   useEffect(() => {
     if (!project) { setReferences([]); return }
     electronAPI.listReferences().then(setReferences).catch(() => setReferences([]))
@@ -746,6 +817,8 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
         { label: t('Add a reference folder…'), onClick: addReference },
         { label: t('Move a project here…'), onClick: () => moveProjectIn(project) },
         { separator: true },
+        { label: t('Mark folder'), items: FOLDER_MARKS.map(({ id, label }) => ({ label, checked: rootMarks.includes(id), onClick: () => toggleMark({ path: project, marks: rootMarks }, id) })) },
+        { separator: true },
         { label: t('Refresh'), onClick: () => setLocalRefresh((value) => value + 1) },
         { label: t('Project settings'), onClick: () => setSubSettings({ path: project, name: projectName || project.split(/[\\/]/).filter(Boolean).at(-1) || project }) },
         { separator: true },
@@ -786,7 +859,7 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
   const name = projectName || project.split(/[\\/]/).filter(Boolean).at(-1) || project
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={setExplorer} className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-slate-800 px-3 py-2">
         <button type="button" title={t('{project}\nClick to open the folder in the file manager', { project })} className="min-w-[7rem] flex-1 truncate text-left text-xs font-semibold uppercase tracking-wider text-slate-300 hover:text-slate-50" onClick={() => electronAPI.openProjectFolder().catch((reason) => onStatus(reason.message))}><span className="flex items-center gap-2"><ProjectAvatar directory={project} name={name} active size={28} /><span className="truncate">{name}</span></span></button>
         <div className="ml-auto flex flex-wrap items-center gap-1">
@@ -824,8 +897,8 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
               const rows = [...event.currentTarget.querySelectorAll('[data-tree-row]')]
               const next = rows[rows.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1)]
               event.preventDefault()
-              if (next) {
-                if (anchorRef.current === null) anchorRef.current = event.target.dataset.treePath
+              if (next?.dataset.treePath) {
+                if (anchorRef.current === null) anchorRef.current = event.target.dataset.treePath ?? null
                 next.focus()
                 next.scrollIntoView({ block: 'nearest' })
                 selectRange(next.dataset.treePath)
@@ -836,6 +909,7 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
           navigateTree(event, (row) => {
             // Una freccia semplice porta la selezione sulla riga raggiunta.
             if (row.dataset.treePath) selectOnly(row.dataset.treePath)
+            else clearSelection()
             // Con un'immagine aperta, passare con le frecce su un'altra immagine la mostra nella stessa scheda (anteprima), senza togliere il focus all'albero.
             const target = row.dataset.treePath
             if (target && row.dataset.treeRow === 'file' && isImageFile(target) && isImageFile(activePath)) onOpenFile(target, { preview: true })
@@ -850,29 +924,35 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
         onDrop={(event) => drop.drop(event, project)}
       >
         {error &&<p className="px-3 py-2 text-xs text-rose-400">{error}</p>}
-        {!error && entries.length === 0 && <p className="px-3 py-2 text-xs text-slate-500">{t('No documents (.md, .docx, .pdf) in this folder. Drop files here to copy them.')}</p>}
-        {creating?.parent === project && <CreateRow depth={0} menu={menu} />}
-        {entries.map((entry) => (
-          <TreeNode key={entry.path} entry={entry} depth={0} activePath={activePath} refreshToken={token} expandedPaths={expandedPaths} onToggle={onToggle} onOpenFile={onOpenFile} drop={drop} menu={menu} />
-        ))}
-        {references.length > 0 && (
-          <div className="mt-2 border-t border-slate-800 pt-1">
-            <h3 className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500" title={t('Folders outside the project, linked here as references: the assistant can read them (as @name/…) but never changes them.')}><Library size={12} /> {t('References')}</h3>
-            {references.map((reference) => (
-              <div key={reference.name} data-aside-row onContextMenu={(event) => openReferenceMenu(event, reference)} className={`group flex items-center pr-1 text-sm transition hover:bg-slate-800/70 ${reference.missing ? 'text-slate-600' : 'text-slate-400'}`}>
-                <button type="button" title={reference.missing ? `${reference.path} · ${t('Folder not found')}` : `${reference.path}\n${t('Click to open the folder in the file manager')}`} className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pl-3 text-left" onClick={() => (reference.missing ? relinkReference(reference) : electronAPI.revealReference(reference.name).catch((reason) => onStatus(reason.message)))}>
-                  <span className="w-3.5 shrink-0" />
-                  <Folder size={14} className={`shrink-0 ${reference.missing ? 'text-slate-600' : 'text-accent-400'}`} />
-                  <span className={`truncate ${reference.missing ? 'line-through' : ''}`}>@{reference.name}</span>
-                  <Lock size={11} className="shrink-0 text-slate-600" aria-label={t('Read-only for the assistant')} />
-                  {reference.provisional && <span className="shrink-0 text-[10px] uppercase tracking-wider text-amber-500" title={t('Approved provisionally: it is removed when the project is closed, unless you keep it.')}>{t('provisional')}</span>}
-                </button>
-                {reference.provisional && <button type="button" aria-label={t('Keep this reference')} title={t('Keep this reference')} className="rounded p-1 text-slate-500 transition hover:bg-slate-700 hover:text-slate-50" onClick={() => keepReference(reference)}><Pin size={12} /></button>}
-                {reference.missing && <button type="button" aria-label={t('Relink…')} title={t('Relink…')} className="rounded p-1 text-amber-500 transition hover:bg-slate-700 hover:text-amber-300" onClick={() => relinkReference(reference)}><Link2 size={12} /></button>}
-                <button type="button" aria-label={t('Remove reference')} title={t('Remove reference (the folder is not touched)')} className="rounded p-1 text-slate-500 opacity-0 transition hover:bg-slate-700 hover:text-slate-50 group-hover:opacity-100 focus:opacity-100" onClick={() => removeReference(reference)}><X size={12} /></button>
-              </div>
+        {/* La radice del progetto, come una cartella: si segna, ci si crea e ci si rilascia. Non ha data-tree-path: non si seleziona, non si rinomina e non si elimina. */}
+        <button
+          type="button"
+          data-tree-row="directory"
+          data-tree-root
+          data-depth={0}
+          style={{ paddingLeft: 8 }}
+          aria-expanded={!rootClosed}
+          title={project}
+          className={`flex w-full items-center gap-1.5 py-1 pr-2 text-left text-sm text-slate-300 outline-none transition hover:bg-slate-800/70 focus-visible:bg-slate-800 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent-400 ${rootMarks.includes('excluded') ? 'opacity-50' : ''}`}
+          onClick={() => { clearSelection(); setSelectedFolder(project); setRootClosed((value) => !value) }}
+          onContextMenu={openRootMenu}
+          onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'v') { event.preventDefault(); pasteFromClipboard(project) } }}
+          onDragOver={(event) => drop.over(event, project)}
+          onDrop={(event) => drop.drop(event, project)}
+        >
+          {rootClosed ? <ChevronRight size={14} className="shrink-0" /> : <ChevronDown size={14} className="shrink-0" />}
+          <FolderRoot size={14} className="shrink-0 text-accent-400" />
+          <span className="truncate font-medium">{name}</span>
+          <MarkIcons marks={rootMarks} />
+        </button>
+        {!rootClosed && (
+          <>
+            {!error && entries.length === 0 && <p className="px-3 py-2 text-xs text-slate-500">{t('No documents (.md, .docx, .pdf) in this folder. Drop files here to copy them.')}</p>}
+            {creating?.parent === project && <CreateRow depth={1} menu={menu} />}
+            {entries.map((entry) => (
+              <TreeNode key={entry.path} entry={entry} depth={1} activePath={activePath} refreshToken={token} expandedPaths={expandedPaths} onToggle={onToggle} onOpenFile={onOpenFile} drop={drop} menu={menu} />
             ))}
-          </div>
+          </>
         )}
         {links.length > 0 && (
           <div className="mt-2 border-t border-slate-800 pt-1">
@@ -891,6 +971,33 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
           </div>
         )}
       </div>
+      {references.length > 0 && (
+        <div
+          className="relative shrink-0 border-t border-slate-800 py-1"
+          // Qui non si rilascia nulla: i riferimenti sono in sola lettura.
+          onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'none' }}
+          onDrop={(event) => event.preventDefault()}
+        >
+          <h3 className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500" title={t('Folders outside the project, linked here as references: the assistant can read them (as @name/…) but never changes them.')}><Library size={12} /> {t('References')}</h3>
+          {references.length > 1 && <PanelResizer side="bottom" label={t('References panel height')} width={referencesHeight} min={REFERENCE_ROW} max={referencesLimit} defaultWidth={REFERENCES_HEIGHT} onChange={resizeReferences} onCommit={() => localStorage.setItem(REFERENCES_HEIGHT_KEY, String(referencesMaxRef.current))} />}
+          <div className="overflow-y-auto" style={{ maxHeight: Math.min(referencesMax, referencesLimit) }}>
+            {references.map((reference) => (
+              <div key={reference.name} data-aside-row onContextMenu={(event) => openReferenceMenu(event, reference)} className={`group flex items-center pr-1 text-sm transition hover:bg-slate-800/70 ${reference.missing ? 'text-slate-600' : 'text-slate-400'}`}>
+                <button type="button" title={reference.missing ? `${reference.path} · ${t('Folder not found')}` : `${reference.path}\n${t('Click to open the folder in the file manager')}`} className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pl-3 text-left" onClick={() => (reference.missing ? relinkReference(reference) : electronAPI.revealReference(reference.name).catch((reason) => onStatus(reason.message)))}>
+                  <span className="w-3.5 shrink-0" />
+                  <Folder size={14} className={`shrink-0 ${reference.missing ? 'text-slate-600' : 'text-accent-400'}`} />
+                  <span className={`truncate ${reference.missing ? 'line-through' : ''}`}>@{reference.name}</span>
+                  <Lock size={11} className="shrink-0 text-slate-600" aria-label={t('Read-only for the assistant')} />
+                  {reference.provisional && <span className="shrink-0 text-[10px] uppercase tracking-wider text-amber-500" title={t('Approved provisionally: it is removed when the project is closed, unless you keep it.')}>{t('provisional')}</span>}
+                </button>
+                {reference.provisional && <button type="button" aria-label={t('Keep this reference')} title={t('Keep this reference')} className="rounded p-1 text-slate-500 transition hover:bg-slate-700 hover:text-slate-50" onClick={() => keepReference(reference)}><Pin size={12} /></button>}
+                {reference.missing && <button type="button" aria-label={t('Relink…')} title={t('Relink…')} className="rounded p-1 text-amber-500 transition hover:bg-slate-700 hover:text-amber-300" onClick={() => relinkReference(reference)}><Link2 size={12} /></button>}
+                <button type="button" aria-label={t('Remove reference')} title={t('Remove reference (the folder is not touched)')} className="rounded p-1 text-slate-500 opacity-0 transition hover:bg-slate-700 hover:text-slate-50 group-hover:opacity-100 focus:opacity-100" onClick={() => removeReference(reference)}><X size={12} /></button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

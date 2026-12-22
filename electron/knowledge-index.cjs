@@ -366,13 +366,43 @@ function createKnowledgeIndex({ file, readOnly = false }) {
 
   // I frammenti più vicini al vettore della domanda (prodotto scalare: i vettori sono normalizzati), dal più vicino. Il confronto è esaustivo, come
   // in qualsiasi indice vettoriale a questa scala: per migliaia di frammenti costa pochi millisecondi.
-  function vectorCandidates(projects, queryVector, scope, count, model) {
+  // Le cartelle escluse (vedi folder-marks.cjs): `exclude` è { [chiave del progetto]: [cartelle relative] }.
+  function exclusionFilter(exclude) {
+    const sql = []
+    const params = []
+    for (const [project, folders] of Object.entries(exclude || {})) {
+      for (const folder of folders) {
+        // '' è la radice: il progetto intero.
+        if (folder === '') { sql.push('and f.project <> ?'); params.push(project); continue }
+        sql.push("and not (f.project = ? and (f.path like ? escape '\\' or f.path like ? escape '\\'))")
+        params.push(project, escapeLike(folder), `${escapeLike(folder)}/%`)
+      }
+    }
+    return { sql: sql.join(' '), params }
+  }
+
+  // La ricerca per etichetta: `include` è { [chiave del progetto]: [cartelle] } e restano solo i file che stanno lì.
+  function inclusionFilter(include) {
+    const sql = []
+    const params = []
+    for (const [project, folders] of Object.entries(include || {})) {
+      for (const folder of folders) {
+        if (folder === '') { sql.push('f.project = ?'); params.push(project); continue }
+        sql.push("(f.project = ? and (f.path like ? escape '\\' or f.path like ? escape '\\'))")
+        params.push(project, escapeLike(folder), `${escapeLike(folder)}/%`)
+      }
+    }
+    if (!include) return { sql: '', params }
+    return { sql: sql.length ? `and (${sql.join(' or ')})` : 'and 0', params }
+  }
+
+  function vectorCandidates(projects, queryVector, scope, count, model, marked) {
     const filter = scope && projects.length === 1 ? "and (f.path = ? or f.path like ? escape '\\')" : ''
-    const params = [model, ...projects, ...(filter ? [scope, `${escapeLike(scope)}/%`] : [])]
+    const params = [model, ...projects, ...(filter ? [scope, `${escapeLike(scope)}/%`] : []), ...marked.params]
     const rows = db.prepare(`
       select c.id as id, e.vector as vector
       from embeddings e join chunks c on c.hash = e.hash join files f on f.id = c.file_id
-      where e.model = ? and f.project in (${projects.map(() => '?').join(',')}) ${filter}
+      where e.model = ? and f.project in (${projects.map(() => '?').join(',')}) ${filter} ${marked.sql}
     `).iterate(...params)
     const dimensions = queryVector.length
     const scratch = new Float32Array(dimensions)
@@ -485,7 +515,7 @@ function createKnowledgeIndex({ file, readOnly = false }) {
      * semantic-embedder.cjs) la ricerca per parole si fonde con quella per significato: stessa lista, ordinata per rango in entrambe.
      * → { mode: 'and' | 'or' | 'hybrid', results: [{ id, project, path, heading, startLine, endLine, snippet, score }] }
      */
-    search(projectOrProjects, query, { limit = DEFAULT_LIMIT, folder = '', maxPerFile = DEFAULT_PER_FILE, queryVector = null, model = '', includeWeak = false, exact = false } = {}) {
+    search(projectOrProjects, query, { limit = DEFAULT_LIMIT, folder = '', maxPerFile = DEFAULT_PER_FILE, queryVector = null, model = '', includeWeak = false, exact = false, exclude = null, include = null } = {}) {
       const size = Math.min(MAX_LIMIT, Math.max(1, Math.round(Number(limit)) || DEFAULT_LIMIT))
       const perFile = Math.max(1, Math.round(Number(maxPerFile)) || DEFAULT_PER_FILE)
       const scope = String(folder || '').replace(/^\/+|\/+$/g, '')
@@ -495,6 +525,10 @@ function createKnowledgeIndex({ file, readOnly = false }) {
       const folderFilter = () => (scope && projects.length === 1
         ? { sql: "and (f.path = ? or f.path like ? escape '\\')", params: [scope, `${escapeLike(scope)}/%`] }
         : { sql: '', params: [] })
+      // Cartelle da lasciare fuori (escluse) e, con un'etichetta, le sole da guardare.
+      const without = exclusionFilter(exclude)
+      const only = inclusionFilter(include)
+      const marked = { sql: `${without.sql} ${only.sql}`, params: [...without.params, ...only.params] }
       // I candidati per parole, in ordine di rilevanza e senza ancora il limite per file.
       const lexical = (mode) => {
         const match = buildMatchQuery(query, mode, { exact })
@@ -506,10 +540,10 @@ function createKnowledgeIndex({ file, readOnly = false }) {
           from chunks_fts
           join chunks c on c.id = chunks_fts.rowid
           join files f on f.id = c.file_id
-          where chunks_fts match ? and f.project in (${projects.map(() => '?').join(',')}) ${filter.sql}
+          where chunks_fts match ? and f.project in (${projects.map(() => '?').join(',')}) ${filter.sql} ${marked.sql}
           order by score
           limit ?
-        `).all(match, ...projects, ...filter.params, size * perFile * 4)
+        `).all(match, ...projects, ...filter.params, ...marked.params, size * perFile * 4)
       }
       const finalize = (rows) => {
         const taken = new Map()
@@ -561,7 +595,7 @@ function createKnowledgeIndex({ file, readOnly = false }) {
       if (exact) return { mode, weakCount: 0, results: finalize(rows).map((row) => ({ ...row, via: 'words', relevance: 1 })) }
       if (!rows.length) { mode = 'or'; rows = lexical('or') }
       if (!queryVector || !model) return { mode, results: finalize(rows) }
-      const near = vectorCandidates(projects, queryVector, scope, size * perFile * VECTOR_CANDIDATES, model)
+      const near = vectorCandidates(projects, queryVector, scope, size * perFile * VECTOR_CANDIDATES, model, marked)
       // Solo i vicini che si staccano davvero dagli altri; se nessuno lo fa, resta la ricerca per parole (anche vuota).
       const nearest = relevantNeighbors(near.items, near.stats, rows.length > 0)
       // I vicini scartati dal filtro sono i "meno pertinenti": si contano sempre (`weakCount`) e, con `includeWeak`, si aggiungono ai risultati con `weak: true`.

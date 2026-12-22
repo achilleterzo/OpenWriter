@@ -8,7 +8,7 @@ A project is a working directory. When it is opened, OpenWriter creates or reuse
 
 The Project menu of the application holds what the file explorer header offers (new document, new folder, reference folder, moving a project here, refresh, showing the folder in the file manager) and the project settings. The settings of a project open in a window like the general settings, with the same tabs where they apply — General (name, icon, context, languages, spell checker), Appearance (editor font and accent color, previewed at once for the open project and kept only when saved), AI (model, reply language, temperature, tools, approval), Quick actions, Skills and Advanced (versions, search index, setup sharing, context copy); what concerns the whole application (associations, local models, agents, updates) stays in the general settings.
 
-In the file explorer, clicking the free area below the rows clears the selection, and right-clicking it opens the project menu (new folder, new document, new text file, paste, reference folder, moving a project here, refresh, project settings, showing the folder in the file manager) for the project root. A folder's own menu has "New text file…" too. A new text file gets the `.txt` extension unless you type another one, and opens in the text reader, where only you edit it: the assistant can read it like any other readable file, as before.
+In the file explorer, clicking the free area below the rows clears the selection, and right-clicking it opens the project menu (new folder, new document, new text file, paste, reference folder, moving a project here, refresh, project settings, showing the folder in the file manager) for the project root. A folder's own menu has "New text file…" too. A new text file gets the `.txt` extension unless you type another one, and opens in the text reader, where only you edit it: the assistant can read it like any other readable file, as before. The reference folders are listed in a panel fixed at the bottom of the explorer, always in view: it is as tall as they need, up to five rows, then it scrolls. Drag its top edge to change that maximum, from one row to half the explorer (double-click to reset); the choice is remembered.
 
 The projects view lists the known projects with an avatar (the project's icon, or one generated from its name), and a context menu to open, configure, move, reveal, or remove them. A project can have a name of its own in its settings (the field starts with the folder name; the `@` in front is only decoration): the name is used in the lists, the graph, the explorer, and by agents, and the `@alias` of a project in the searches of other projects comes from it.
 
@@ -23,6 +23,27 @@ The projects view lists the known projects with an avatar (the project's icon, o
 - **DOCX and PDF.** Opening one from the file list shows it as it is, read-only, and creates no file. The bar above it offers **Convert to Markdown** (it creates the `.md` with the same name next to it and switches to it; if one exists already, that one is opened and never overwritten) and, for a PDF, **View the PDF** (the PDF viewer in a browser tab). The assistant, when it needs to edit one, converts it by itself. A converted document keeps its original under it; deleting the document moves the original to the trash with it, and renaming or moving the document carries the original along.
 - Changes made by other programs (a file pasted, created, moved, or deleted) appear in the tree by themselves.
 - Confirmations (delete, move) use the application's own dialogs, not the system's.
+
+### Marked folders
+
+The first row of the tree is the project root: its menu creates and pastes there, adds reference folders and marks the whole project. The context menu of a folder, the root included, has **Mark folder**, with marks that can be combined:
+
+The assistant and the external agents are told about the marked folders and how to treat them.
+
+- **Documentation**, **Decision Record**, **Design**: what the project says about itself. The design is read before proposing changes.
+- **Source code**: it is not indexed for the search by relevance: it is searched as text.
+- **Sources**: material written by others (articles, excerpts, research). The assistant is asked to cite it, not to rewrite it or take it as your voice. Only Markdown and text files are searched: a PDF or DOCX is found once it has its Markdown version.
+- **Manuscript**: the work itself, the reference for style and for what has already been said.
+- **Reference sheets**: characters, places, glossary, timeline: what consistency is checked against.
+- **Excluded from search**: the folder and everything in it is left out of the searches of the assistant and of the agents. The search of the Projects Home, which is yours and global, still finds it, and it stays visible in the tree, dimmed. It is a filter, not a lock: a file can still be opened and read, and a search that names the folder looks in it.
+
+All but the exclusion are also search labels: the assistant and the agents can search only the folders marked so (for example only the decision records). Ask for it in your own words.
+
+In a Decision Record folder, a record (for example an ADR) whose header says `Status: Superseded by …` or `Deprecated` is flagged as not current in the searches of the assistant and of the agents, and listed after the others.
+
+The assistant and the external agents can set and remove marks too, when you ask them (`mark_folder`), the exclusion included. They are not available to an agent connected in read-only mode, and in the assistant they follow the switch "Creating files and folders".
+
+The marks are saved in `.ow/folders.json` and follow a folder renamed or moved inside OpenWriter.
 
 ### Sharing a project's setup
 
