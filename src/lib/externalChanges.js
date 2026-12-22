@@ -1,6 +1,6 @@
 // @ts-check
 import { Fragment } from '@tiptap/pm/model'
-import { merge3 } from './merge3.js'
+import { matchSequences, merge3 } from './merge3.js'
 
 /**
  * Un documento aperto cambia su disco mentre l'editor ha modifiche non salvate: si fondono per blocchi di primo livello (vedi merge3.js).
@@ -37,6 +37,18 @@ export function blocksOfEditor(editor) {
   const blocks = []
   editor.state.doc.forEach((node) => { blocks.push(node) })
   return blocks
+}
+
+/**
+ * Quanti blocchi sono cambiati tra due versioni (aggiunti, tolti o modificati): il numero che si mostra nell'avviso di una modifica esterna.
+ * @param {PMNode[]} before
+ * @param {PMNode[]} after
+ */
+export function countChangedBlocks(before, after) {
+  const kept = matchSequences(after, before, (left, right) => left.eq(right))
+  const added = kept.filter((index) => index < 0).length
+  const removed = before.length - kept.filter((index) => index >= 0).length
+  return Math.max(added, removed)
 }
 
 /**
