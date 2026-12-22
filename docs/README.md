@@ -68,6 +68,7 @@ When a folder is opened, an `.ow` directory is created or reused at the project 
   context.md
   skills/
   memory.json
+  folders.json
   chat/
     attachments/
   image-descriptions/
@@ -205,6 +206,10 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
   - [semantic-embedder-worker.cjs.md](reference/electron/semantic-embedder-worker.cjs.md) ([semantic-embedder-worker.cjs](../electron/semantic-embedder-worker.cjs)) — Thread that runs the embedding model
   - [semantic-embedder.cjs.md](reference/electron/semantic-embedder.cjs.md) ([semantic-embedder.cjs](../electron/semantic-embedder.cjs)) — Turns texts into embedding vectors (WebAssembly)
   - [memory-store.cjs.md](reference/electron/memory-store.cjs.md) ([memory-store.cjs](../electron/memory-store.cjs)) — Project memory entries and file references
+  - [folder-marks.cjs.md](reference/electron/folder-marks.cjs.md) ([folder-marks.cjs](../electron/folder-marks.cjs)) — Marks on folders: reference kinds and exclusion from search
+  - [decision-status.cjs.md](reference/electron/decision-status.cjs.md) ([decision-status.cjs](../electron/decision-status.cjs)) — Superseded and deprecated decision records in searches
+  - [relations.cjs.md](reference/electron/relations.cjs.md) ([relations.cjs](../electron/relations.cjs)) — Explicit relations between documents, decisions and memory entries
+  - [global-memory.cjs.md](reference/electron/global-memory.cjs.md) ([global-memory.cjs](../electron/global-memory.cjs)) — Global memory, by workspace
   - [skills-store.cjs.md](reference/electron/skills-store.cjs.md) ([skills-store.cjs](../electron/skills-store.cjs)) — Writing skills: global and project libraries
   - [project-tools.cjs.md](reference/electron/project-tools.cjs.md) ([project-tools.cjs](../electron/project-tools.cjs)) — File tools for the assistant (listing, reading, creating; the search lives in `project-search.cjs`)
   - [project-search.cjs.md](reference/electron/project-search.cjs.md) ([project-search.cjs](../electron/project-search.cjs)) — Text and regular-expression search shared by the assistant and the MCP server
