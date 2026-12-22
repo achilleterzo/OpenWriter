@@ -26,7 +26,7 @@ The projects view lists the known projects with an avatar (the project's icon, o
 
 ### Marked folders
 
-The first row of the tree is the project root: its menu creates and pastes there, adds reference folders and marks the whole project. The context menu of a folder, the root included, has **Mark folder**, with marks that can be combined:
+The first row of the tree is the project root: its menu creates and pastes there, adds reference folders and marks the whole project. The context menu of a folder, the root included, has **Mark folder**, with marks that can be combined. A marked folder is filled with the colour of its kind (blue documentation, amber decision records, violet design, green source code, pink sources, orange manuscript, fuchsia reference sheets, grey if only excluded), beside the small icon of each mark; with several marks the first in this list gives the colour:
 
 The assistant and the external agents are told about the marked folders and how to treat them.
 

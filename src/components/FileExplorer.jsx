@@ -34,22 +34,42 @@ const isInsideProject = (target, project) => isInsidePath(target.replace(/\/+$/,
 
 // I segni che una cartella può avere (vedi electron/folder-marks.cjs): nel sottomenu e, accanto al nome, come icone.
 const FOLDER_MARKS = [
-  { id: 'documentation', label: t('Documentation'), Icon: BookOpen },
-  { id: 'adr', label: 'Decision Record', Icon: Scale },
-  { id: 'design', label: t('Design'), Icon: PencilRuler },
-  { id: 'source', label: t('Source code'), Icon: CodeXml },
-  { id: 'bibliography', label: t('Sources'), Icon: Quote },
-  { id: 'manuscript', label: t('Manuscript'), Icon: Feather },
-  { id: 'sheets', label: t('Reference sheets'), Icon: Contact },
-  { id: 'excluded', label: t('Excluded from search'), Icon: EyeOff },
+  { id: 'documentation', label: t('Documentation'), Icon: BookOpen, color: 'text-sky-400' },
+  { id: 'adr', label: 'Decision Record', Icon: Scale, color: 'text-amber-400' },
+  { id: 'design', label: t('Design'), Icon: PencilRuler, color: 'text-violet-400' },
+  { id: 'source', label: t('Source code'), Icon: CodeXml, color: 'text-emerald-400' },
+  { id: 'bibliography', label: t('Sources'), Icon: Quote, color: 'text-rose-400' },
+  { id: 'manuscript', label: t('Manuscript'), Icon: Feather, color: 'text-orange-400' },
+  { id: 'sheets', label: t('Reference sheets'), Icon: Contact, color: 'text-fuchsia-400' },
+  { id: 'excluded', label: t('Excluded from search'), Icon: EyeOff, color: 'text-slate-500' },
 ]
 
 // Le icone dei segni, a destra del nome.
+// Il colore di una cartella segnata: quello del primo tipo, nell'ordine dell'elenco (l'esclusione, ultima, conta solo se è l'unico segno).
+const markColor = (marks) => FOLDER_MARKS.find((mark) => marks?.includes(mark.id))?.color || ''
+
+// La cartella aperta e piena: riempire l'icona di lucide ne farebbe una macchia, quindi il fondo è tenue e il lembo davanti pieno (stessa griglia).
+function FilledFolderOpen({ className }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M4 20a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2H9.24a2 2 0 0 0-1.74 1.1L4 20z" fillOpacity="0.4" />
+      <path d="M9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4l3.5-8.9a2 2 0 0 1 1.74-1.1z" />
+    </svg>
+  )
+}
+
+// Una cartella segnata è piena del suo colore, chiusa o aperta; le altre restano col solo contorno nel colore d'accento (`Plain` è la loro icona).
+function TreeFolder({ marks, open = false, Plain = open ? FolderOpen : Folder }) {
+  const color = markColor(marks)
+  if (!color) return <Plain size={14} className="shrink-0 text-accent-400" />
+  return open ? <FilledFolderOpen className={`shrink-0 ${color}`} /> : <Folder size={14} className={`shrink-0 ${color}`} fill="currentColor" />
+}
+
 function MarkIcons({ marks }) {
   if (!marks?.length) return null
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-1 text-slate-400">
-      {FOLDER_MARKS.filter((mark) => marks.includes(mark.id)).map(({ id, label, Icon }) => <span key={id} title={label}><Icon size={12} aria-label={label} /></span>)}
+    <span className="ml-auto flex shrink-0 items-center gap-1">
+      {FOLDER_MARKS.filter((mark) => marks.includes(mark.id)).map(({ id, label, Icon, color }) => <span key={id} title={label} className={color}><Icon size={12} aria-label={label} /></span>)}
     </span>
   )
 }
@@ -270,7 +290,7 @@ function TreeNode({ entry, depth, activePath, refreshToken, expandedPaths, onTog
         {entry.emptiness === 'empty' && !expanded ? <span className="w-3.5 shrink-0" /> : expanded ? <ChevronDown size={14} className="shrink-0" /> : <ChevronRight size={14} className="shrink-0" />}
         {entry.isProject
           ? <ProjectIcon directory={entry.path} size={14} fallback={<FolderRoot size={14} className="shrink-0 text-amber-400" aria-label={t('Sub-project')} />} />
-          : expanded ? <FolderOpen size={14} className="shrink-0 text-accent-400" /> : <Folder size={14} className="shrink-0 text-accent-400" />}
+          : <TreeFolder marks={entry.marks} open={expanded} />}
         {menu.renaming === entry.path ? <RenameInput entry={entry} onCommit={menu.commitRename} onCancel={menu.cancelRename} /> : <span className="truncate">{entry.name}</span>}
         <MarkIcons marks={entry.marks} />
       </button>
@@ -941,7 +961,7 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
           onDrop={(event) => drop.drop(event, project)}
         >
           {rootClosed ? <ChevronRight size={14} className="shrink-0" /> : <ChevronDown size={14} className="shrink-0" />}
-          <FolderRoot size={14} className="shrink-0 text-accent-400" />
+          <TreeFolder marks={rootMarks} open={!rootClosed} Plain={FolderRoot} />
           <span className="truncate font-medium">{name}</span>
           <MarkIcons marks={rootMarks} />
         </button>
