@@ -3,6 +3,7 @@ import { Loader2, RefreshCw, Search, Sparkles, WholeWord, X } from 'lucide-react
 import ProjectGraph from './ProjectGraph.jsx'
 import ProjectSettings from './ProjectSettings.jsx'
 import WorkspaceSelector from './WorkspaceSelector.jsx'
+import SearchLabelSelector from './SearchLabelSelector.jsx'
 import useWorkspaces from '../hooks/useWorkspaces.js'
 import { pruneLayouts } from '../lib/graphLayoutStore.js'
 import { ContextMenuContext } from './ContextMenu.jsx'
@@ -30,7 +31,7 @@ const synonymCache = createSynonymCache({ read: () => getPreference('openwriter.
 // Memoria della Home. Cambiando progetto l'app mostra la schermata di caricamento al posto di tutto e smonta anche la Home: la ricerca (testo, risultati, sinonimi,
 // «meno pertinenti» mostrati, posizione nell'elenco) sta quindi qui fuori e al ritorno è com'era, finché l'app resta aperta. `done`: la ricerca già fatta (testo e
 // impostazione dei sinonimi), che al ritorno non si ripete.
-const memory = { query: '', search: null, expansion: null, showWeak: false, weakLoaded: false, scrollTop: 0, done: null }
+const memory = { query: '', search: null, expansion: null, showWeak: false, weakLoaded: false, scrollTop: 0, done: null, label: '' }
 const blankSearch = () => ({ state: 'idle', results: [], partial: false, weakCount: 0, error: '', query: '', localTerms: [] })
 
 // Chiede al modello linguistico i sinonimi della ricerca: il modello di ricerca (impostazioni → assistente di ricerca) se è attivo, altrimenti quello dell'assistente.
@@ -94,6 +95,10 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
   // Dove cerca la ricerca: «tutti» o uno spazio di lavoro. Parte dallo spazio attivo (e lo segue quando cambia); con l'elenco degli spazi vuoto la scelta non esiste.
   const [scope, setScope] = useState('all')
   useEffect(() => { setScope(activeId) }, [activeId])
+  // Il tipo di cartella scelto resta tornando nella Home.
+  const [label, setLabelState] = useState(memory.label)
+  const setLabel = useCallback((next) => setLabelState((current) => { memory.label = typeof next === 'function' ? next(current) : next; return memory.label }), [])
+  const [labelCounts, setLabelCounts] = useState({})
   // Uno spazio eliminato mentre era scelto: si torna a quello attivo.
   useEffect(() => { if (workspacesLoaded && scope !== 'all' && !workspaces.some((item) => item.id === scope)) setScope(activeId) }, [workspaces, workspacesLoaded, scope, activeId])
   // Gli spazi eliminati lasciano la loro disposizione delle bolle: si toglie (solo quando l'elenco degli spazi è arrivato).
@@ -215,7 +220,7 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
       return undefined
     }
     // Ricerca già fatta (tornando nella Home): si tengono i risultati com'erano, senza ripeterla né richiamare l'IA.
-    if (memory.done && memory.done.query === text && memory.done.synonyms === synonyms && memory.done.whole === whole && memory.done.scope === scope) return undefined
+    if (memory.done && memory.done.query === text && memory.done.synonyms === synonyms && memory.done.whole === whole && memory.done.scope === scope && memory.done.label === label) return undefined
     const mine = ++sequence.current
     const stale = () => mine !== sequence.current
     // Ogni ricerca ha un suo id: se la domanda cambia, quella che stava lavorando si ferma (e i suoi stadi, arrivando, si ignorano comunque).
@@ -227,14 +232,14 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
       setExpansion({ state: 'idle', terms: [], error: '' })
       setShowWeak(false)
       weakLoaded.current = false
-      const finished = () => { if (!stale()) memory.done = { query: text, synonyms, whole, scope } }
+      const finished = () => { if (!stale()) memory.done = { query: text, synonyms, whole, scope, label } }
       // I sinonimi dell'IA, se attiva, partono subito, insieme alla prima ricerca (che include già i sinonimi locali): non aspettano il risultato.
       const aiTerms = synonyms && aiOn && !whole ? expandQuery(text, researchModel, modelId) : null
       aiTerms?.catch(() => {})
       try {
         // I risultati arrivano mentre si trovano (prima le parole, poi un aggiornamento per ogni sinonimo locale), non tutti insieme alla fine.
         // Uno stadio non toglie ciò che si sta già guardando (searchStages.js): la risposta finale, sì.
-        const answer = await electronAPI.searchProjects({ query: text, maxResults: 20, local: synonyms, exact: whole, workspace: scope, stream: startSearch() }, (partial) => {
+        const answer = await electronAPI.searchProjects({ query: text, maxResults: 20, local: synonyms, exact: whole, workspace: scope, label, stream: startSearch() }, (partial) => {
           if (stale()) return
           setSearch((current) => (current.query === text && !keepsHits(current.results, partial.results)
             ? current
@@ -255,7 +260,7 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
         if (!terms.length) { setExpansion({ state: 'done', terms: [], error: '' }); finished(); return }
         setExpansion({ state: 'searching', terms, error: '' })
         // Qui l'elenco mostrato è già quello della prima ricerca (con i sinonimi locali): gli stadi con meno passaggi (le sole parole, o solo alcuni sinonimi) non lo sostituiscono.
-        const answer = await electronAPI.searchProjects({ query: text, terms, maxResults: weakLoaded.current ? 30 : 20, includeWeak: weakLoaded.current, workspace: scope, stream: startSearch() }, (partial) => {
+        const answer = await electronAPI.searchProjects({ query: text, terms, maxResults: weakLoaded.current ? 30 : 20, includeWeak: weakLoaded.current, workspace: scope, label, stream: startSearch() }, (partial) => {
           if (stale()) return
           setSearch((current) => (current.query === text && !keepsHits(current.results, partial.results)
             ? current
@@ -271,7 +276,21 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
       }
     }, DEBOUNCE_MS)
     return () => { clearTimeout(timer); if (searchId.current) electronAPI.cancelProjectSearch?.(searchId.current) }
-  }, [query, synonyms, whole, aiOn, researchModel, modelId, rerun, scope])
+  }, [query, synonyms, whole, aiOn, researchModel, modelId, rerun, scope, label])
+
+  // I tipi di cartella dove si sta cercando: si rileggono tornando nella Home, cambiando spazio o aggiornando. Il tipo scelto che lì non c'è più si lascia.
+  useEffect(() => {
+    if (!visible) return undefined
+    let stale = false
+    electronAPI.projectSearchLabels?.(scope)
+      .then((counts) => {
+        if (stale) return
+        setLabelCounts(counts)
+        setLabel((current) => (current && !counts[current] ? '' : current))
+      })
+      .catch(() => { /* senza l'elenco la tendina non compare */ })
+    return () => { stale = true }
+  }, [visible, scope, graph, rerun, setLabel])
 
   const nodes = useMemo(() => graph?.nodes || [], [graph])
   const known = useMemo(() => new Map(nodes.map((node) => [node.path, node])), [nodes])
@@ -315,7 +334,7 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
     if (weakLoaded.current) { setShowWeak(true); return }
     setWeakBusy(true)
     try {
-      const answer = await electronAPI.searchProjects({ query: search.query, terms: expansion.terms, maxResults: 30, includeWeak: true, exact: whole, workspace: scope })
+      const answer = await electronAPI.searchProjects({ query: search.query, terms: expansion.terms, maxResults: 30, includeWeak: true, exact: whole, workspace: scope, label })
       weakLoaded.current = true
       setSearch((current) => (current.query === search.query ? { ...current, results: answer.results, partial: Boolean(answer.partial), weakCount: answer.weakCount || current.weakCount } : current))
       setShowWeak(true)
@@ -365,6 +384,7 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
         {/* Un gruppo di campi: prima la scelta di dove cercare (tutti i progetti o uno spazio di lavoro; assente se non ce ne sono), poi la ricerca. */}
         <div className="pointer-events-auto flex min-w-0 flex-1 items-stretch rounded-lg border border-slate-700 bg-slate-900/90 shadow-lg backdrop-blur focus-within:border-accent-400">
         {workspaces.length > 0 && <WorkspaceSelector embedded value={scope} onChange={setScope} />}
+        {(label || Object.keys(labelCounts).length > 0) && <SearchLabelSelector first={!workspaces.length} value={label} counts={labelCounts} onChange={setLabel} />}
         <label className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2">
           <Search size={15} className="shrink-0 text-slate-500" />
           <input
@@ -447,6 +467,7 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
                         </span>
                         {hit.heading && <span className="block truncate text-[11px] text-slate-500"><Snippet text={hit.heading} /></span>}
                         {hit.term && hit.term.toLowerCase() !== search.query.toLowerCase() && <span className="mr-1 mt-0.5 inline-block rounded bg-accent-500/15 px-1.5 text-[10px] text-accent-300" title={t('Found through a synonym of your search')}>{t('via')} {hit.term}</span>}
+                        {hit.outdated && <span className="mr-1 mt-0.5 inline-block rounded border border-amber-500/40 px-1.5 text-[10px] text-amber-500" title={hit.outdated.status}>{hit.outdated.state === 'deprecated' ? t('Deprecated decision') : t('Superseded decision')}</span>}
                         {hit.weak && <span className="mr-1 mt-0.5 inline-block rounded border border-slate-700 px-1.5 text-[10px] text-slate-500" title={t('Below the relevance threshold: shown because you asked for it')}>{t('Less relevant')}</span>}
                         {hit.via === 'meaning' && <span className="mt-0.5 inline-block rounded bg-slate-800 px-1.5 text-[10px] uppercase tracking-wide text-slate-400" title={t('It does not contain the words: it is close in meaning')}>{t('By meaning')}</span>}
                         <span className="mt-0.5 line-clamp-3 block break-words text-xs leading-5 text-slate-400"><Snippet text={hit.snippet} /></span>

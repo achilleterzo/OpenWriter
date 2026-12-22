@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { AlertCircle, BookOpen, ChevronDown, ChevronRight, CodeXml, Contact, EyeOff, Feather, FileCode, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, FolderRoot, Library, Link2, Lock, Pin, PencilRuler, Quote, RefreshCw, Scale, Settings, X } from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronRight, FileCode, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, FolderRoot, Library, Link2, Lock, Pin, RefreshCw, Settings, X } from 'lucide-react'
 import PanelResizer from './PanelResizer.jsx'
 import FileIcon from './FileIcon.jsx'
 
@@ -9,6 +9,7 @@ import { isImageFile } from '../lib/imagePaths.js'
 import ProjectSettings from './ProjectSettings.jsx'
 import { t } from '../i18n/index.js'
 import { isInsidePath, samePath } from '../lib/pathCompare.js'
+import { FOLDER_MARKS } from '../lib/folderMarks.js'
 
 const electronAPI = window.electronAPI
 const revealLabel = /Win/.test(navigator.platform) ? t('Show in File Explorer') : /Mac/.test(navigator.platform) ? t('Reveal in Finder') : t('Show in file manager')
@@ -31,18 +32,6 @@ const REFERENCES_HEIGHT_KEY = 'openwriter.referencesHeight'
 const isEmptyArea = (event) => !event.target.closest?.('input, textarea, select, button, a, [data-tree-path], [data-tree-row], [data-aside-row]')
 // Il percorso sta dentro la cartella del progetto (maiuscole e separatori come in pathCompare.js).
 const isInsideProject = (target, project) => isInsidePath(target.replace(/\/+$/, ''), project.replace(/\/+$/, ''))
-
-// I segni che una cartella può avere (vedi electron/folder-marks.cjs): nel sottomenu e, accanto al nome, come icone.
-const FOLDER_MARKS = [
-  { id: 'documentation', label: t('Documentation'), Icon: BookOpen, color: 'text-sky-400' },
-  { id: 'adr', label: 'Decision Record', Icon: Scale, color: 'text-amber-400' },
-  { id: 'design', label: t('Design'), Icon: PencilRuler, color: 'text-violet-400' },
-  { id: 'source', label: t('Source code'), Icon: CodeXml, color: 'text-emerald-400' },
-  { id: 'bibliography', label: t('Sources'), Icon: Quote, color: 'text-rose-400' },
-  { id: 'manuscript', label: t('Manuscript'), Icon: Feather, color: 'text-orange-400' },
-  { id: 'sheets', label: t('Reference sheets'), Icon: Contact, color: 'text-fuchsia-400' },
-  { id: 'excluded', label: t('Excluded from search'), Icon: EyeOff, color: 'text-slate-500' },
-]
 
 // Le icone dei segni, a destra del nome.
 // Il colore di una cartella segnata: quello del primo tipo, nell'ordine dell'elenco (l'esclusione, ultima, conta solo se è l'unico segno).
