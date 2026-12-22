@@ -26,7 +26,7 @@ import FirstRunModelsDialog from './components/FirstRunModelsDialog.jsx'
 import { SettingsActionsContext } from './components/SettingsActions.jsx'
 import { useDialogs } from './components/Dialogs.jsx'
 import { acceptAll, getPending, serializePending, trackEdit } from './lib/pendingChangesExtension.js'
-import { applyExternalMerge, mergeExternalChange } from './lib/externalChanges.js'
+import { applyExternalMerge, blocksOfEditor, countChangedBlocks, mergeExternalChange } from './lib/externalChanges.js'
 import OutlinePanel from './components/OutlinePanel.jsx'
 import AnchorsPanel from './components/AnchorsPanel.jsx'
 import ToastHost from './components/ToastHost.jsx'
@@ -619,6 +619,8 @@ export default function App() {
     let busy = false
     let queued = null // { all, paths } richiesto mentre una rilettura è in corso
     // Un documento aperto e modificato da fuori si rilegge dal disco, se qui non ha modifiche non salvate né da rivedere; altrimenti si avvisa e si tiene la versione dell'editor.
+    // Ciò che è successo a un documento cambiato fuori: resta scritto sulla scheda finché non lo si chiude o si salva (la riga di stato sparisce dopo pochi secondi).
+    const notice = (id, kind, details = {}) => setTabs((list) => list.map((item) => (item.id === id ? { ...item, externalNotice: { kind, at: Date.now(), ...details } } : item)))
     const reloadChanged = async (paths) => {
       if (busy) {
         queued = { all: !paths || queued?.all, paths: [...(queued?.paths || []), ...(paths || [])] }
@@ -630,6 +632,7 @@ export default function App() {
           && Date.now() - (ownSaveTimes.get(tab.id) || 0) > OWN_SAVE_QUIET_MS
           && (!paths || paths.some((changed) => samePath(changed, tab.filePath))))
         for (const candidate of candidates) {
+         try {
           let document
           try { document = await electronAPI.reopenDocument(candidate.filePath) } catch { continue }
           if (document?.format !== 'markdown') continue
@@ -650,18 +653,28 @@ export default function App() {
             if (merge && (merge.identical || outcome)) {
               setTabs((list) => list.map((item) => (item.id === tab.id ? { ...item, synced: document.content } : item)))
               if (outcome?.applied) {
+                notice(tab.id, 'merged', { count: outcome.applied, conflicts: outcome.conflicts })
                 setStatus(outcome.conflicts
                   ? t('"{title}" was changed outside OpenWriter. Changes merged, to review: {count} (in conflict with your edits: {conflicts}; your version is kept in the review)', { title: tab.title, count: outcome.applied, conflicts: outcome.conflicts })
                   : t('"{title}" was changed outside OpenWriter. Changes merged, to review: {count}', { title: tab.title, count: outcome.applied }))
               }
               continue
             }
+            notice(tab.id, 'kept')
             setStatus(t('"{title}" was changed outside OpenWriter; your unsaved edits were kept. Saving keeps the outside version in the history', { title: tab.title }))
             continue
           }
+          const blocksBefore = live ? blocksOfEditor(live) : null
           if (live) live.commands.setContent(document.content, { contentType: 'markdown', emitUpdate: false })
+          notice(tab.id, 'reloaded', blocksBefore ? { count: countChangedBlocks(blocksBefore, blocksOfEditor(live)) } : {})
           setTabs((list) => list.map((item) => (item.id === tab.id && !item.dirty ? { ...item, content: document.content, synced: document.content } : item)))
           setStatus(t('"{title}" reloaded: it was changed outside OpenWriter', { title: tab.title }))
+         } catch (error) {
+          // Un documento che non si riesce a rileggere non deve fermare gli altri né passare sotto silenzio.
+          console.error('Rilettura di un documento cambiato fuori non riuscita', error)
+          notice(candidate.id, 'failed', { error: String(error?.message || error) })
+          setStatus(t('"{title}" was changed outside OpenWriter but could not be re-read: {error}', { title: candidate.title, error: String(error?.message || error) }))
+         }
         }
       } finally {
         busy = false
@@ -1011,6 +1024,9 @@ export default function App() {
       setTabs((current) => current.map((tab) => (tab.id === id && title ? { ...tab, title } : tab)))
     },
     // Il testo è tornato uguale a quello salvato (per esempio dopo "Annulla"): la scheda non è più modificata.
+    dismissExternalNotice(id) {
+      setTabs((current) => current.map((tab) => (tab.id === id && tab.externalNotice ? { ...tab, externalNotice: undefined } : tab)))
+    },
     markClean(id) {
       setTabs((current) => (current.some((tab) => tab.id === id && tab.dirty) ? current.map((tab) => (tab.id === id ? { ...tab, dirty: false } : tab)) : current))
       scheduleSave()
@@ -1123,7 +1139,7 @@ export default function App() {
     // `synced`: il contenuto del file com'è stato scritto: la base per fondere una modifica esterna (vedi `synced` in createTab).
     markSaved(id, filePath, { changed, synced } = {}) {
       ownSaveTimes.set(id, Date.now())
-      setTabs((current) => current.map((tab) => (tab.id === id ? { ...tab, filePath, sourcePath: filePath, title: baseName(filePath), dirty: Boolean(changed), savedDoc: changed ? changed.savedDoc : undefined, ...(typeof synced === 'string' ? { synced } : {}), convertTo: undefined } : tab)))
+      setTabs((current) => current.map((tab) => (tab.id === id ? { ...tab, externalNotice: undefined, filePath, sourcePath: filePath, title: baseName(filePath), dirty: Boolean(changed), savedDoc: changed ? changed.savedDoc : undefined, ...(typeof synced === 'string' ? { synced } : {}), convertTo: undefined } : tab)))
       setExplorerRefresh((value) => value + 1)
       setHistoryVersion((value) => value + 1)
     },
@@ -1934,7 +1950,7 @@ export default function App() {
               : tab.kind === 'browser'
               ? <BrowserPane key={tab.id} tab={tab} onConvertPdf={convertPdfFromBrowser} active={tab.id === activeTab?.id} onRegister={registerBrowser} onTitle={workspace.setTitle} onStatus={setStatus} onScreenshot={() => setExplorerRefresh((value) => value + 1)} onRegion={sendRegionToChat} onOpenTab={(url, options) => workspace.openBrowser(url, { ...options, afterId: tab.id, isolated: Boolean(tab.isolated) })} onAskAboutText={(passage, newChat) => discussPassage(passage, { newChat })} onSaved={(saved) => { setExplorerRefresh((value) => value + 1); openFromExplorer(saved) }} webRefsVersion={webRefsVersion} onWebRefsChanged={() => setWebRefsVersion((value) => value + 1)} />
               : (mountedTabs.current.has(tab.id) || tab.dirty || tab.pending)
-              ? <DocumentPane key={tab.id} tab={tab} project={project} onReopen={() => workspace.reopenTab(tab.id)} onOpenFull={() => workspace.openFull(tab.id)} onFocusOwner={tab.heldElsewhere ? () => electronAPI.documents?.focusOwner(tab.filePath) : null} onExtractImages={() => workspace.extractImages(tab.sourcePath)} onConvert={() => convertOriginal(tab.id)} onViewPdf={() => viewPdf(tab)} onSave={async () => { if (await workspace.saveWithReview(tab.id)) setStatus(t('Saved')) }} onOpenLink={openLink} onStatus={setStatus} active={tab.id === activeTab.id} findRequest={findRequest} onReady={registerEditor} onDirty={workspace.markDirty} onClean={workspace.markClean} onInteract={workspace.promoteTab} onPendingRestored={workspace.clearPendingData} onPendingChange={workspace.pendingChanged} onCheckAi={() => workspace.requestAiCheck(tab.id)} onNoteSelect={selectNote} onBookmarkSelect={selectBookmark} onDiscuss={discussPassage} />
+              ? <DocumentPane key={tab.id} tab={tab} project={project} onReopen={() => workspace.reopenTab(tab.id)} onOpenFull={() => workspace.openFull(tab.id)} onFocusOwner={tab.heldElsewhere ? () => electronAPI.documents?.focusOwner(tab.filePath) : null} onExtractImages={() => workspace.extractImages(tab.sourcePath)} onConvert={() => convertOriginal(tab.id)} onViewPdf={() => viewPdf(tab)} onSave={async () => { if (await workspace.saveWithReview(tab.id)) setStatus(t('Saved')) }} onOpenLink={openLink} onStatus={setStatus} active={tab.id === activeTab.id} findRequest={findRequest} onReady={registerEditor} onDirty={workspace.markDirty} onClean={workspace.markClean} onDismissNotice={() => workspace.dismissExternalNotice(tab.id)} onInteract={workspace.promoteTab} onPendingRestored={workspace.clearPendingData} onPendingChange={workspace.pendingChanged} onCheckAi={() => workspace.requestAiCheck(tab.id)} onNoteSelect={selectNote} onBookmarkSelect={selectBookmark} onDiscuss={discussPassage} />
               : null))}
           </section>
           </div>

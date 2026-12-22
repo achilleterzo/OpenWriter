@@ -64,7 +64,7 @@ const DocumentLink = Link.configure({ openOnClick: false }).extend({
   },
 })
 
-function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onExtractImages, onConvert, onViewPdf, findRequest, onReady, onDirty, onClean, onInteract, onCheckAi, onPendingRestored, onPendingChange, onNoteSelect, onBookmarkSelect, onStatus, onOpenLink, onSave, onDiscuss }) {
+function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onExtractImages, onConvert, onViewPdf, findRequest, onReady, onDirty, onClean, onDismissNotice, onInteract, onCheckAi, onPendingRestored, onPendingChange, onNoteSelect, onBookmarkSelect, onStatus, onOpenLink, onSave, onDiscuss }) {
   // Vista sorgente: il Markdown grezzo del documento in un campo di testo. È solo un modo di lavorare o copiare il testo:
   // note, assistente e ricerca restano sull'editor visuale, che si aggiorna man mano che si scrive.
   const [sourceOpen, setSourceOpen] = useState(false)
@@ -349,6 +349,17 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
           <span>{t('This file is very large ({size} MB): only the beginning is shown, read-only, so that the application stays responsive.', { size: (tab.largeFile.chars / 1048576).toFixed(1) })}</span>
           {onOpenFull && <button type="button" className="rounded border border-amber-400/50 bg-amber-400/15 px-2 py-1 font-medium text-amber-300 transition hover:bg-amber-400/30" onClick={onOpenFull}>{t('Open the whole file in the editor')}</button>}
           {onExtractImages && <button type="button" className="rounded border border-amber-400/50 bg-amber-400/15 px-2 py-1 font-medium text-amber-300 transition hover:bg-amber-400/30" onClick={onExtractImages}>{t('Extract the images into files…')}</button>}
+        </div>
+      )}
+      {tab.externalNotice && (
+        <div role="status" className={`flex flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-2 text-xs text-slate-200 ${tab.externalNotice.kind === 'failed' ? 'bg-rose-400/10' : 'bg-sky-400/10'}`}>
+          <span>{{
+            reloaded: tab.externalNotice.count ? t('Changed outside OpenWriter. The document was updated: blocks changed {count}.', { count: tab.externalNotice.count }) : t('Changed outside OpenWriter. The document was updated.'),
+            merged: tab.externalNotice.conflicts ? t('Changed outside OpenWriter. Changes merged and marked for review: {count} (in conflict with your edits: {conflicts}).', { count: tab.externalNotice.count, conflicts: tab.externalNotice.conflicts }) : t('Changed outside OpenWriter. Changes merged and marked for review: {count}.', { count: tab.externalNotice.count }),
+            kept: t('Changed outside OpenWriter. Your unsaved edits were kept: saving keeps the outside version in the history.'),
+            failed: t('Changed outside OpenWriter, but it could not be re-read: {error}', { error: tab.externalNotice.error }),
+          }[tab.externalNotice.kind]}</span>
+          <button type="button" className="rounded bg-slate-700/60 px-2 py-1 font-medium text-slate-200 transition hover:bg-slate-600/70" onClick={() => onDismissNotice?.()}>{t('Dismiss')}</button>
         </div>
       )}
       {pendingCount > 0 && !sourceOpen && (
