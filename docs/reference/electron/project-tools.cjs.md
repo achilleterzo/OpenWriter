@@ -14,3 +14,4 @@ Tools:
 - `search({ pattern, regex, caseSensitive, path, glob, output, context, maxResults, overrides })`: the text search, run on [project-search.cjs](project-search.cjs.md) inside a project folder — the same search the MCP server and the internal assistant use, with unsaved editor text taking the place of the file on disk.
 - `resolvePath(relativePath)`: the absolute path of a project file under the same restrictions.
 
+`related(path, { memories })`: the explicit relations of a file as text (see [relations.cjs](relations.cjs.md)), without the excluded folders.
