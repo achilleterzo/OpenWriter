@@ -48,6 +48,7 @@ Non-React helpers used by the editor and the assistant.
 - [graphLayout.js](graphLayout.js.md) — Physics of the Home network of projects
 - [graphRenderer.js](graphRenderer.js.md) — WebGL2 drawing of the Home network
 - [queryExpansion.js](queryExpansion.js.md) — Synonyms of a search asked to the language model
+- [folderMarks.js](folderMarks.js.md) — How the interface shows the folder marks: label, icon and colour
 - [synonymCache.js](synonymCache.js.md) — Remembers the synonyms already asked to the model
 - [webReferences.js](webReferences.js.md) — Save and refresh web pages as references of the project
 - [searchExtension.js](searchExtension.js.md) — Tiptap extension powering live find highlight and match counting

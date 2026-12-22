@@ -7,4 +7,4 @@ Decision records that are no longer valid. A document in a folder marked `adr` (
 - `declaredStatus(text)`, `outdatedDecision(text)` → `{ state, status }` or `null`.
 - `markOutdated(results, locate)`: the results of a search with the outdated decisions flagged (`outdated`) and moved to the end.
 
-The assistant's and the agents' `search_knowledge` use it, for the project and for the shared ones; the search of the Home does not.
+The assistant's and the agents' `search_knowledge` use it, for the project and for the shared ones, and so does the search of the Home, which shows a badge on those passages.

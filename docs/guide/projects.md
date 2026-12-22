@@ -31,7 +31,7 @@ The first row of the tree is the project root: its menu creates and pastes there
 The assistant and the external agents are told about the marked folders and how to treat them.
 
 - **Documentation**, **Decision Record**, **Design**: what the project says about itself. The design is read before proposing changes.
-- **Source code**: it is not indexed for the search by relevance: it is searched as text.
+- **Source code**: the code is not indexed for the search by relevance: it is searched as text. The documents in these folders are indexed like any other, so the type can be chosen in the search of the Projects Home, which finds those documents, not the code.
 - **Sources**: material written by others (articles, excerpts, research). The assistant is asked to cite it, not to rewrite it or take it as your voice. Only Markdown and text files are searched: a PDF or DOCX is found once it has its Markdown version.
 - **Manuscript**: the work itself, the reference for style and for what has already been said.
 - **Reference sheets**: characters, places, glossary, timeline: what consistency is checked against.

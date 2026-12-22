@@ -27,6 +27,7 @@ React UI components. Each file has its own reference page under [`docs/reference
 - [FontPicker.jsx](pages/FontPicker.jsx.md) — Editor font choice and Google Fonts catalog
 - [GeneralSettings.jsx](pages/GeneralSettings.jsx.md) — General settings: language, project folder, spell check
 - [HistoryPanel.jsx](pages/HistoryPanel.jsx.md) — Document history: versions, labels, diff, restore
+- [SearchLabelSelector.jsx](pages/SearchLabelSelector.jsx.md) — List of folder types set into the search field of the Home
 - [WorkspaceSelector.jsx](pages/WorkspaceSelector.jsx.md) — Selector of the active workspace
 - [WorkspaceDialog.jsx](pages/WorkspaceDialog.jsx.md) — Creates or edits a workspace, with a switch for each project
 - [TextPane.jsx](pages/TextPane.jsx.md) — Text reader: edits any text file, with line numbers, find and replace
@@ -74,4 +75,3 @@ React UI components. Each file has its own reference page under [`docs/reference
 - [ToolbarMenu.jsx](pages/ToolbarMenu.jsx.md) — Toolbar button opening a menu of choices
 - [VersionDiffDialog.jsx](pages/VersionDiffDialog.jsx.md) — Window comparing a version with the current text
 - [WebReferencesPanel.jsx](pages/WebReferencesPanel.jsx.md) — Web pages saved as references of the project
-
