@@ -11,7 +11,7 @@ React UI components. Each file has its own reference page under [`docs/reference
 - [ExportDocumentsDialog.jsx](pages/ExportDocumentsDialog.jsx.md) — Window of File > Export several documents…: pick and order project documents, export them as one PDF or Word file
 - [AiProviderSettings.jsx](pages/AiProviderSettings.jsx.md) — AI provider settings: keys, models, parameters, research assistant
 - [AssistantToolsFields.jsx](pages/AssistantToolsFields.jsx.md) — Groups shared by the general and the project Tools tabs: tool switches, Web isolation with the allowed tabs
-- [AssistantToolsSettings.jsx](pages/AssistantToolsSettings.jsx.md) — Settings section Tools: assistant tool groups, approval of edits, Web isolation and allowed tabs, tool-chain limits
+- [AssistantToolsSettings.jsx](pages/AssistantToolsSettings.jsx.md) — Settings sections Tools (assistant tool groups), Permissions (approval of edits, Web isolation and allowed tabs, tool-chain limits) and Advanced (notifications)
 - [AppearanceSettings.jsx](pages/AppearanceSettings.jsx.md) — Theme, accent color, typography, and live preview
 - [BookmarksPanel.jsx](pages/BookmarksPanel.jsx.md) — Bookmarks: named points of the document and of the project
 - [BrowserPane.jsx](pages/BrowserPane.jsx.md) — Browser tab and reading view
