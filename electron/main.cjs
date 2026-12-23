@@ -2064,7 +2064,7 @@ ipcMain.handle('browser:confirm-agent-access', async (event, { title = '', url =
     cancelId: answers.length - 1,
     title: t('Agent access to your tab'),
     message: action === 'screenshot' ? t('Allow an external agent to take a screenshot of your tab “{title}”?', { title: name }) : t('Allow an external agent to read your tab “{title}”?', { title: name }),
-    detail: `${String(url).slice(0, 500)}\n\n${t('Web isolation is on, so the agents normally work in a separate session. This tab uses your own session: the agent will see what the page shows you, including what you see while signed in.')}\n\n${t('The pages and domains you always allow are remembered: you can remove them in Settings > Tools.')}`,
+    detail: `${String(url).slice(0, 500)}\n\n${t('Web isolation is on, so the agents normally work in a separate session. This tab uses your own session: the agent will see what the page shows you, including what you see while signed in.')}\n\n${t('The pages and domains you always allow are remembered: you can remove them in Settings > Permissions.')}`,
     noLink: true,
     signal: expiry.signal,
   })

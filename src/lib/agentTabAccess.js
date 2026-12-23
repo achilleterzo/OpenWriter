@@ -3,7 +3,7 @@ import { getPreference, setPreference } from './preferences.js'
 // Permessi dati dall'utente agli agenti esterni (MCP) per guardare la scheda web che ha in primo piano quando l'Isolamento web è acceso (vedi userTab in
 // mcpRequests.js). «Consenti per questa pagina» ricorda l'indirizzo esatto, «Consenti sempre per questo dominio» il nome dell'host esatto (www.esempio.it e
 // esempio.it sono due domini diversi, i sottodomini non sono compresi). Restano nelle preferenze dell'app, quindi anche dopo il riavvio e per tutti i progetti,
-// finché l'utente non li toglie dalle Impostazioni > Strumenti. Una scheda vale per l'indirizzo che mostra in quel momento, non per la scheda in sé.
+// finché l'utente non li toglie dalle Impostazioni > Permessi. Una scheda vale per l'indirizzo che mostra in quel momento, non per la scheda in sé.
 export const AGENT_TAB_ACCESS_PREFERENCE = 'openwriter.agentTabAccess'
 const MAX_ENTRIES = 200
 

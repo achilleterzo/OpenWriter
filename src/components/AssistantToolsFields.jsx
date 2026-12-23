@@ -5,7 +5,7 @@ import { readAgentTabAccess } from '../lib/agentTabAccess.js'
 import AgentTabAccessDialog from './AgentTabAccessDialog.jsx'
 import Switch from './Switch.jsx'
 
-// Parti in comune della scheda Strumenti: quella generale (AssistantToolsSettings.jsx) e quella di un progetto (ProjectSettings.jsx) mostrano gli stessi gruppi
+// Parti in comune delle schede Strumenti e Permessi: quella generale (AssistantToolsSettings.jsx) e quella di un progetto (ProjectSettings.jsx) mostrano gli stessi gruppi
 // con gli stessi testi; cambia solo da dove vengono i valori e dove vanno (le impostazioni AI e le preferenze, o il modulo del progetto che si salva con "Salva").
 
 export const rowClass = 'flex items-start gap-3 text-sm text-slate-300'

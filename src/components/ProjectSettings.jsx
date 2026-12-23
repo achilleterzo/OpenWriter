@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bot, Camera, Check, FolderCog, Hammer, Palette, Puzzle, SlidersHorizontal, Wand2, Wrench, X, Zap } from 'lucide-react'
+import { Bot, Camera, Check, FolderCog, Hammer, Palette, Puzzle, SlidersHorizontal, Wand2, Wrench, X, Zap, ShieldCheck } from 'lucide-react'
 import { ProjectAvatar } from './ProjectIcon.jsx'
 import SkillsManager from './SkillsManager.jsx'
 import { ProjectQuickActions } from './QuickActionsSettings.jsx'
@@ -99,6 +99,7 @@ const sections = [
   { id: 'actions', label: t('Quick actions'), icon: Zap },
   { id: 'skills', label: t('Skills'), icon: Wand2 },
   { id: 'services', label: t('Services'), icon: Puzzle },
+  { id: 'permissions', label: t('Permissions'), icon: ShieldCheck },
   { id: 'advanced', label: t('Advanced'), icon: Wrench },
 ]
 
@@ -323,6 +324,10 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
         <FieldGroup legend={t('Tools')} help={t('Each switch starts from the general settings (Settings → Tools); changing it applies to this project only.')}>
           <ToolSwitches isOn={toolOn} onChange={setTool} />
         </FieldGroup>
+        </div>
+      )}
+      {section === 'permissions' && (
+        <div className="grid grid-cols-1 gap-5">
         <FieldGroup legend={t('Web isolation')}>
           <WebIsolationFields
             inProject
@@ -332,7 +337,7 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
             help={t('The assistant and external agents (MCP) browse in a separate, empty session, without your cookies, sign-ins or saved passwords. Off: they browse with your browser\'s session, including the sites where you are signed in. Applies to the tabs they open from now on.')}
           />
         </FieldGroup>
-        <FieldGroup legend={t('Edits and steps')} help={t('The reasoning with the tools, the step limit and the automatic continuation are the same for every project: Settings → Tools.')}>
+        <FieldGroup legend={t('Edits and steps')} help={t('The reasoning with the tools, the step limit and the automatic continuation are the same for every project: Settings → Permissions.')}>
           <SwitchRow checked={approveOn} onChange={(value) => update({ autoApprove: value === generalApprove ? '' : value ? 'on' : 'off' })} label={t('Approve the assistant\'s edits for me')} help={t('“Approve for me”: when the work is done the assistant\'s edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history. Calls to services that may change things are also made without asking, except for services set to ask before every call.')} />
         </FieldGroup>
         </div>

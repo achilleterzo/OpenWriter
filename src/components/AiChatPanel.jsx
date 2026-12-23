@@ -1753,7 +1753,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
           })
           if (runRef.current.cancelled || decision.answers?.[0]?.selected?.[0] !== continueLabel) {
             await append({ role: 'tool', name: parsed.call.name, content: 'Not run: step limit reached.', error: true })
-            await append({ role: 'assistant', content: t('I stopped after {limit} steps with the tools. If you want me to continue, tell me or raise the limit in Settings → Tools.', { limit }) })
+            await append({ role: 'assistant', content: t('I stopped after {limit} steps with the tools. If you want me to continue, tell me or raise the limit in Settings → Permissions.', { limit }) })
             break
           }
           limit += maxSteps
