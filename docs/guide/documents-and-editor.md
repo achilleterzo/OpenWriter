@@ -29,7 +29,7 @@ Everything the editor does with a document: Markdown, notes, bookmarks, history,
 
 Another program, or an agent working on the Markdown file, can change a document that is open.
 
-- A document with no unsaved edits is simply reloaded.
+- A document with no unsaved edits shows the new content, without any notice.
 - A document with unsaved edits is **merged by blocks** (paragraphs, headings, lists…): what changed only on disk comes into the editor, what you changed stays. The incoming changes are marked for review like the assistant's edits, with the previous text above: Accept keeps the disk version, Reject puts yours back, and Undo works as usual. Where you and the disk changed the same stretch, the disk version is applied and yours is kept in the review. A document restored from the previous session has no common version to merge from: your edits are kept and nothing comes in.
 - Saving never overwrites an outside change without you seeing it. Before writing, OpenWriter checks that the file is still what it last read or wrote. If another program changed it in the meantime, nothing is written: the outside version is merged into the editor for review as above, and you save again after looking at it.
 - As a second safety net, a file that still differs from what OpenWriter last wrote has its content put into the document history before it is replaced (when automatic versions are on). The file is written through a temporary file and a rename, so a crash does not leave it truncated; only if the rename stays blocked (antivirus, a sync client) is it written in place.
