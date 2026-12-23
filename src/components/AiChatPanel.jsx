@@ -19,6 +19,7 @@ import { formatDateTime, languageEnglishName } from '../i18n/index.js'
 import { quickActionsFor } from '../lib/quickActions.js'
 import { selectedText } from '../lib/selectionText.js'
 import { DEFAULT_MAX_TOOL_STEPS, TOOL_DEFINITIONS, createToolRunner, describeCall, parseToolCall, splitNextPrompt, toolAvailable, toolSchemas, toolsPrompt, visibleText } from '../lib/aiTools.js'
+import { resolveToolLoop } from '../lib/toolLoop.js'
 import { t } from '../i18n/index.js'
 import { activeSkillIds, skillsPromptText } from '../lib/skills.js'
 import { abbreviateEmbeddedImages } from '../lib/embeddedImages.js'
@@ -1523,7 +1524,8 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
     const editedTabs = new Set()
     // Documenti aperti dall'assistente (non già aperti dall'utente): a lavoro finito, dopo il salvataggio, si richiudono.
     const openedTabs = new Set()
-    const maxSteps = settings.maxToolSteps || DEFAULT_MAX_TOOL_STEPS
+    const toolLoop = resolveToolLoop(settings, projectSettings?.ai)
+    const maxSteps = toolLoop.maxToolSteps || DEFAULT_MAX_TOOL_STEPS
     // Mostra la domanda in chat e attende la risposta dell'utente (o Salta / Annulla / Interrompi).
     const askUser = (spec) => new Promise((resolve) => {
       liveRef.current = { text: '', thinking: '', status: t('Waiting for your answer…') }
@@ -1669,7 +1671,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
             const modelMessages = [{ role: 'system', content: system }, ...toModelMessages(history, context, native, loadedImages), ...(resumeNote && step === 0 ? [{ role: 'user', content: RESUME_NOTE }] : [])]
             // Dopo il risultato di uno strumento il piano c'è già: si ragiona di meno (impostazione "Ragionamento con gli strumenti"), così l'esecuzione è più rapida.
             const afterTool = conversation.messages.at(-1)?.role === 'tool'
-            const mode = settings.toolReasoning || 'reduced'
+            const mode = toolLoop.toolReasoning
             const reasoningCap = afterTool && mode !== 'same' ? (mode === 'none' ? 'instant' : 'low') : null
             const streamOptions = { ...(native ? { tools: toolSchemas(toolsOn, mcpTools) } : {}), ...(reasoningCap ? { reasoningCap } : {}), ...(conversation.selection ? { selection: conversation.selection } : {}), ...(conversation.temperature !== '' && conversation.temperature != null ? { temperature: conversation.temperature } : {}) }
             let reply = await streamReply(modelMessages, streamOptions)
@@ -1748,7 +1750,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
               ordered: false,
               pageSize: 5,
               allowOther: false,
-              ...(settings.autoContinue ? { autoChoose: { label: continueLabel, seconds: settings.autoContinueSeconds || 20 } } : {}),
+              ...(toolLoop.autoContinue ? { autoChoose: { label: continueLabel, seconds: toolLoop.autoContinueSeconds } } : {}),
             }],
           })
           if (runRef.current.cancelled || decision.answers?.[0]?.selected?.[0] !== continueLabel) {

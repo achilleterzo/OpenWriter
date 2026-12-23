@@ -3,7 +3,8 @@ import { Hammer, ShieldCheck, Wrench } from 'lucide-react'
 import { t } from '../i18n/index.js'
 import { generalWebIsolation, WEB_ISOLATION_PREFERENCE } from '../lib/webIsolation.js'
 import { getPreference, setPreference } from '../lib/preferences.js'
-import { FieldGroup, selectClass, SwitchRow, ToolSwitches, WebIsolationFields } from './AssistantToolsFields.jsx'
+import { FieldGroup, SwitchRow, ToolLoopFields, ToolSwitches, WebIsolationFields } from './AssistantToolsFields.jsx'
+import { resolveToolLoop } from '../lib/toolLoop.js'
 
 const ai = window.electronAPI?.ai
 
@@ -76,31 +77,7 @@ export default function AssistantToolsSettings({ view = 'tools' }) {
       </FieldGroup>
       <FieldGroup legend={t('Edits and steps')}>
         <SwitchRow checked={autoApprove} onChange={(value) => { setAutoApprove(value); setPreference('openwriter.autoApprove', value ? 'on' : 'off') }} label={t('Approve the assistant\'s edits for me')} help={t('Default for all projects; each project can choose differently in its settings or from the chat options.')} />
-        <label className="flex items-start justify-between gap-3 text-sm text-slate-300">
-          <span>{t('Reasoning with the tools')}<span className="block text-xs text-slate-500">{t('After the result of a tool the plan is already made: reasoning less makes the work faster. The level set in the AI section applies to the first step of each request.')}</span></span>
-          <select className={selectClass} value={settings.toolReasoning || 'reduced'} onChange={(event) => persist({ ...settings, toolReasoning: event.target.value })}>
-            <option value="reduced">{t('Reduced')}</option>
-            <option value="none">{t('Off, where possible')}</option>
-            <option value="same">{t('Same as set')}</option>
-          </select>
-        </label>
-        <label className="flex items-start justify-between gap-3 text-sm text-slate-300">
-          <span>{t('Maximum steps with the tools')}<span className="block text-xs text-slate-500">{t('How many tool calls the assistant can chain for each request. At the limit it asks whether to continue.')}</span></span>
-          <select className={selectClass} value={settings.maxToolSteps} onChange={(event) => persist({ ...settings, maxToolSteps: Number(event.target.value) })}>
-            {[...new Set([5, 8, 10, 15, 20, 30, 50, settings.maxToolSteps])].sort((left, right) => left - right).map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-        </label>
-        <div className="grid gap-2 text-sm text-slate-300">
-          <SwitchRow checked={Boolean(settings.autoContinue)} onChange={(value) => persist({ ...settings, autoContinue: value })} label={t('Continue automatically after a countdown')} help={t('When the step limit is reached, the assistant continues by itself after the countdown, so unattended work does not stay waiting for you. Click the question to stop the countdown.')} />
-          {settings.autoContinue && (
-            <label className="flex items-center justify-between gap-3 pl-12">
-              <span>{t('Countdown')}</span>
-              <select className={selectClass} value={settings.autoContinueSeconds} onChange={(event) => persist({ ...settings, autoContinueSeconds: Number(event.target.value) })}>
-                {[...new Set([5, 10, 20, 30, 60, 120, settings.autoContinueSeconds])].sort((left, right) => left - right).map((value) => <option key={value} value={value}>{t('{count} seconds', { count: value })}</option>)}
-              </select>
-            </label>
-          )}
-        </div>
+        <ToolLoopFields values={resolveToolLoop(settings)} onChange={(key, value) => persist({ ...settings, [key]: value })} />
       </FieldGroup>
       </>
       )}

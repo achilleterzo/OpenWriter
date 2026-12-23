@@ -61,3 +61,36 @@ export function WebIsolationFields({ checked, onChange, label, help, inProject =
     </>
   )
 }
+
+// Ragionamento dopo gli strumenti, limite dei passaggi e ripresa automatica. `values`: come valgono (vedi lib/toolLoop.js); `onChange(chiave, valore)`.
+export function ToolLoopFields({ values, onChange }) {
+  return (
+    <>
+      <label className="flex items-start justify-between gap-3 text-sm text-slate-300">
+        <span>{t('Reasoning with the tools')}<span className="block text-xs text-slate-500">{t('After the result of a tool the plan is already made: reasoning less makes the work faster. The level set in the AI section applies to the first step of each request.')}</span></span>
+        <select className={selectClass} value={values.toolReasoning} onChange={(event) => onChange('toolReasoning', event.target.value)}>
+          <option value="reduced">{t('Reduced')}</option>
+          <option value="none">{t('Off, where possible')}</option>
+          <option value="same">{t('Same as set')}</option>
+        </select>
+      </label>
+      <label className="flex items-start justify-between gap-3 text-sm text-slate-300">
+        <span>{t('Maximum steps with the tools')}<span className="block text-xs text-slate-500">{t('How many tool calls the assistant can chain for each request. At the limit it asks whether to continue.')}</span></span>
+        <select className={selectClass} value={values.maxToolSteps} onChange={(event) => onChange('maxToolSteps', Number(event.target.value))}>
+          {[...new Set([5, 8, 10, 15, 20, 30, 50, values.maxToolSteps])].sort((left, right) => left - right).map((value) => <option key={value} value={value}>{value}</option>)}
+        </select>
+      </label>
+      <div className="grid gap-2 text-sm text-slate-300">
+        <SwitchRow checked={values.autoContinue} onChange={(value) => onChange('autoContinue', value)} label={t('Continue automatically after a countdown')} help={t('When the step limit is reached, the assistant continues by itself after the countdown, so unattended work does not stay waiting for you. Click the question to stop the countdown.')} />
+        {values.autoContinue && (
+          <label className="flex items-center justify-between gap-3 pl-12">
+            <span>{t('Countdown')}</span>
+            <select className={selectClass} value={values.autoContinueSeconds} onChange={(event) => onChange('autoContinueSeconds', Number(event.target.value))}>
+              {[...new Set([5, 10, 20, 30, 60, 120, values.autoContinueSeconds])].sort((left, right) => left - right).map((value) => <option key={value} value={value}>{t('{count} seconds', { count: value })}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+    </>
+  )
+}
