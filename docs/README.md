@@ -308,6 +308,7 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
     - [graphRenderer.js.md](reference/src/lib/graphRenderer.js.md) ([graphRenderer.js](../src/lib/graphRenderer.js)) — WebGL2 drawing of the Home network
     - [queryExpansion.js.md](reference/src/lib/queryExpansion.js.md) ([queryExpansion.js](../src/lib/queryExpansion.js)) — Synonyms of a search asked to the language model
     - [folderMarks.js.md](reference/src/lib/folderMarks.js.md) ([folderMarks.js](../src/lib/folderMarks.js)) — How the interface shows the folder marks: label, icon and colour
+    - [toolLoop.js.md](reference/src/lib/toolLoop.js.md) ([toolLoop.js](../src/lib/toolLoop.js)) — Reasoning, step limit and automatic continuation: project choices over the general ones
     - [searchStages.js.md](reference/src/lib/searchStages.js.md) ([searchStages.js](../src/lib/searchStages.js)) — Rules for the stages of a search that arrives little by little: a stage never removes what is shown
     - [synonymCache.js.md](reference/src/lib/synonymCache.js.md) ([synonymCache.js](../src/lib/synonymCache.js)) — Remembers the synonyms already asked to the model
     - [quickActions.js.md](reference/src/lib/quickActions.js.md) ([quickActions.js](../src/lib/quickActions.js)) — Chat quick actions and their defaults
