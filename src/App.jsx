@@ -26,7 +26,7 @@ import FirstRunModelsDialog from './components/FirstRunModelsDialog.jsx'
 import { SettingsActionsContext } from './components/SettingsActions.jsx'
 import { useDialogs } from './components/Dialogs.jsx'
 import { acceptAll, getPending, serializePending, trackEdit } from './lib/pendingChangesExtension.js'
-import { applyExternalMerge, blocksOfEditor, countChangedBlocks, mergeExternalChange } from './lib/externalChanges.js'
+import { applyExternalMerge, mergeExternalChange } from './lib/externalChanges.js'
 import OutlinePanel from './components/OutlinePanel.jsx'
 import AnchorsPanel from './components/AnchorsPanel.jsx'
 import ToastHost from './components/ToastHost.jsx'
@@ -666,11 +666,8 @@ export default function App() {
             setStatus(t('"{title}" was changed outside OpenWriter; your unsaved edits were kept. Saving keeps the outside version in the history', { title: tab.title }))
             continue
           }
-          const blocksBefore = live ? blocksOfEditor(live) : null
           if (live) live.commands.setContent(document.content, { contentType: 'markdown', emitUpdate: false })
-          notice(tab.id, 'reloaded', blocksBefore ? { count: countChangedBlocks(blocksBefore, blocksOfEditor(live)) } : {})
           setTabs((list) => list.map((item) => (item.id === tab.id && !item.dirty ? { ...item, content: document.content, synced: document.content } : item)))
-          setStatus(t('"{title}" reloaded: it was changed outside OpenWriter', { title: tab.title }))
          } catch (error) {
           // Un documento che non si riesce a rileggere non deve fermare gli altri né passare sotto silenzio.
           console.error('Rilettura di un documento cambiato fuori non riuscita', error)
@@ -978,18 +975,10 @@ export default function App() {
       setHistoryVersion((value) => value + 1)
       setStatus(t('Renamed'))
     },
-    // Le schede di un file eliminato che avevano modifiche (o modifiche dell'assistente da rivedere) restano aperte come documenti non salvati, così il testo non va perso;
-    // quelle senza nulla da salvare, e le immagini, si chiudono: non c'è nulla da conservare.
+    // Le schede di un file eliminato si chiudono, anche se avevano modifiche.
     pathDeleted(target) {
-      const { editors: currentEditors } = latest.current
-      const inside = (tab) => isInside(tab.sourcePath, target) || isInside(tab.filePath, target)
-      const hasWork = (tab) => tab.dirty || Boolean(currentEditors[tab.id] && !currentEditors[tab.id].isDestroyed && getPending(currentEditors[tab.id].state).length)
       setTabs((current) => {
-        const remaining = current
-          .filter((tab) => !(tab.kind === 'image' && isInside(tab.imagePath, target)))
-          .filter((tab) => !(tab.kind === 'text' && isInside(tab.textPath, target) && !tab.dirty))
-          .filter((tab) => !(isDocument(tab) && inside(tab) && !hasWork(tab)))
-          .map((tab) => (isDocument(tab) && inside(tab) ? { ...tab, sourcePath: null, filePath: null, dirty: true, closed: false } : tab))
+        const remaining = current.filter((tab) => !isInside(tab.kind === 'image' ? tab.imagePath : tab.kind === 'text' ? tab.textPath : tab.sourcePath || tab.filePath, target))
         return remaining.some(isDocument) ? remaining : [...remaining, createTab()]
       })
       setExpandedPaths((current) => new Set([...current].filter((item) => !isInside(item, target))))

@@ -354,7 +354,6 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
       {tab.externalNotice && (
         <div role="status" className={`flex flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-2 text-xs text-slate-200 ${tab.externalNotice.kind === 'failed' ? 'bg-rose-400/10' : 'bg-sky-400/10'}`}>
           <span>{{
-            reloaded: tab.externalNotice.count ? t('Changed outside OpenWriter. The document was updated: blocks changed {count}.', { count: tab.externalNotice.count }) : t('Changed outside OpenWriter. The document was updated.'),
             merged: tab.externalNotice.conflicts ? t('Changed outside OpenWriter. Changes merged and marked for review: {count} (in conflict with your edits: {conflicts}).', { count: tab.externalNotice.count, conflicts: tab.externalNotice.conflicts }) : t('Changed outside OpenWriter. Changes merged and marked for review: {count}.', { count: tab.externalNotice.count }),
             kept: t('Changed outside OpenWriter. Your unsaved edits were kept: saving keeps the outside version in the history.'),
             failed: t('Changed outside OpenWriter, but it could not be re-read: {error}', { error: tab.externalNotice.error }),
