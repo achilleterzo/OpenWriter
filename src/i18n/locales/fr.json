@@ -1666,7 +1666,7 @@
   "Browse in a separate session in this project": "Naviguer dans une session séparée dans ce projet",
   "Edits and steps": "Modifications et étapes",
   "Each switch starts from the general settings (Settings → Tools); changing it applies to this project only.": "Chaque interrupteur part des réglages généraux (Réglages → Outils) ; le changer ne vaut que pour ce projet.",
-  "The reasoning with the tools, the step limit and the automatic continuation are the same for every project: Settings → Permissions.": "Le raisonnement avec les outils, la limite d'étapes et la poursuite automatique sont les mêmes pour tous les projets : Réglages → Autorisations.",
+  "Each choice starts from the general settings (Settings → Permissions); changing it applies to this project only.": "Chaque choix part des réglages généraux (Réglages → Autorisations) ; le modifier ne vaut que pour ce projet.",
   "They are the same for every project.": "Ils sont les mêmes pour tous les projets.",
   "{on} of {total} on": "{on} sur {total} activés",
   "Reading…": "Lecture…",
