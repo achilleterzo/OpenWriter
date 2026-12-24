@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: todo
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
@@ -24,6 +24,9 @@ stages:
         session: 01MAKRFTX9NR3ZKVZKWCZV7MCB
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/4mck1gvx-implement
+    base: cdbc6864f5ebdc9dbb92e4e3ea2665f11d36ad74
+    commit: e7f4a445da798d50f64d4451b619899b2c6492fa
     delivery:
       in-short: L’apertura e il salvataggio dei documenti conservano anche le tabelle
         con pipe nel codice e righe irregolari, senza perdere testo. I test ora
@@ -341,9 +344,9 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    branch: feedndev/4mck1gvx-implement
-    base: cdbc6864f5ebdc9dbb92e4e3ea2665f11d36ad74
-    commit: e7f4a445da798d50f64d4451b619899b2c6492fa
+    returned: merge
+    findings: "the change conflicts with main: src/components/DocumentPane.jsx;
+      update it on the current base"
 areas:
   - area: tests
     source: paths
