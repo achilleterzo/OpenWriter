@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/2
@@ -20,41 +20,31 @@ stages:
         session: 01MAKMGDA4G6QJ93FNKGRRQ5JY
         party: achilleterzo
         model: openai/gpt-5.6-luna
-    branch: feedndev/vgdmq03x-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: b9f0b9b5faaf5c1832bfffa93b113667e3208f2a
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKP3FYZS08P7825AB4EX1E4
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
     delivery:
-      in-short: Quando il file delle sessioni si rovina, le bozze vengono conservate
-        in una copia e la persona viene avvisata con il percorso per
-        recuperarle.
-      done: Ho separato l’avviso in un modulo senza dipendenze Electron, così ogni
-        tipo di errore mostra il percorso, il pulsante 0 apre la posizione del
-        file e la copia viene archiviata solo dopo la chiusura della finestra.
-        L’avviso lasciato in sospeso viene riproposto al successivo avvio;
-        main.cjs collega lo store protetto sia alla lettura sia al salvataggio.
-        I test coprono il recupero del testo, i tre avvisi, il ripristino
-        all’avvio e il cablaggio. Le traduzioni includono il percorso anche
-        quando il file non è leggibile.
+      in-short: Quando il file che ricorda schede e bozze si rovina, OpenWriter lo
+        mette da parte e avvisa la persona così il testo resta recuperabile.
+      done: Il file danneggiato viene conservato prima dei salvataggi successivi e il
+        suo testo resta recuperabile; la prova automatica copre questo caso e
+        l’avviso nativo indica la copia. La documentazione del nuovo modulo è
+        stata aggiunta agli indici previsti da CONTRIBUTING.md (regole per
+        tenere la documentazione allineata al codice), e il controllo sintattico
+        ora include il modulo dell’avviso. Nessuna deviazione dalla specifica o
+        dallo sketch approvato.
       verify: >-
         Eseguire 
 
-        ode --test tests/sessions-store.test.cjs
-        tests/sessions-warning.test.cjs, poi 
+        pm run lint per il controllo sintattico, 
 
-        ode --check electron/main.cjs e 
-
-        ode --check electron/sessions-warning.cjs. I 14 test mirati passano e
-        git diff --check è pulito.
-      not-done: >-
-        
-        pm run build non è stato eseguito: questa sessione non contiene 
-
-        ode_modules/.bin/vite. La suite completa è stata avviata ma si è fermata
-        nei test MCP esistenti, dopo due fallimenti MCP, prima di arrivare alla
-        conclusione.
-      note: The implementation addresses the reviewer findings by making warning
-        behavior independently testable and by adding an explicit main-process
-        wiring check. No dependency or lockfile changes were made.
+        pm test per la suite completa e la build. La suite riporta 361 test
+        superati e 2 saltati già previsti.
+      note: The implementation preserves damaged session content before later saves,
+        reports the preserved copy through an injected native warning, and keeps
+        the notice across restarts until dismissed. Documentation and lint
+        coverage now include sessions-warning.cjs.
     classified:
       commit: b9f0b9b5faaf5c1832bfffa93b113667e3208f2a
       areas:
@@ -332,28 +322,9 @@ stages:
               or the text itself). If renameSync and rmSync both failed and the
               same content is read again, do not copy or report again.
         blocking: []
-    returned: changes
-    findings: >-
-      Il nuovo modulo dell’avviso (`sessions-warning.cjs`) non ha pagina di
-      riferimento, non è negli indici e il controllo `npm run lint` lo salta
-      (high), electron/sessions-warning.cjs:1: Le regole per chi contribuisce
-      (`CONTRIBUTING.md`, sezione Documentation) chiedono, per ogni modulo
-      nuovo, **la sua pagina e i tre indici nella stessa modifica**. Qui è stato
-      fatto solo per `sessions-store.cjs`.
-
-
-      Chi dovrà cambiare l’avviso non lo trova nella documentazione. La pagina
-      `sessions-store.cjs.md` dice anzi che è `main.cjs` a mostrarlo, e non è
-      più così.
-
-
-      Inoltre un errore di sintassi in questo file non viene segnalato da `npm
-      run lint`, che elenca i moduli uno per uno. Fix: Add
-      `docs/reference/electron/sessions-warning.cjs.md`; list it in
-      `docs/README.md` and `docs/reference/coverage.md`; in
-      `sessions-store.cjs.md` and `main.cjs.md` say the dialog is built by
-      `sessions-warning.cjs`; add `node --check electron/sessions-warning.cjs`
-      to the `lint` script in `package.json`.
+    branch: feedndev/vgdmq03x-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 2c16312bd4454bbb25a38998f0c377e42bad5937
 areas:
   - area: tests
     source: paths
