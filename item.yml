@@ -40,6 +40,9 @@ stages:
         session: 01MAMDQAAZYW532EAMF5TGYW9N
         party: achilleterzo
         model: openai/default
+    branch: feedndev/4mck1gvx-implement
+    base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
+    commit: 66835bed0582ee7d501f6105eb0b533c576ff9b3
     delivery:
       in-short: Aprire un documento, spostare il cursore e salvare conserva il testo
         originale nei quattro esempi. Anche i ritocchi ai soli segni di
@@ -73,34 +76,37 @@ stages:
         edits invalidate the source and use the serialiser. The build reported a
         bundle size warning.
     classified:
-      commit: f1cc6a6156b5cd8a40c5d859ee87053e0a81636c
+      commit: 66835bed0582ee7d501f6105eb0b533c576ff9b3
       areas:
         - dependencies
+        - system-access
         - personal-data
         - security
         - performance
         - code
         - tests
       reasons: "dependencies: package.json and package-lock.json add
-        @tiptap/extension-code-block as a direct dependency. personal-data:
-        src/lib/safeWriteExtensions.js, markExtensions.js, textAlignExtension.js
-        and documentSchema.js change what is written when users' documents are
-        saved. security: src/lib/rawMarkdownExtensions.js and
-        safeWriteExtensions.js change how untrusted document content (HTML
-        entities, tables, code, link definitions) is parsed into the editor page
-        and written back to the file. performance:
-        src/lib/safeWriteExtensions.js and markExtensions.js add table scanning
-        at parse time and whole-document passes at every serialisation and
-        comparison. code: new modules src/lib/documentSchema.js and
-        safeWriteExtensions.js, used by DocumentPane.jsx and several extensions.
-        tests: tests/document-round-trip.test.cjs and fixtures are added and
-        saving behaviour changes. Ordinary: it charges nothing, collects or
-        sends no new data about people, publishes nothing, and does not delete
-        or irreversibly convert stored documents; it fixes text loss on save as
-        the item asked, and can be undone by another change."
+        @tiptap/extension-code-block as a direct dependency. system-access:
+        tests/document-round-trip.test.cjs lists the fixture directory and reads
+        Markdown files from disk. personal-data: src/lib/safeWriteExtensions.js
+        retains the original Markdown in editor state and undo history and uses
+        it when saving documents. security: src/lib/documentSchema.js turns
+        document input into link attributes and image sources the page can load,
+        and src/lib/rawMarkdownExtensions.js changes HTML entity parsing.
+        performance: src/lib/markExtensions.js traverses the document during
+        serialization and src/lib/safeWriteExtensions.js scans table rows for
+        extra cells. code: src/lib/documentSchema.js shares editor extensions
+        between DocumentPane.jsx and the tests, and src/lib/editorInsert.js
+        shares whole-document replacement with aiTools.js. tests:
+        tests/document-round-trip.test.cjs adds checks for opening, saving,
+        editing and undoing changes to sample documents. Ordinary: the editor
+        keeps the source in memory to preserve text in documents users already
+        save. The change is reversible and introduces no new collection of
+        information about people, irreversible conversion, payment or external
+        release."
       important: false
-      by: achilleterzo/desktop-t0vidmr/1
-      model: anthropic/claude-sonnet-5-6
+      by: achilleterzo/desktop-t0vidmr/2
+      model: openai/default
     checks:
       security:
         commit: dfeda480037e3da25bbfb6f61ea817322b920342
@@ -380,9 +386,6 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    branch: feedndev/4mck1gvx-implement
-    base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
-    commit: 66835bed0582ee7d501f6105eb0b533c576ff9b3
 areas:
   - area: tests
     source: paths
