@@ -9,8 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 2
+    state: todo
+    rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
         session: 01MAKJH66GAND7GJDP5E0TC2TS
@@ -347,6 +347,39 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
+    returned: changes
+    findings: >-
+      src/lib/safeWriteExtensions.js:29-50 — SafeCode loses inline-code
+      whitespace: `   a   ` becomes `  a  ` and rereads with one fewer space per
+      edge, ``  `` becomes literal backticks, tab-padded code moves tabs outside
+      the span, and table cells lose edge spaces. Preserve exact CommonMark
+      content and add tests.
+
+      tests/document-round-trip.test.cjs:29-35 — seen() collapses whitespace
+      inside inline <code> (only <pre> is protected), so lost code spaces
+      compare equal; preserve <code> whitespace.
+
+      src/lib/textAlignExtension.js:33,40-43 and
+      tests/document-round-trip.test.cjs:83 — standalone `&nbsp;` paragraphs
+      become empty and serialize as nothing unless previous is empty, so
+      `a\n\n&nbsp;\n\nb` loses the paragraph and two collapse to one; test 83
+      expects the lossy output.
+
+      src/lib/textAlignExtension.js:57 — AlignedHeading replaces newlines with
+      spaces and loses hard breaks in multiline Setext headings
+      (`title  \nnext\n====` loses <br>); preserve the break.
+
+      src/lib/safeWriteExtensions.js:55-59 — SafeCodeBlock emits backtick fences
+      even when info contains a backtick, so `~~~a`b\ncode\n~~~` rereads as
+      inline text; choose a safe fence.
+
+      src/lib/safeWriteExtensions.js:76-85 — markedCellCount lexes one delimiter
+      row per candidate column, quadratic in columns (~0.8s at 1,000 columns);
+      use a linear/bounded count.
+
+      src/lib/safeWriteExtensions.js:6 — direct import of
+      @tiptap/extension-code-block is undeclared in package.json/lockfile and
+      relies on StarterKit hoisting; declare it or use a declared export.
 areas:
   - area: tests
     source: paths
