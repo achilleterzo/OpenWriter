@@ -9,9 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 2
-    returned: merge
     workers:
       - instance: achilleterzo/desktop-t0vidmr/2
         session: 01MAKJCT4DTTDVB33QVDECY496
@@ -29,31 +28,54 @@ stages:
         session: 01MAKREXYJTVTQ5MAB71ZZ1S5D
         party: achilleterzo
         model: openai/gpt-5.6-luna
-    branch: feedndev/vgdmq03x-implement
-    base: cdbc6864f5ebdc9dbb92e4e3ea2665f11d36ad74
-    commit: 33b007bf84f742f7c8d3aa94e908f72e6ad8119a
-    findings: once updated on main, the change is no longer the one approved; update
-      it and ask for a new review
+      - instance: achilleterzo/desktop-t0vidmr/2
+        session: 01MAKSXN7RREPVXBT1DD35R7SP
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
     delivery:
-      in-short: "Le bozze restano recuperabili quando il file delle sessioni si
-        rovina: OpenWriter conserva una copia del contenuto e avvisa la
-        persona."
-      done: Il caricamento e il salvataggio delle sessioni mettono da parte il file
-        corrotto prima di ripartire, usano una scrittura atomica e mostrano un
-        avviso con il percorso della copia. I test verificano che il testo della
-        bozza sia presente nella copia recuperata, che il file non venga
-        sovrascritto se non è leggibile e che l'avviso possa essere riaperto. Il
-        conflitto segnalato dal client in electron/main.cjs è stato risolto
-        conservando entrambe le importazioni necessarie.
-      verify: "Eseguito npm test: 364 test riusciti, 2 saltati perché richiedono il
-        pacchetto semantico opzionale; eseguiti anche npm run lint e npm run
-        build con esito positivo. I marker di conflitto sono assenti."
-      not-done: Nessuna parte dell'item è rimasta da fare.
-      note: The implementation preserves corrupted session data before replacement,
-        reports the problem through the existing user-facing dialog, and keeps
-        unreadable files untouched. The merge conflict in electron/main.cjs was
-        resolved by retaining both the session recovery imports and the shared
-        JSON reader import. No commit or push was performed.
+      in-short: Il programma salva in un unico file le schede aperte e le bozze non
+        ancora salvate. Se quel file si rovina, ora viene messo da parte e la
+        persona viene avvisata, invece di perdere il testo al salvataggio
+        successivo. Chi approva sappia che questa versione è stata riallineata
+        alle ultime novità del progetto e va ricontrollata; le copie messe da
+        parte restano sul computer finché la persona non le cancella.
+      done: >-
+        Ho unito il lavoro con le ultime novità del ramo principale e **risolto
+        tutti i conflitti**.
+
+
+        - In `electron/main.cjs` (il processo principale del programma) restano
+        sia i moduli nuovi delle sessioni sia la nuova scrittura dei documenti.
+
+        - In `package.json` vale il nuovo controllo del codice del ramo
+        principale, che copre anche i file nuovi.
+
+        - Nelle cinque traduzioni restano le voci del ramo principale più le sei
+        frasi del nuovo avviso. Ho lasciato cadere una frase che il ramo
+        principale non usa più.
+
+        - Ho aggiornato la specifica (`docs/SPEC.md`, il documento che dice cosa
+        deve fare il programma): il punto REQ-019 (file delle sessioni rovinato)
+        e il punto REQ-022 (quali parti hanno prove automatiche) descrivevano
+        ancora il comportamento vecchio.
+
+
+        Il comportamento del programma per questo lavoro non è cambiato.
+      verify: >-
+        `npm ci`, poi `npm run lint` e `npm test`. Controllo del codice pulito,
+        480 prove superate, 2 saltate, nessuna fallita, costruzione riuscita.
+
+
+        La prova che il testo resta recuperabile è in
+        `tests/sessions-store.test.cjs`. A mano: con una copia di prova,
+        rovinare `sessions.json`, riaprire il programma e ritrovare il testo
+        nella copia indicata dall'avviso.
+      not-done: Non ho provato a mano il programma aperto dopo la fusione.
+      note: "The resolved files are still listed as unmerged in the git index because
+        staging needed an approval that was not available; no conflict marker is
+        left in the working tree. The merged main is ad777f3; origin/main has
+        since gained 6687427, which only changes .feedndev/project.yml (the
+        branch still says humans: it), and this task did not edit that file."
     classified:
       commit: 33b007bf84f742f7c8d3aa94e908f72e6ad8119a
       areas:
@@ -320,6 +342,9 @@ stages:
           un'approvazione.
         findings: []
         blocking: []
+    branch: feedndev/vgdmq03x-implement
+    base: ad777f30e8d0237b596b8f49326fd16fcd6e2bf1
+    commit: b34d1ce319488c0d49153a01eae9cbe2183dfcda
 areas:
   - area: tests
     source: paths
