@@ -9,8 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 1
+    state: todo
+    rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/2
         session: 01MAKJCT4DTTDVB33QVDECY496
@@ -100,82 +100,99 @@ stages:
         findings: []
         blocking: []
       quality:
-        commit: b02b4dfa2134b14db6fe61e0221fcad4f9ea0f35
+        commit: b9f0b9b5faaf5c1832bfffa93b113667e3208f2a
         by: achilleterzo/desktop-t0vidmr/1
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
         inShort: >-
-          Ho confrontato la modifica con le regole del progetto
-          (`CONTRIBUTING.md`) e con il codice vicino.
+          Ho confrontato la modifica con le regole in `CONTRIBUTING.md` e con
+          gli altri archivi di `electron/`.
 
 
-          La struttura è in linea: la gestione del file delle sessioni sta in un
-          modulo a sé, con documentazione, traduzioni e prove, e le finestre di
-          avviso restano nel file principale.
+          La divisione è buona: **la lettura e scrittura del file e l’avviso
+          stanno in due moduli piccoli**, provabili senza avviare
+          l’applicazione. Non ho trovato copie di regole già esistenti.
 
 
-          Restano **tre punti minori**: un possibile avviso falso, un promemoria
-          che si può perdere, la guida utente non aggiornata.
+          Ho segnalato tre cose:
 
 
-          **Non ho eseguito le prove**: il comando richiedeva un’approvazione
-          che non avevo, quindi ho giudicato leggendo il codice.
+          - il modulo dell’avviso manca da documentazione, indici e `npm run
+          lint` (grave, perché è una regola scritta);
+
+          - due ritocchi minori, al collegamento in `main.cjs` e a una prova.
+
+
+          Ho solo letto il codice: l’esecuzione delle prove richiedeva
+          un’autorizzazione che non avevo.
         findings:
-          - severity: low
-            title: Anche una semplice consultazione della sessione può far scattare l’avviso
-              «le schede di prima non si sono caricate»
-            where: electron/sessions-store.cjs:70
+          - severity: high
+            title: Il nuovo modulo dell’avviso (`sessions-warning.cjs`) non ha pagina di
+              riferimento, non è negli indici e il controllo `npm run lint` lo
+              salta
+            where: electron/sessions-warning.cjs:1
             exploit: >-
-              La funzione `load` non si limita a leggere: se la lettura
-              fallisce, segna la sessione come «mai vista», e il salvataggio
-              successivo la mette da parte e avvisa la persona.
+              Le regole per chi contribuisce (`CONTRIBUTING.md`, sezione
+              Documentation) chiedono, per ogni modulo nuovo, **la sua pagina e
+              i tre indici nella stessa modifica**. Qui è stato fatto solo per
+              `sessions-store.cjs`.
 
 
-              La usano però anche controlli interni che cercano solo un percorso
-              tra le schede (`electron/main.cjs`, riga 413 e
-              `readSessionDocument`). Se il file è bloccato per un attimo
-              durante uno di questi, l’interfaccia ha già le schede giuste ma
-              compare un avviso falso, con una copia in più. Chi aggiunge
-              un’altra consultazione eredita lo stesso effetto senza
-              accorgersene.
-            fix: Mark a key as unseen only on the load that hands the session to the
-              renderer (the session:load path); give internal lookups a
-              side-effect-free read, or pass a flag from loadSession.
+              Chi dovrà cambiare l’avviso non lo trova nella documentazione. La
+              pagina `sessions-store.cjs.md` dice anzi che è `main.cjs` a
+              mostrarlo, e non è più così.
+
+
+              Inoltre un errore di sintassi in questo file non viene segnalato
+              da `npm run lint`, che elenca i moduli uno per uno.
+            fix: Add `docs/reference/electron/sessions-warning.cjs.md`; list it in
+              `docs/README.md` and `docs/reference/coverage.md`; in
+              `sessions-store.cjs.md` and `main.cjs.md` say the dialog is built
+              by `sessions-warning.cjs`; add `node --check
+              electron/sessions-warning.cjs` to the `lint` script in
+              `package.json`.
           - severity: low
-            title: "Il promemoria dell’avviso tiene una sola copia: chiudere un avviso
-              cancella anche quello di un’altra"
-            where: electron/sessions-store.cjs:97
+            title: Se la finestra di avviso fallisce, l’errore non viene raccolto; il
+              collegamento tra archivio e avviso in `main.cjs` è più contorto
+              del necessario
+            where: electron/main.cjs:468
             exploit: >-
-              `report` sovrascrive il file `sessions.json.notice`, e `dismiss()`
-              lo cancella senza guardare quale copia la persona ha letto.
+              `sessions-store.cjs` chiama `onProblem` senza aspettarlo, ma la
+              funzione collegata è `async`: se `showMessageBox` fallisce resta
+              una promessa rifiutata che nessuno gestisce. All’avvio, invece, lo
+              stesso avviso ha il suo `.catch`.
 
 
-              Con due avvisi aperti insieme (quello rimasto dalla volta scorsa e
-              uno nuovo), chiudendo il primo si perde il promemoria del secondo.
-              Chi aggiunge un altro tipo di avviso trova un `dismiss()` che
-              promette meno di quanto sembra.
-            fix: Make dismiss(copy) remove the notice only when it names that copy (or keep
-              a list of pending copies), and pass the copy from
-              warnAboutSessions.
+              Per collegare i due pezzi ci sono anche una variabile assegnata
+              dopo (`let sessionsStore`) e un alias (`warnAboutSessions`): chi
+              sposta queste righe deve prima capire il giro.
+            fix: "Create the store first with `onProblem: (problem) =>
+              sessionsWarning.warn(problem).catch((error) => logCrash(...))`,
+              then `const sessionsWarning = createSessionsWarning(...)` passing
+              `dismiss`/`pendingCopy` directly; drop `let` and the
+              `warnAboutSessions` alias (update the regex test accordingly)."
           - severity: low
-            title: La guida per l’utente non dice nulla del file rovinato messo da parte
-            where: docs/guide/system.md:27
+            title: Una prova controlla le parole scritte dentro `main.cjs`, non il
+              comportamento
+            where: tests/sessions-warning.test.cjs:72
             exploit: >-
-              `CONTRIBUTING.md` (le regole per chi contribuisce) chiede di
-              aggiornare le guide in `docs/guide/` quando cambia qualcosa per
-              l’utente.
+              La prova «main wires the warning…» legge il sorgente e cerca nomi
+              di variabili. **Rinominare una variabile la fa fallire** anche se
+              tutto funziona, mentre un collegamento sbagliato con gli stessi
+              nomi passa. Nelle altre prove di `tests/` non ho trovato niente di
+              simile.
 
 
-              La sezione «Updates and reliability» parla ancora solo di
-              scritture che non lasciano file troncati. Chi cambia questo
-              comportamento o risponde a un utente non trova lì né l’avviso, né
-              la copia `sessions.damaged-<data>.json`, né il caso in cui i
-              salvataggi si fermano.
-            fix: "Add two sentences to 'Updates and reliability': a damaged sessions file is
-              set aside as sessions.damaged-<date>.json with a warning; an
-              unreadable one is left untouched and tabs and drafts are not saved
-              until it can be read."
-        blocking: []
+              Nello stesso file restano righe inutili: la prova dell’avvio crea
+              un primo avviso mai usato e finisce con `assert.ok(warning)`, che
+              è sempre vero.
+            fix: Drop the source-regex test (or replace it with a test of a small function
+              that wires store and warning). Let `setup()` accept `pendingCopy`
+              and use it in the startup test; remove `assert.ok(warning)`.
+        blocking:
+          - Il nuovo modulo dell’avviso (`sessions-warning.cjs`) non ha pagina
+            di riferimento, non è negli indici e il controllo `npm run lint` lo
+            salta
       tests:
         commit: b02b4dfa2134b14db6fe61e0221fcad4f9ea0f35
         by: achilleterzo/desktop-t0vidmr/1
@@ -315,6 +332,28 @@ stages:
               or the text itself). If renameSync and rmSync both failed and the
               same content is read again, do not copy or report again.
         blocking: []
+    returned: changes
+    findings: >-
+      Il nuovo modulo dell’avviso (`sessions-warning.cjs`) non ha pagina di
+      riferimento, non è negli indici e il controllo `npm run lint` lo salta
+      (high), electron/sessions-warning.cjs:1: Le regole per chi contribuisce
+      (`CONTRIBUTING.md`, sezione Documentation) chiedono, per ogni modulo
+      nuovo, **la sua pagina e i tre indici nella stessa modifica**. Qui è stato
+      fatto solo per `sessions-store.cjs`.
+
+
+      Chi dovrà cambiare l’avviso non lo trova nella documentazione. La pagina
+      `sessions-store.cjs.md` dice anzi che è `main.cjs` a mostrarlo, e non è
+      più così.
+
+
+      Inoltre un errore di sintassi in questo file non viene segnalato da `npm
+      run lint`, che elenca i moduli uno per uno. Fix: Add
+      `docs/reference/electron/sessions-warning.cjs.md`; list it in
+      `docs/README.md` and `docs/reference/coverage.md`; in
+      `sessions-store.cjs.md` and `main.cjs.md` say the dialog is built by
+      `sessions-warning.cjs`; add `node --check electron/sessions-warning.cjs`
+      to the `lint` script in `package.json`.
 areas:
   - area: tests
     source: paths
