@@ -10,9 +10,8 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 2
-    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJDDW99WMRHDF67NZW00RP
@@ -22,66 +21,53 @@ stages:
         session: 01MAKM1Y2NHQXBH3SJRJ4KWDWA
         party: achilleterzo
         model: openai/gpt-5.6-luna
-    branch: feedndev/9kcfytzg-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
-    findings: >-
-      electron/atomic-write.cjs (flushFile): the temporary is reopened with "r+"
-      after being created with the caller mode, so a mode without the owner
-      write bit (0o444, which electron/text-file.cjs writeTextFile passes for a
-      read-only file) makes openSync fail with EACCES/EPERM. On Linux and macOS
-      the previous code saved such files; this is a regression. Write and fsync
-      through the same descriptor opened with "wx", and add a test with a
-      read-only mode.
-
-      electron/atomic-write.cjs (temporaryPathFor): the temporary name is the
-      destination name plus 31 to 37 characters, so a valid file name longer
-      than about 218 characters (fewer bytes-wise on Linux with accented or CJK
-      names) now fails with ENAMETOOLONG; the old suffix added only 4. Keep the
-      temporary name bounded independently of the destination name, and test a
-      long name.
-
-      electron/atomic-write.cjs (writeTemporary, writeFileAtomic): when writing
-      or flushing the temporary fails (for example ENOSPC), or the rename fails
-      with a non-retryable error, the unique temporary is left behind; a partial
-      or unflushed file is not a reliable recovery copy, and with unique names
-      every retry or autosave adds another hidden file in the user folder.
-      Remove the temporary in those cases, keep it only when the flushed content
-      could not be renamed because the destination stayed blocked, make the
-      comment and docs/reference/electron/atomic-write.cjs.md say so, and test
-      it.
-
-      Note, not blocking: docs/architecture practices say code comments are in
-      English, while this delivery translated the new comments into Italian to
-      match the existing file; a person should settle which rule wins rather
-      than translating back and forth.
-
-      Note, not blocking: npm test passes here (352 tests, 0 failures, build
-      succeeds), so the "not-done" section of the delivery note does not reflect
-      this checkout. The first two findings come from reading the code, not from
-      a run.
+      - instance: achilleterzo/desktop-t0vidmr/2
+        session: 01MAKS4B3RG7T0DFHBGBK0677A
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
     delivery:
-      in-short: Il salvataggio dei documenti ora conserva i dati anche quando il
-        computer si spegne durante la scrittura o un file è occupato. La
-        consegna chiarisce inoltre ai manutentori come viene garantita questa
-        sicurezza e come vengono trattati i file temporanei.
-      done: The atomic-write implementation already flushes a unique temporary file
-        before renaming, preserves the destination when replacement remains
-        blocked, and avoids colliding with a user's file.tmp; the
-        reviewer-requested source comments are now consistently written in
-        Italian. The focused atomic-write tests pass, lint passes, and git diff
-        --check passes.
-      verify: Run node --test tests/atomic-write.test.cjs and npm run lint. Run npm
-        test after installing dependencies; the current checkout cannot run the
-        Vite build because the local vite binary is missing, and the full test
-        run stopped after two unrelated MCP test failures.
-      not-done: "The full suite was not completed: two MCP tests failed before the run
-        stopped, and the Vite build could not start because node_modules/vite
-        was unavailable. These issues are outside the atomic-write change."
-      note: The implementation and tests were already present in the previous
-        implementation commit. This delivery addresses the review finding by
-        translating the new source comments into Italian without changing
-        behavior.
+      in-short: "Riguarda il salvataggio dei file: ora un'interruzione di corrente o
+        un errore del disco non lasciano il documento a metà, e i file di sola
+        lettura o con nomi molto lunghi si salvano di nuovo. Da sapere prima di
+        approvare: se il file di destinazione resta bloccato, la nuova versione
+        rimane in un file nascosto accanto, uno per ogni tentativo."
+      done: >-
+        Corretti i tre problemi segnalati dalla revisione, ognuno con una prova
+        che prima falliva:
+
+
+        - **File di sola lettura**: il file provvisorio viene scritto e forzato
+        su disco con la stessa apertura che lo crea, quindi i permessi di sola
+        lettura non fanno più fallire il salvataggio.
+
+        - **Nomi lunghi**: il nome provvisorio
+        (`.openwriter-<numero>-<casuale>.tmp`) non dipende più dal nome del
+        file.
+
+        - **Errori**: se la scrittura, la forzatura su disco o la rinomina
+        falliscono, il file provvisorio viene rimosso. Resta solo se la
+        destinazione rimane bloccata, e il messaggio di errore ne riporta il
+        percorso.
+
+
+        La documentazione di `atomic-write.cjs` dice tutto questo.
+      verify: "`npm test`: 365 prove, 0 fallite, 2 saltate, e la compilazione riesce
+        (eseguito su Windows). Le prove di questo lavoro sono in
+        `tests/atomic-write.test.cjs`."
+      not-done: "Le prove sono state eseguite solo su Windows: la sostituzione di un
+        file di sola lettura già esistente viene verificata solo su Linux e
+        macOS, quindi va controllata lì. Il controllo `npm run lint` non è stato
+        eseguito."
+      note: On Windows a destination that is blocked for good (for example a read-only
+        file) still fails to save, and each attempt keeps one hidden temporary
+        file, because the rename error cannot be told apart from a passing lock.
+        This follows the reviewer's rule of keeping the temporary only when the
+        destination stays blocked, and it is stated in the reference document.
+        The directory is not flushed after the rename. New and rewritten code
+        comments are in English, as the practices ask; the one older Italian
+        comment is untouched and test names stay in Italian like the rest of the
+        test files. The branch also holds an uncommitted merge of main made by
+        the client, which this stage did not edit.
     classified:
       commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
       areas:
@@ -345,6 +331,9 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
+    branch: feedndev/9kcfytzg-implement
+    base: ccb66ea16a40884ffab6a8031bbf23f339a45d9e
+    commit: e5fc951875648dfc77d66734aaf91bc05bc799d9
 areas:
   - area: tests
     source: paths
@@ -373,6 +362,8 @@ decisions:
       compromettere il file precedente.
     instead: Mantenere il ripiego con scrittura diretta e il nome temporaneo fisso.
   - id: 01MAKSBBTYZT80QVBJD9PZDAVN
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/2
     choice: I commenti nuovi o riscritti in atomic-write.cjs sono in inglese; il
       commento già presente prima di questo lavoro resta in italiano
     why: Le regole del progetto chiedono codice e commenti in inglese; la revisione
@@ -380,16 +371,14 @@ decisions:
       una persona può decidere diversamente
     instead: tenere tutto il file in italiano; tradurre in inglese anche il commento
       preesistente
+  - id: 01MAKSBBTZKE0XX624QZ9ZPMND
     stage: implement
     by: achilleterzo/desktop-t0vidmr/2
-  - id: 01MAKSBBTZKE0XX624QZ9ZPMND
     choice: Non forzare su disco anche la cartella dopo la rinomina; la scelta è
       scritta nella documentazione
     why: Dopo un blackout il file può risultare nella versione precedente, ma non
       resta mai a metà; forzare la cartella non si può fare su Windows
     instead: fsync della cartella su Linux e macOS
-    stage: implement
-    by: achilleterzo/desktop-t0vidmr/2
 createdBy: achilleterzo
 board: []
 level: task
