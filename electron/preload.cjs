@@ -73,7 +73,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   openDocument: () => ipcRenderer.invoke('document:open'),
   openDocumentPath: (filePath, options) => ipcRenderer.invoke('document:open-path', filePath, options),
-  reopenDocument: (filePath) => ipcRenderer.invoke('document:reopen', filePath),
+  reopenDocument: (filePath, options) => ipcRenderer.invoke('document:reopen', filePath, options),
   loadSession: () => ipcRenderer.invoke('session:load'),
   saveSession: (session) => ipcRenderer.invoke('session:save', session),
   saveSessionSync: (session) => ipcRenderer.sendSync('session:save-sync', session),

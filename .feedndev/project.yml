@@ -71,4 +71,9 @@ steps:
   spec:
     approves: person-if-important
 language:
-  humans: en
+  humans: it
+levels:
+  epic: when-large
+  task: when-large
+  subtask: never
+default-level: task
