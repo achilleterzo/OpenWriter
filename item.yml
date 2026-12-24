@@ -21,6 +21,9 @@ stages:
         session: 01MAKPH5W2PY9Y762KZ6G01NEV
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/xk4vqbbv-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 22b27b4ad011c033d336f930666fa3fd8c944d68
     delivery:
       in-short: "La cronologia delle versioni è ora verificata nei casi che avevano
         lasciato dubbi: il limite conserva la versione manuale e scarta
@@ -231,9 +234,6 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
-    branch: feedndev/xk4vqbbv-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 22b27b4ad011c033d336f930666fa3fd8c944d68
 areas:
   - area: tests
     source: paths
