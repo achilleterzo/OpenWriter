@@ -10,8 +10,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 2
+    state: todo
+    rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJDDW99WMRHDF67NZW00RP
@@ -348,6 +348,21 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
+    returned: changes
+    findings: >-
+      - tests/atomic-write.test.cjs:13 only checks that fsync precedes rename.
+      All nine tests still pass when fsync runs before the content is written,
+      leaving the new data vulnerable to a power cut. Assert that the complete
+      write precedes fsync on the same temporary descriptor and that its file is
+      then renamed.
+
+      - tests/atomic-write.test.cjs:13,43,78,115,135,152-158 introduce Italian
+      test names and failure descriptions. Translate them into formal English as
+      required by the repository practices.
+
+      - docs/SPEC.md:81-83 introduces the revised save requirement, verification
+      instructions and reference in Italian. Use formal English for the changed
+      specification text as required by the repository practices.
 areas:
   - area: tests
     source: paths
