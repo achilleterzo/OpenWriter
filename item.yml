@@ -28,6 +28,9 @@ stages:
         session: 01MAKM8SZ6R3V7YE295KY84D76
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/k36c6fva-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: dffaf042aca3272a3a315f8af2feae9ea9d2990a
     delivery:
       in-short: Le modifiche fatte fuori da OpenWriter vengono conservate subito,
         anche con le versioni automatiche disattivate, così un successivo
@@ -174,9 +177,6 @@ stages:
           - Il testo scritto da un altro programma si perde ancora senza copia,
             se la modifica esterna viene rilevata prima del salvataggio (OWASP
             A10)
-    branch: feedndev/k36c6fva-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: dffaf042aca3272a3a315f8af2feae9ea9d2990a
 areas:
   - area: tests
     source: paths
