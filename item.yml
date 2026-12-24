@@ -9,8 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 4
+    state: todo
+    rounds: 5
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
         session: 01MAKJH66GAND7GJDP5E0TC2TS
@@ -395,6 +395,37 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
+    returned: changes
+    findings: >-
+      src/lib/safeWriteExtensions.js:17-23: any string content is preserved as
+      Markdown source, ignoring contentType. DOCX/PDF tabs load HTML
+      (electron/main.cjs:408,418), so getMarkdown() returns raw HTML and
+      Markdown conversion (src/App.jsx:1557-1559), export and history receive
+      it. Preserve only when contentType is 'markdown'; test with HTML content.
+
+      src/lib/safeWriteExtensions.js:39-43: StarterKit trailingNode appends an
+      empty paragraph on the first transaction when the document ends with a
+      table, list, code block or quote. DocumentPane focuses the active editor,
+      so such files (formulas-and-code.md, notes-and-links.md) are re-serialised
+      although unedited. Test with a selection transaction before reading the
+      Markdown.
+
+      src/lib/safeWriteExtensions.js:39-43,
+      src/components/DocumentPane.jsx:170-177: a source-view change that parses
+      to the same document (list marker, table padding, emphasis character,
+      blank lines) keeps doc.eq true: the old source is returned, the tab stays
+      clean and the edit is discarded. Same for a formatting-only assistant edit
+      (src/lib/aiTools.js:555). Update the preserved source on insertContentAt,
+      and test it.
+
+      tests/document-round-trip.test.cjs: roundTrip() calls getMarkdown() on a
+      freshly loaded editor, which now returns the input. Fixture 'keeps what it
+      says' and 'saving again' tests, most exact cases, table-cell and 200/400
+      table tests pass even if the serialiser loses text. Run them through
+      serializeMarkdown too, with every fixture compared by seen().
+
+      docs/reference/src/lib/safeWriteExtensions.js.md: document the preserved
+      source and the setContent override.
 areas:
   - area: tests
     source: paths
@@ -433,6 +464,28 @@ questions:
     answer: "Continua: correggi ciò che manca e, prima di riconsegnare, ricontrolla
       tutto il lavoro in una volta sola"
     answeredBy: achilleterzo
+  - id: 01MAMC8NPDFEBWXCZ7GCF23J1F
+    stage: implement
+    from: registry
+    to: achilleterzo
+    text: >-
+      Questo lavoro è stato rimandato indietro 5 volte, oltre il limite del
+      progetto, che è 3: deve continuare?
+
+      Non c'è nulla di rotto: oltre quel numero feedndev si ferma e chiede a te,
+      perché il lavoro non vada avanti e indietro all'infinito. Finché non
+      rispondi resta fermo.
+
+      Cosa mancava l'ultima volta: **Convertire un file Word o PDF in Markdown
+      ora scriverebbe nel nuovo file il codice HTML** invece del testo in
+      Markdown.
+
+
+      Nell'app vera, inoltre, un clic in un documento che finisce con una
+      tabella o un elenco fa perdere il testo originale, e un ritocco dalla
+      vista sorgente può essere scartato. Le prove automatiche non se ne
+      accorgono, perché quasi tutte non controllano più la scrittura dopo una
+      modifica.
 decisions:
   - id: 01MAKK3HBV0WE26N325286K84W
     stage: implement
