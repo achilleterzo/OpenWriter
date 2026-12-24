@@ -1,5 +1,7 @@
 id: 01MAKJ1MAYS94AM8MY9KCFYTZG
 title: Rendere il salvataggio sicuro anche in caso di blackout
+inShort: Il salvataggio protegge dalle interruzioni del programma, ma non forza
+  la scrittura sul disco.
 body: Guardare electron/atomic-write.cjs. Valutare la forzatura su disco prima
   della rinomina. Controllare anche il ripiego che scrive direttamente sul file
   e il nome provvisorio "file.tmp", che potrebbe coincidere con un file della
@@ -17,5 +19,15 @@ questions: []
 createdBy: achilleterzo
 board: []
 level: task
-inShort: Il salvataggio protegge dalle interruzioni del programma, ma non forza
-  la scrittura sul disco.
+decisions:
+  - id: 01MAKJR3HYFK9BH0ECSZ3WZVWA
+    choice: Forzare il temporaneo con fsync prima della rinomina, usare un nome
+      univoco creato in esclusiva e non scrivere direttamente sulla destinazione
+      se la rinomina resta bloccata.
+    why: La scrittura diretta può troncare il file proprio durante un blackout e il
+      nome fisso <file>.tmp può sovrascrivere un file della persona. In caso di
+      blocco, lasciare il temporaneo già forzato permette il recupero senza
+      compromettere il file precedente.
+    instead: Mantenere il ripiego con scrittura diretta e il nome temporaneo fisso.
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/3
