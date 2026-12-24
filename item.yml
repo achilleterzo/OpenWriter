@@ -57,9 +57,45 @@ stages:
         temporary file for recovery instead of overwriting the destination.
         Targeted tests and lint pass; the full suite and build remain
         environment-limited as described above.
+    classified:
+      commit: 7602fa550af1ea85cdb23f81b6c4cd1b9748da92
+      areas:
+        - security
+        - performance
+        - code
+        - tests
+        - system-access
+        - personal-data
+      reasons: "security: electron/atomic-write.cjs changes how files are written,
+        including the 0600 secret stores (passwords, MCP secrets, bridge token):
+        random temp names with wx, the old removal of a stale .tmp is gone, and
+        a temp file holding the new content now stays on disk when flush or
+        rename fails; performance: electron/atomic-write.cjs adds a synchronous
+        fsync to every save made through the shared helper by the stores and
+        main process; code: electron/atomic-write.cjs changes the contract of
+        the shared writeFileAtomic used by many modules, which now throws on a
+        blocked rename instead of writing in place; tests:
+        electron/atomic-write.cjs changes behaviour and
+        tests/atomic-write.test.cjs is added to check it; system-access:
+        electron/atomic-write.cjs changes file system operations (exclusive
+        create, open, fsync, rename, leftover temp files); personal-data:
+        electron/atomic-write.cjs changes how users' documents, notes, chats and
+        history are stored on disk and what happens to them when a save fails"
+      by: achilleterzo/desktop-t0vidmr/1
+      model: anthropic/claude-sonnet-5-6
 areas:
   - area: tests
     source: paths
+  - area: security
+    source: classifier
+  - area: performance
+    source: classifier
+  - area: code
+    source: classifier
+  - area: system-access
+    source: classifier
+  - area: personal-data
+    source: classifier
 links: []
 questions: []
 decisions:
