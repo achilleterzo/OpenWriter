@@ -1786,5 +1786,11 @@
   "Permissions": "Permisos",
   "Where the agents browse and how far the assistant can go by itself. These are the defaults for all projects; each project can choose differently in its settings.": "Dónde navegan los agentes y hasta dónde puede llegar el asistente por sí solo. Son los valores para todos los proyectos; cada proyecto puede elegir otra cosa en sus ajustes.",
   "What the assistant can do in your documents and on the web. These are the defaults for all projects; each project can choose differently in its settings.": "Lo que el asistente puede hacer en tus documentos y en la web. Son los valores para todos los proyectos; cada proyecto puede elegir otra cosa en sus ajustes.",
-  "The assistant is off: these choices apply when you turn it on in the AI section.": "El asistente está apagado: estas opciones se aplican cuando lo actives en la sección AI."
+  "The assistant is off: these choices apply when you turn it on in the AI section.": "El asistente está apagado: estas opciones se aplican cuando lo actives en la sección AI.",
+  "The file with your open tabs and drafts is damaged": "El archivo con las pestañas abiertas y los borradores está dañado",
+  "Your earlier tabs and drafts could not be loaded": "No se pudieron cargar tus pestañas y borradores anteriores",
+  "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter no puede leer el archivo con tus pestañas y borradores",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.\nFile: {file}": "Para conservar su contenido, el archivo no se sobrescribe: los cambios en pestañas y borradores no se guardan hasta que se pueda leer. Guarda tus documentos en archivos.\nArchivo: {file}",
+  "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Se ha apartado una copia con el texto de tus borradores. Puedes abrirla con un editor de texto:\n{file}",
+  "Show the file": "Mostrar el archivo"
 }
