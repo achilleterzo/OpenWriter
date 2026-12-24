@@ -62,81 +62,74 @@ stages:
       model: anthropic/claude-sonnet-5-6
     checks:
       security:
-        commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
-        by: achilleterzo/desktop-t0vidmr/2
+        commit: dfeda480037e3da25bbfb6f61ea817322b920342
+        by: achilleterzo/desktop-t0vidmr/1
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
         inShort: >-
-          Ho cercato come usare un documento ostile contro chi lo apre e lo
-          salva.
+          Ho cercato modi di abusare di come l’app ora legge e riscrive i
+          documenti: **due problemi lievi**, nessuno grave.
 
 
-          - **HTML innocuo che diventa attivo**, PDF, stampa: nessun percorso
-          trovato.
+          - Le note nascoste `[//]: # (…)` finiscono in PDF, stampa e DOCX.
 
-          - **File rovinato o app bloccata**: due problemi, il più importante
-          con le tabelle scritte male.
+          - File enormi possono bloccare l’app.
 
-          - Nessuna libreria, segreto o chiamata di rete in più.
+          - Nessun codice ostile eseguito: i nuovi blocchi sono mostrati come
+          testo.
+
+          - Nessuna nuova libreria, rete o segreto.
 
 
-          **Limite:** ho solo letto il codice; `node` chiedeva un’approvazione,
-          quindi niente prove né test.
+          Controllo **fatto leggendo il codice**: lo script di prova non era
+          autorizzato, quindi niente tempi misurati né esportazioni provate.
         findings:
-          - severity: medium
-            title: Un file con una tabella scritta male viene spezzato un carattere per
-              riga, e se la riga è lunga può bloccare l’app (OWASP A10)
-            where: src/lib/safeWriteExtensions.js:110
-            exploit: >-
-              Chi vuole fare danno passa all’utente un file Markdown (scaricato,
-              ricevuto o scritto da un agente) con questa forma:
-
-
-              - una riga di testo che contiene `|`, per esempio `Some text a |
-              b`;
-
-              - sotto, una riga di separazione con un numero di colonne diverso,
-              per esempio `---|---|---`.
-
-
-              Il riconoscimento della nuova tabella grezza (`start` di
-              `RawTable`) risponde «qui comincia un blocco» senza controllare
-              che le colonne tornino. `marked` allora taglia il paragrafo dopo
-              **un solo carattere**, ripete a ogni carattere e riunisce i pezzi
-              con un a capo.
-
-
-              L’utente si ritrova il testo con **un carattere per riga**, e
-              salvando lo scrive così nel file. Con una riga molto lunga il
-              lavoro cresce col quadrato della lunghezza e la finestra si
-              blocca. Capita anche per errore, senza nessuno che attacchi.
-
-
-              Ricavato leggendo il codice di `marked` 17 e della modifica: non
-              l’ho potuto eseguire.
-            fix: Make RawTable `start` return a match only when `overflowingTable(src)`
-              would succeed (same header/delimiter cell count and an overflowing
-              row), and never an index that clips a paragraph otherwise. Add a
-              round-trip case for `text a | b\n---|---|---`.
           - severity: low
-            title: "La ricerca delle tabelle grezze rilegge tutto il resto del file a ogni
-              blocco: i documenti grandi possono rallentare molto l’apertura"
-            where: src/lib/safeWriteExtensions.js:92
+            title: "Le note nascoste scritte come [//]: # (…) ora finiscono nel PDF, nella
+              stampa e nel DOCX (OWASP A01)"
+            where: src/lib/safeWriteExtensions.js:161
             exploit: >-
-              Si apre un documento Markdown grande, con migliaia di paragrafi e
-              righe.
+              `[//]: # (testo)` è il modo comune di scrivere in Markdown un
+              appunto che **chi legge non vede**. Prima di questa modifica
+              l'editor lo scartava, quindi non compariva nelle esportazioni.
 
 
-              `marked` chiama `tokenize` di `RawTable` all’inizio di ogni
-              blocco, e `overflowingTable` divide in righe **tutto il testo
-              rimanente** prima di guardare se c’è una tabella. Il costo cresce
-              col quadrato della dimensione e l’app resta ferma più a lungo.
+              - L'autore, o un collega, tiene nel documento una riga come `[//]:
+              # (margine reale 12%, non dirlo al cliente)`.
+
+              - L'autore esporta in PDF o DOCX, oppure stampa, e manda il file.
+
+              - Chi lo riceve legge la nota, mostrata come blocco di testo,
+              insieme agli indirizzi delle definizioni di link anche non usate.
 
 
-              Ricavato dalla lettura del codice, senza misure di tempo.
-            fix: In `overflowingTable`, check the first two lines before splitting (e.g.
-              `src.split("\n", 2)`), then read further lines one at a time and
-              stop at the end of the table.
+              Visto leggendo il codice (`renderHTML` del nodo e
+              `src/lib/exportHtml.js`, che non lo toglie), non provato con
+              un'esportazione.
+            fix: In exportableHtml (src/lib/exportHtml.js), remove pre[data-link-definition]
+              elements before returning (links are already resolved inline, so
+              nothing is lost in the export). Add a test.
+          - severity: low
+            title: "Un documento molto lungo può bloccare l'app a lungo: il controllo delle
+              tabelle rilegge tutto il resto del file a ogni blocco"
+            where: src/lib/safeWriteExtensions.js:80
+            exploit: >-
+              Qualcuno manda un file `.md` con decine di migliaia di righe brevi
+              separate da righe vuote, e la vittima lo apre.
+
+
+              A ogni paragrafo `overflowingTable` divide in righe **tutto il
+              testo rimanente** prima di guardare se c’è una tabella.
+              Raddoppiando il file il tempo circa quadruplica, e la finestra
+              resta ferma.
+
+
+              Dedotto dal codice: i tempi non sono stati misurati. Il danno è
+              solo il blocco dell’app di chi apre il file.
+            fix: In overflowingTable, first check only the first two lines (require a pipe
+              and DELIMITER_ROW) and return early; then walk the following lines
+              one at a time and stop at the end of the table instead of
+              splitting the whole source.
         blocking: []
       performance:
         commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
