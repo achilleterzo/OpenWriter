@@ -48,6 +48,27 @@ test('readTextFile e writeTextFile: limite di dimensione, scrittura fedele e per
   }
 })
 
+test('writeTextFile: la copia esterna è obbligatoria e protegge il file se fallisce', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-text-write-'))
+  const file = path.join(dir, 'a.txt')
+  fs.writeFileSync(file, 'modifica esterna')
+  assert.throws(
+    () => writeTextFile(file, 'testo dell\'editor', { expectedText: 'testo originale', keepPrevious: () => { throw new Error('cronologia rotta') } }),
+    (error) => error.code === 'EXTERNAL_BACKUP_FAILED',
+  )
+  assert.equal(fs.readFileSync(file, 'utf8'), 'modifica esterna')
+})
+
+test('writeTextFile: con versioni automatiche spente la copia esterna viene comunque chiamata', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-text-write-'))
+  const file = path.join(dir, 'a.txt')
+  fs.writeFileSync(file, 'modifica esterna')
+  const kept = []
+  writeTextFile(file, 'testo dell\'editor', { expectedText: 'testo originale', keepPrevious: (text) => kept.push(text) })
+  assert.deepEqual(kept, ['modifica esterna'])
+  assert.equal(fs.readFileSync(file, 'utf8'), 'testo dell\'editor')
+})
+
 test('isBinaryName: estensioni note non testuali', () => {
   for (const name of ['a.zip', 'B.EXE', 'foto.psd', 'dati.sqlite', 'font.woff2']) assert.equal(isBinaryName(name), true, name)
   for (const name of ['main.js', 'Makefile', '.gitignore', 'config.json', 'log.txt', 'noext', 'a.csv']) assert.equal(isBinaryName(name), false, name)

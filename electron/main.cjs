@@ -1233,7 +1233,7 @@ ipcMain.handle('text-format:unstyle', (_event, text) => unicodeText.unstyle(form
 ipcMain.handle('text-format:to-text', (_event, { text, family, links, accents } = {}) => unicodeText.markdownToText(formatInput(text), { family: family === 'serif' ? 'serif' : 'sans', links: links === 'text' ? 'text' : 'inline', accents: formatAccents(accents) }))
 ipcMain.handle('text-format:to-markdown', (_event, { text, escape, unmapped } = {}) => unicodeText.textToMarkdown(formatInput(text), { escape: escape !== false, unmapped: unmapped === 'plain' ? 'plain' : 'keep' }))
 ipcMain.handle('text:open', async (_event, filePath) => readTextForTab(resolveTextPath(filePath)))
-ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs }) => {
+ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs, expectedText }) => {
   let target = filePath && !saveAs ? resolveTextPath(filePath) : null
   if (!target) {
     const result = await saveDialog({ kind: 'document', defaultPath: filePath || startingPath(t('New text file.txt')), filters: [{ name: t('All files'), extensions: ['*'] }] })
@@ -1241,7 +1241,13 @@ ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs })
     target = result.filePath
     userTextPaths.add(path.resolve(target))
   }
-  textFiles.writeTextFile(target, String(text ?? ''), { eol: eol === 'crlf' ? 'crlf' : 'lf', bom: Boolean(bom) })
+  textFiles.writeTextFile(target, String(text ?? ''), {
+    eol: eol === 'crlf' ? 'crlf' : 'lf',
+    bom: Boolean(bom),
+    expectedText,
+    keepPrevious: (previous) => projectFile.addVersion(target, previous, { auto: true }),
+    forceKeepPrevious: Boolean(saveAs),
+  })
   return target
 })
 ipcMain.handle('document:open-path', async (_event, filePath, { original = false, convert = false } = {}) => {
@@ -2849,7 +2855,7 @@ async function externalizeImages(markdown, markdownPath) {
 // `returnContent`: risponde { path, content } (il testo com'è finito nel file, con le immagini già esterne) invece del solo percorso: serve a chi tiene la base per fondere le modifiche esterne.
 // `expectedContent`: il contenuto che l'app crede sia sul disco (la base della fusione). Se il file è diverso (e diverso anche da ciò che si sta scrivendo) un altro programma
 // lo ha cambiato dopo l'ultima lettura: non si scrive nulla e si risponde { conflict: true, content } con il testo che c'è sul disco, perché chi chiama lo fonda con l'editor.
-ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, saveAs, defaultName, returnContent, expectedContent }) => {
+ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, saveAs, defaultName, returnContent, expectedContent, preserveExternal }) => {
   const targetPath = await chooseSavePath({
     filePath,
     saveAs,
@@ -2865,8 +2871,11 @@ ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, sav
     if (onDisk !== null) return { conflict: true, content: onDisk }
   }
   // Prima di sovrascrivere, un file diverso da quello scritto per ultimo (modificato fuori dall'app) passa nella cronologia; la scrittura è atomica (vedi document-write.cjs).
+  const mustKeepPrevious = Boolean(preserveExternal || (saveAs && fsSync.existsSync(markdownPath)))
   writeDocument(markdownPath, markdown, {
-    keepPrevious: projectFile.autoVersionsEnabled(markdownPath) ? (previous) => projectFile.addVersion(markdownPath, previous, { auto: true }) : null,
+    keepPrevious: (projectFile.autoVersionsEnabled(markdownPath) || mustKeepPrevious) ? (previous) => projectFile.addVersion(markdownPath, previous, { auto: true }) : null,
+    mustKeepPrevious,
+    expectedContent: !saveAs && typeof expectedContent === 'string' ? expectedContent : undefined,
   })
   // La cronologia non deve mai far fallire il salvataggio.
   try {

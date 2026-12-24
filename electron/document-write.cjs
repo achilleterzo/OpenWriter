@@ -4,28 +4,54 @@ const { writeFileAtomic } = require('./atomic-write.cjs')
 
 /** Il codice di un errore di sistema, o '' se non ce l'ha. @param {unknown} error */
 const codeOf = (error) => String(/** @type {{ code?: unknown }} */ (error)?.code ?? '')
+/** @param {unknown} cause */
+const backupFailure = (cause) => {
+  /** @type {Error & { code: string, cause?: unknown }} */
+  const failure = /** @type {Error & { code: string, cause?: unknown }} */ (Object.assign(new Error('Could not preserve the outside version; the file was not changed'), { code: '' }))
+  failure.code = 'EXTERNAL_BACKUP_FAILED'
+  failure.cause = cause
+  return failure
+}
 
 /**
  * Scrive il Markdown di un documento dell'utente.
  * - Se il file è un collegamento simbolico si scrive sul file vero: la rinomina dell'atomica sostituirebbe il collegamento con un file normale.
  * - Se il file su disco è diverso dal testo che si sta per scrivere, prima ne passa il contenuto a `keepPrevious` (la cronologia delle versioni): una modifica fatta fuori
- *   dall'app (un altro programma, un agente) non va persa. `keepPrevious` può non fare nulla (es. se coincide già con l'ultima versione) e non deve far fallire il salvataggio.
+ *   dall'app (un altro programma, un agente) non va persa. Quando `mustKeepPrevious` è attivo, un errore nella copia ferma la scrittura e lascia intatto il file esterno.
  * - La scrittura è atomica: un arresto a metà non lascia il documento troncato.
  *
  * @param {string} file
  * @param {string} markdown
- * @param {{ keepPrevious?: ((previous: string) => void) | null }} [options]
+ * @param {{ keepPrevious?: ((previous: string) => void) | null, mustKeepPrevious?: boolean, expectedContent?: string }} [options]
  * @returns {string} il percorso su cui si è scritto davvero
  */
-function writeDocument(file, markdown, { keepPrevious } = {}) {
+function writeDocument(file, markdown, { keepPrevious, mustKeepPrevious = false, expectedContent } = {}) {
   let target = file
   try { target = fs.realpathSync(file) } catch { /* il file non c'è ancora */ }
-  if (keepPrevious) {
+  let required = mustKeepPrevious
+  if (keepPrevious || mustKeepPrevious) {
     try {
       const onDisk = fs.readFileSync(target, 'utf8')
-      if (onDisk !== markdown) keepPrevious(onDisk)
+      const outside = mustKeepPrevious || (typeof expectedContent === 'string' && onDisk !== expectedContent && onDisk !== markdown)
+      required = outside
+      if (onDisk !== markdown && (keepPrevious || outside)) {
+        const savePrevious = keepPrevious
+        if (!savePrevious && outside) throw backupFailure(null)
+        if (savePrevious) try { savePrevious(onDisk) } catch (error) {
+          if (required) {
+            throw backupFailure(error)
+          }
+          console.error('Versione precedente non salvata:', error)
+        }
+      }
     } catch (error) {
-      if (codeOf(error) !== 'ENOENT') console.error('Versione precedente non salvata:', error)
+      if (codeOf(error) !== 'ENOENT') {
+        if (required && codeOf(error) !== 'EXTERNAL_BACKUP_FAILED') {
+          throw backupFailure(error)
+        }
+        if (codeOf(error) !== 'EXTERNAL_BACKUP_FAILED') console.error('Versione precedente non salvata:', error)
+        else throw error
+      }
     }
   }
   writeFileAtomic(target, markdown)

@@ -36,7 +36,18 @@ test('scrittura documento: se il file coincide con il testo da scrivere non c\'Ã
   assert.deepEqual(kept, [])
 })
 
-test('scrittura documento: un errore di keepPrevious non impedisce il salvataggio', () => {
+test('scrittura documento: un errore della copia esterna ferma il salvataggio e lascia il file intatto', () => {
+  const dir = directory()
+  const file = path.join(dir, 'a.md')
+  fs.writeFileSync(file, 'vecchio')
+  assert.throws(
+    () => writeDocument(file, 'nuovo', { keepPrevious: () => { throw new Error('cronologia rotta') }, expectedContent: 'base' }),
+    (error) => error.code === 'EXTERNAL_BACKUP_FAILED',
+  )
+  assert.equal(fs.readFileSync(file, 'utf8'), 'vecchio')
+})
+
+test('scrittura documento: un errore della versione automatica ordinaria non ferma il salvataggio', () => {
   const dir = directory()
   const file = path.join(dir, 'a.md')
   fs.writeFileSync(file, 'vecchio')
@@ -46,11 +57,13 @@ test('scrittura documento: un errore di keepPrevious non impedisce il salvataggi
   assert.equal(fs.readFileSync(file, 'utf8'), 'nuovo')
 })
 
-test('scrittura documento: senza keepPrevious (versioni spente) sovrascrive e basta', () => {
+test('scrittura documento: con versioni spente la copia esterna viene comunque richiesta', () => {
   const dir = directory()
   const file = path.join(dir, 'a.md')
   fs.writeFileSync(file, 'vecchio')
-  writeDocument(file, 'nuovo', { keepPrevious: null })
+  const kept = []
+  writeDocument(file, 'nuovo', { keepPrevious: (text) => kept.push(text), expectedContent: 'base' })
+  assert.deepEqual(kept, ['vecchio'])
   assert.equal(fs.readFileSync(file, 'utf8'), 'nuovo')
 })
 

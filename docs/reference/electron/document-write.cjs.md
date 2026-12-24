@@ -2,10 +2,10 @@
 
 Source: [`electron/document-write.cjs`](../../../electron/document-write.cjs)
 
-`writeDocument(file, markdown, { keepPrevious })`: how a Markdown document of the user is written (`document:save-markdown` in [main.cjs](main.cjs.md)).
+`writeDocument(file, markdown, { keepPrevious, mustKeepPrevious, expectedContent })`: how a Markdown document of the user is written (`document:save-markdown` in [main.cjs](main.cjs.md)).
 
 - **Atomic, normally**: it goes through [`writeFileAtomic`](atomic-write.cjs.md), so a crash or a power cut halfway does not leave a truncated document. If the final rename stays blocked after the retries (antivirus, sync client…), `writeFileAtomic` writes in place as a last resort: the work is not lost, but that one write is not atomic.
-- **Outside edits are kept**: if the file on disk differs from the text about to be written (another program or an agent changed it while the editor held other edits), its content is first passed to `keepPrevious`, which stores it in the document history. Saving still writes the editor's text, as the user chose, but the other version stays recoverable. When it matches the last version in the history, the history adds nothing. A failure of `keepPrevious` is logged and never stops the save. It is skipped when the project turned automatic versions off.
+- **Outside edits are kept**: if the file on disk differs from the text about to be written (another program or an agent changed it while the editor held other edits), its content is first passed to `keepPrevious`, which stores it in the document history. `expectedContent` closes the race between the conflict check and the write. With `mustKeepPrevious`, a failure is reported and the file is left untouched; this is used for an external version detected after conflict resolution and for Save As over an existing file. Ordinary automatic versions remain optional.
 - **Symbolic links**: the real file is written, because the atomic rename would otherwise replace the link with a regular file.
 
 Returns the path actually written.

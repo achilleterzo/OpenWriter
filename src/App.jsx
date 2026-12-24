@@ -882,11 +882,11 @@ export default function App() {
     // Il processo principale confronta il file con la base (`synced`, ciò che l'app ha letto o scritto per ultimo) e, se un altro programma lo ha cambiato, non scrive:
     // la versione del disco si fonde con l'editor come per ogni modifica esterna, e a salvare si riprova dopo averla rivista.
     async writeMarkdown(tab, markdown, saveAs) {
-      const request = (expectedContent) => electronAPI.saveMarkdown({ filePath: tab.filePath, markdown, saveAs, returnContent: true, ...(typeof expectedContent === 'string' && !saveAs ? { expectedContent } : {}) })
+      const request = (expectedContent, preserveExternal = false) => electronAPI.saveMarkdown({ filePath: tab.filePath, markdown, saveAs, returnContent: true, ...(typeof expectedContent === 'string' && !saveAs ? { expectedContent } : {}), ...(preserveExternal ? { preserveExternal: true } : {}) })
       let saved = await request(tab.synced)
       if (saved?.conflict) {
         if (workspaceRef.current.resolveSaveConflict(tab.id, saved.content) !== 'retry') return null
-        saved = await request(saved.content)
+        saved = await request(saved.content, true)
         if (saved?.conflict) { setStatus(t('"{title}" was changed outside OpenWriter: it was not saved, to avoid overwriting the outside changes', { title: tab.title })); return null }
       }
       return saved
@@ -924,6 +924,7 @@ export default function App() {
       } catch (error) {
         console.error(error)
         setStatus(t('The operation failed'))
+        if (error?.code === 'EXTERNAL_BACKUP_FAILED') notify('warning', t('Could not preserve the outside version; the file was not changed'))
         return false
       }
     },
@@ -1087,10 +1088,10 @@ export default function App() {
       if (!tab || tab.kind !== 'text' || !buffer) return false
       const text = buffer.getText()
       try {
-        const savedPath = await electronAPI.saveTextFile({ filePath: tab.textPath, text, eol: tab.eol, bom: tab.bom, saveAs })
+        const savedPath = await electronAPI.saveTextFile({ filePath: tab.textPath, text, eol: tab.eol, bom: tab.bom, saveAs, expectedText: typeof tab.savedText === 'string' && !saveAs ? tab.savedText : undefined })
         if (!savedPath) return false
         buffer.markSaved(text)
-        setTabs((current) => current.map((item) => (item.id === id ? { ...item, textPath: savedPath, title: baseName(savedPath), dirty: false, preview: false, savedEol: tab.eol, savedBom: tab.bom } : item)))
+        setTabs((current) => current.map((item) => (item.id === id ? { ...item, textPath: savedPath, title: baseName(savedPath), dirty: false, savedText: text, preview: false, savedEol: tab.eol, savedBom: tab.bom } : item)))
         setExplorerRefresh((value) => value + 1)
         scheduleSave()
         return true

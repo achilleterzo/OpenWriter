@@ -83,12 +83,39 @@ async function readTextFile(filePath, { limit = TEXT_LIMIT } = {}) {
   return { filePath, content: text, eol, bom, size: stats.size }
 }
 
-function writeTextFile(filePath, text, options) {
+function writeTextFile(filePath, text, { keepPrevious = null, expectedText, forceKeepPrevious = false, ...options } = {}) {
   // La sostituzione atomica crea un file nuovo: i permessi del vecchio (un script eseguibile) si ripassano al nuovo, altrimenti si perderebbero.
   try { filePath = fs.realpathSync(filePath) } catch (error) { if (error.code !== 'ENOENT') throw error }
   let mode
   try { mode = fs.statSync(filePath).mode & 0o777 } catch { /* file nuovo */ }
-  writeFileAtomic(filePath, encodeText(text, options), mode === undefined ? undefined : { mode })
+  const encoded = encodeText(text, options)
+  if (keepPrevious || forceKeepPrevious) {
+    let previous = null
+    try {
+      const original = fs.readFileSync(filePath)
+      if (Buffer.compare(original, encoded) !== 0) {
+        previous = decodeText(original).text
+        const external = forceKeepPrevious || (typeof expectedText !== 'string' ? true : previous !== expectedText)
+        if (external) {
+          if (!keepPrevious) {
+            const error = new Error('Could not preserve the outside version; the file was not changed')
+            error.code = 'EXTERNAL_BACKUP_FAILED'
+            throw error
+          }
+          try { keepPrevious(previous) } catch (cause) {
+            const error = new Error('Could not preserve the outside version; the file was not changed')
+            error.code = 'EXTERNAL_BACKUP_FAILED'
+            error.cause = cause
+            throw error
+          }
+        }
+      }
+    } catch (error) {
+      if (error.code === 'ENOENT') { /* file nuovo */ }
+      else throw error
+    }
+  }
+  writeFileAtomic(filePath, encoded, mode === undefined ? undefined : { mode })
   if (mode !== undefined) fs.chmodSync(filePath, mode)
 }
 
