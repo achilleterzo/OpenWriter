@@ -123,6 +123,83 @@ stages:
           Ho solo letto il codice: niente prove eseguite.
         findings: []
         blocking: []
+      quality:
+        commit: b02b4dfa2134b14db6fe61e0221fcad4f9ea0f35
+        by: achilleterzo/desktop-t0vidmr/1
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho confrontato la modifica con le regole del progetto
+          (`CONTRIBUTING.md`) e con il codice vicino.
+
+
+          La struttura è in linea: la gestione del file delle sessioni sta in un
+          modulo a sé, con documentazione, traduzioni e prove, e le finestre di
+          avviso restano nel file principale.
+
+
+          Restano **tre punti minori**: un possibile avviso falso, un promemoria
+          che si può perdere, la guida utente non aggiornata.
+
+
+          **Non ho eseguito le prove**: il comando richiedeva un’approvazione
+          che non avevo, quindi ho giudicato leggendo il codice.
+        findings:
+          - severity: low
+            title: Anche una semplice consultazione della sessione può far scattare l’avviso
+              «le schede di prima non si sono caricate»
+            where: electron/sessions-store.cjs:70
+            exploit: >-
+              La funzione `load` non si limita a leggere: se la lettura
+              fallisce, segna la sessione come «mai vista», e il salvataggio
+              successivo la mette da parte e avvisa la persona.
+
+
+              La usano però anche controlli interni che cercano solo un percorso
+              tra le schede (`electron/main.cjs`, riga 413 e
+              `readSessionDocument`). Se il file è bloccato per un attimo
+              durante uno di questi, l’interfaccia ha già le schede giuste ma
+              compare un avviso falso, con una copia in più. Chi aggiunge
+              un’altra consultazione eredita lo stesso effetto senza
+              accorgersene.
+            fix: Mark a key as unseen only on the load that hands the session to the
+              renderer (the session:load path); give internal lookups a
+              side-effect-free read, or pass a flag from loadSession.
+          - severity: low
+            title: "Il promemoria dell’avviso tiene una sola copia: chiudere un avviso
+              cancella anche quello di un’altra"
+            where: electron/sessions-store.cjs:97
+            exploit: >-
+              `report` sovrascrive il file `sessions.json.notice`, e `dismiss()`
+              lo cancella senza guardare quale copia la persona ha letto.
+
+
+              Con due avvisi aperti insieme (quello rimasto dalla volta scorsa e
+              uno nuovo), chiudendo il primo si perde il promemoria del secondo.
+              Chi aggiunge un altro tipo di avviso trova un `dismiss()` che
+              promette meno di quanto sembra.
+            fix: Make dismiss(copy) remove the notice only when it names that copy (or keep
+              a list of pending copies), and pass the copy from
+              warnAboutSessions.
+          - severity: low
+            title: La guida per l’utente non dice nulla del file rovinato messo da parte
+            where: docs/guide/system.md:27
+            exploit: >-
+              `CONTRIBUTING.md` (le regole per chi contribuisce) chiede di
+              aggiornare le guide in `docs/guide/` quando cambia qualcosa per
+              l’utente.
+
+
+              La sezione «Updates and reliability» parla ancora solo di
+              scritture che non lasciano file troncati. Chi cambia questo
+              comportamento o risponde a un utente non trova lì né l’avviso, né
+              la copia `sessions.damaged-<data>.json`, né il caso in cui i
+              salvataggi si fermano.
+            fix: "Add two sentences to 'Updates and reliability': a damaged sessions file is
+              set aside as sessions.damaged-<date>.json with a warning; an
+              unreadable one is left untouched and tabs and drafts are not saved
+              until it can be read."
+        blocking: []
 areas:
   - area: tests
     source: paths
