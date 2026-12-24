@@ -1,4 +1,6 @@
 const fs = require('node:fs')
+const path = require('node:path')
+const crypto = require('node:crypto')
 
 // Su Windows rinominare un file sopra un altro può fallire (EPERM, EBUSY, EACCES) se in quel momento un altro processo lo tiene aperto:
 // antivirus, indicizzatore, sincronizzazione cloud, o il watcher di un server di sviluppo. Di solito dura un attimo.
@@ -19,26 +21,49 @@ function renameWithRetry(from, to) {
   }
 }
 
+function temporaryPathFor(file) {
+  const directory = path.dirname(file)
+  const name = path.basename(file)
+  return path.join(directory, `.${name}.${process.pid}-${crypto.randomBytes(12).toString('hex')}.tmp`)
+}
+
+function writeTemporary(file, content, mode) {
+  for (;;) {
+    const temporary = temporaryPathFor(file)
+    try {
+      fs.writeFileSync(temporary, content, { mode, flag: 'wx' })
+      return temporary
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+    }
+  }
+}
+
+function flushFile(file) {
+  // Windows requires a read/write handle for fsync; no data is written here.
+  const descriptor = fs.openSync(file, 'r+')
+  try {
+    fs.fsyncSync(descriptor)
+  } finally {
+    fs.closeSync(descriptor)
+  }
+}
+
 /**
- * Scrittura atomica: il contenuto va prima in `<file>.tmp` e poi sostituisce il file, così un crash a metà non lascia un file troncato.
- * Se la sostituzione resta bloccata dopo i tentativi, come ultima risorsa si scrive sul posto (non atomico, ma il lavoro non va perso).
+ * Atomic write: the content is flushed to a unique temporary file before it
+ * replaces the destination, so a crash does not leave a truncated file.
+ * If replacement remains blocked, the error is reported and the flushed
+ * temporary file is kept for recovery; writing in place would break the
+ * atomicity guarantee.
  * `mode` (es. 0o600 per i segreti): i permessi con cui nasce il file temporaneo, quindi anche quelli del file finale (la rinomina li conserva);
  * non si restringono dopo la scrittura, quando il contenuto sarebbe già leggibile.
  */
 function writeFileAtomic(file, content, { mode } = {}) {
-  const temporary = `${file}.tmp`
-  if (mode !== undefined) {
-    // `mode` vale solo alla creazione: un .tmp rimasto da un arresto improvviso potrebbe avere permessi più larghi, quindi lo si ricrea.
-    try { fs.rmSync(temporary, { force: true }) } catch { /* se resta, wx sotto fallisce invece di scrivere il segreto */ }
-    fs.writeFileSync(temporary, content, { mode, flag: 'wx' })
-  } else fs.writeFileSync(temporary, content)
-  try {
-    renameWithRetry(temporary, file)
-  } catch (error) {
-    if (!RETRYABLE.has(error.code)) throw error
-    fs.writeFileSync(file, content, mode === undefined ? undefined : { mode })
-    try { fs.rmSync(temporary, { force: true }) } catch { /* resta un .tmp innocuo */ }
-  }
+  const temporary = writeTemporary(file, content, mode)
+  // The rename is not durable unless the temporary file reaches the storage
+  // device first. Keep it if flushing fails so the new content is recoverable.
+  flushFile(temporary)
+  renameWithRetry(temporary, file)
 }
 
 module.exports = { writeFileAtomic }
