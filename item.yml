@@ -1,0 +1,20 @@
+id: 01MAKJ21ADC73E0HZ54MCK1GVX
+title: Provare che aprire e salvare non cambi il testo
+body: Raccogliere documenti di esempio con tabelle, note, formule, intestazioni
+  e HTML. Passarli per le estensioni dell'editor in src/lib. Non ho trovato una
+  prova dedicata in tests, da confermare. È fatto quando il confronto automatico
+  non mostra differenze e ogni differenza che fa perdere testo è corretta.
+path:
+  - implement
+stages:
+  implement:
+    state: todo
+    rounds: 0
+    workers: []
+areas: []
+links: []
+questions: []
+createdBy: achilleterzo
+board: []
+level: task
+inShort: La regola principale del programma è lasciare il testo com'è scritto.
