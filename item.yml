@@ -19,6 +19,7 @@ stages:
   implement:
     state: todo
     rounds: 2
+    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJSESSE8E6DB5ZH62QC12V
@@ -31,6 +32,42 @@ stages:
     branch: feedndev/k36c6fva-implement
     base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
     commit: dffaf042aca3272a3a315f8af2feae9ea9d2990a
+    findings: >-
+      Se la copia fallisce al salvataggio, l'avviso previsto non compare mai
+      (high), src/App.jsx:947: L'interfaccia riconosce l'errore dal suo codice
+      (`error?.code === 'EXTERNAL_BACKUP_FAILED'`), ma Electron, nel passaggio
+      tra processo principale e interfaccia, **trasmette solo il messaggio**: il
+      codice si perde e quella riga non si esegue mai.
+
+
+      Resta solo «Errore durante l'operazione», contro REQ-011 della specifica
+      (se la copia non riesce, la persona viene avvisata). Chi aggiunge un altro
+      salvataggio copierà un controllo che sembra funzionare.
+
+
+      Anche `saveDocument` (poco sopra, salvataggio senza gestione dell'errore)
+      non avvisa. Fix: Return an explicit result from document:save-markdown and
+      text:save (e.g. { backupFailed: true }), as already done for { conflict:
+      true }, or match on a stable marker in error.message. Handle it in one
+      helper used by saveTab, saveDocument and saveTextTab.
+
+      La regola «prima copia, poi sovrascrivi» è scritta due volte e dà risposte
+      diverse (high), electron/text-file.cjs:95: La regola sta sia in
+      `writeDocument` (documenti Markdown) sia in `writeTextFile` (lettore di
+      testo), e l'errore relativo è ricreato in quattro punti.
+
+
+      Le due versioni già non coincidono. Quando non si conosce l'ultimo testo
+      letto, il lettore di testo **fa sempre la copia**; il Markdown, con le
+      versioni automatiche spente, **non la fa**.
+
+
+      La prossima modifica alla regola andrà ripetuta in entrambe, e
+      dimenticarne una può far perdere testo. Fix: Extract one function, e.g.
+      preserveBeforeReplace({ previous, next, expected, force, keep }) with a
+      single backupFailure(), used by both writers and by
+      addRequiredHistoryVersion in main.cjs; decide once what an unknown
+      expected text means.
     delivery:
       in-short: Le modifiche fatte fuori da OpenWriter vengono conservate subito,
         anche con le versioni automatiche disattivate, così un successivo
@@ -346,43 +383,8 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
-    returned: changes
-    findings: >-
-      Se la copia fallisce al salvataggio, l'avviso previsto non compare mai
-      (high), src/App.jsx:947: L'interfaccia riconosce l'errore dal suo codice
-      (`error?.code === 'EXTERNAL_BACKUP_FAILED'`), ma Electron, nel passaggio
-      tra processo principale e interfaccia, **trasmette solo il messaggio**: il
-      codice si perde e quella riga non si esegue mai.
-
-
-      Resta solo «Errore durante l'operazione», contro REQ-011 della specifica
-      (se la copia non riesce, la persona viene avvisata). Chi aggiunge un altro
-      salvataggio copierà un controllo che sembra funzionare.
-
-
-      Anche `saveDocument` (poco sopra, salvataggio senza gestione dell'errore)
-      non avvisa. Fix: Return an explicit result from document:save-markdown and
-      text:save (e.g. { backupFailed: true }), as already done for { conflict:
-      true }, or match on a stable marker in error.message. Handle it in one
-      helper used by saveTab, saveDocument and saveTextTab.
-
-      La regola «prima copia, poi sovrascrivi» è scritta due volte e dà risposte
-      diverse (high), electron/text-file.cjs:95: La regola sta sia in
-      `writeDocument` (documenti Markdown) sia in `writeTextFile` (lettore di
-      testo), e l'errore relativo è ricreato in quattro punti.
-
-
-      Le due versioni già non coincidono. Quando non si conosce l'ultimo testo
-      letto, il lettore di testo **fa sempre la copia**; il Markdown, con le
-      versioni automatiche spente, **non la fa**.
-
-
-      La prossima modifica alla regola andrà ripetuta in entrambe, e
-      dimenticarne una può far perdere testo. Fix: Extract one function, e.g.
-      preserveBeforeReplace({ previous, next, expected, force, keep }) with a
-      single backupFailure(), used by both writers and by
-      addRequiredHistoryVersion in main.cjs; decide once what an unknown
-      expected text means.
+    handover: Regola di conservazione centralizzata, risultati IPC espliciti e
+      avvisi uniformi completati; suite, build e lint passano.
 areas:
   - area: tests
     source: paths
