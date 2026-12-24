@@ -1,0 +1,20 @@
+id: 01MAKJ392GGJHRDG9WZVN5JM6Q
+title: Proteggere impostazioni e chiavi da scritture interrotte
+body: Guardare electron/ai-providers.cjs, righe 505-558, preferenze in main.cjs,
+  riga 3273, e readJson in workspaces-store.cjs, riga 30. È fatto quando un file
+  rovinato viene conservato e segnalato.
+path:
+  - implement
+stages:
+  implement:
+    state: todo
+    rounds: 0
+    workers: []
+areas: []
+links: []
+questions: []
+createdBy: achilleterzo
+board: []
+level: task
+inShort: Alcuni file vengono scritti direttamente e, se rovinati, tornano in
+  silenzio ai valori iniziali.
