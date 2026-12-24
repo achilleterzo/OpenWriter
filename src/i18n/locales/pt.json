@@ -1786,5 +1786,11 @@
   "Permissions": "Permissões",
   "Where the agents browse and how far the assistant can go by itself. These are the defaults for all projects; each project can choose differently in its settings.": "Onde os agentes navegam e até onde o assistente pode ir sozinho. São os padrões de todos os projetos; cada projeto pode escolher outra coisa nas suas configurações.",
   "What the assistant can do in your documents and on the web. These are the defaults for all projects; each project can choose differently in its settings.": "O que o assistente pode fazer nos seus documentos e na web. São os padrões de todos os projetos; cada projeto pode escolher outra coisa nas suas configurações.",
-  "The assistant is off: these choices apply when you turn it on in the AI section.": "O assistente está desligado: estas escolhas valem quando você o ligar na seção AI."
+  "The assistant is off: these choices apply when you turn it on in the AI section.": "O assistente está desligado: estas escolhas valem quando você o ligar na seção AI.",
+  "The file with your open tabs and drafts is damaged": "O ficheiro com os separadores abertos e os rascunhos está danificado",
+  "Your earlier tabs and drafts could not be loaded": "Não foi possível carregar os separadores e os rascunhos anteriores",
+  "OpenWriter cannot read the file with your tabs and drafts": "O OpenWriter não consegue ler o ficheiro com os separadores e os rascunhos",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.\nFile: {file}": "Para preservar o conteúdo, o ficheiro não é substituído: as alterações nos separadores e rascunhos não são guardadas até que possa ser lido. Guarde os documentos em ficheiros.\nFicheiro: {file}",
+  "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Foi posta de parte uma cópia com o texto dos rascunhos. Pode abri-la com um editor de texto:\n{file}",
+  "Show the file": "Mostrar o ficheiro"
 }

@@ -1786,5 +1786,11 @@
   "Permissions": "Berechtigungen",
   "Where the agents browse and how far the assistant can go by itself. These are the defaults for all projects; each project can choose differently in its settings.": "Wo die Agenten surfen und wie weit der Assistent selbstständig gehen darf. Dies sind die Vorgaben für alle Projekte; jedes Projekt kann in seinen Einstellungen anders wählen.",
   "What the assistant can do in your documents and on the web. These are the defaults for all projects; each project can choose differently in its settings.": "Was der Assistent in Ihren Dokumenten und im Web tun kann. Dies sind die Vorgaben für alle Projekte; jedes Projekt kann in seinen Einstellungen anders wählen.",
-  "The assistant is off: these choices apply when you turn it on in the AI section.": "Der Assistent ist ausgeschaltet: Diese Einstellungen gelten, sobald Sie ihn im Bereich AI einschalten."
+  "The assistant is off: these choices apply when you turn it on in the AI section.": "Der Assistent ist ausgeschaltet: Diese Einstellungen gelten, sobald Sie ihn im Bereich AI einschalten.",
+  "The file with your open tabs and drafts is damaged": "Die Datei mit Ihren geöffneten Tabs und Entwürfen ist beschädigt",
+  "Your earlier tabs and drafts could not be loaded": "Ihre früheren Tabs und Entwürfe konnten nicht geladen werden",
+  "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter kann die Datei mit Ihren Tabs und Entwürfen nicht lesen",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.\nFile: {file}": "Damit ihr Inhalt erhalten bleibt, wird die Datei nicht überschrieben: Änderungen an Tabs und Entwürfen werden erst gespeichert, wenn sie gelesen werden kann. Speichern Sie Ihre Dokumente in Dateien.\nDatei: {file}",
+  "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Eine Kopie mit dem Text Ihrer Entwürfe wurde beiseitegelegt. Sie können sie mit einem Texteditor öffnen:\n{file}",
+  "Show the file": "Datei anzeigen"
 }
