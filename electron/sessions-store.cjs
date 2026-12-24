@@ -1,16 +1,40 @@
 const fs = require('node:fs')
+const { isUtf8 } = require('node:buffer')
 const path = require('node:path')
 const { writeFileAtomic } = require('./atomic-write.cjs')
 
-/**
- * Il file delle sessioni (schede aperte e bozze) di tutti i progetti. Regola: un contenuto che non si è riusciti a leggere non si sovrascrive mai.
- * Un file rovinato viene messo da parte (`sessions.damaged-<data>.json`) prima di ripartire; se non si riesce, i salvataggi falliscono e il file resta com'è.
- * `onProblem` riceve `{ kind: 'damaged' | 'replaced', copy }` o `{ kind: 'unreadable', file }` (una sola volta), per avvisare la persona.
- */
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const isString = (value) => typeof value === 'string'
+const isTab = (tab) => isRecord(tab) && isString(tab.id)
+const optionalList = (value, valid) => value === undefined || (Array.isArray(value) && value.every(valid))
+
+function isDocumentTab(tab) {
+  return isTab(tab)
+    && (tab.markdown === undefined || isString(tab.markdown))
+    && (tab.sourcePath == null || isString(tab.sourcePath))
+    && (tab.title === undefined || isString(tab.title))
+}
+
+function isTextTab(tab) {
+  return isTab(tab) && isString(tab.path) && (tab.draft === undefined || isString(tab.draft))
+}
+
+// Older sessions may omit optional collections. Validate them before restoring any window.
+function canRestore(session) {
+  return isRecord(session)
+    && Array.isArray(session.tabs)
+    && session.tabs.every(isDocumentTab)
+    && optionalList(session.texts, isTextTab)
+    && optionalList(session.browser, isTab)
+    && optionalList(session.expanded, isString)
+    && (session.chatContext == null || (isRecord(session.chatContext) && optionalList(session.chatContext.pinnedIds, isString)))
+}
+
+/** Preserve the original sessions file before replacing data that could not be restored. */
 function createSessionsStore({ file, onProblem = () => {}, io = fs }) {
-  // Resta finché la persona non ha letto l'avviso: un salvataggio alla chiusura può accorgersi del danno quando non c'è più tempo di mostrarlo.
+  // Damage detected during shutdown may need to be reported at the next startup.
   const noticeFile = `${file}.notice`
-  // Sessioni che al caricamento non si sono potute leggere: chi le salva dopo non le ha mai viste.
+  // A later save must preserve any session that failed to load.
   const unseen = new Set()
   let reportedUnreadable = false
 
@@ -23,7 +47,7 @@ function createSessionsStore({ file, onProblem = () => {}, io = fs }) {
   }
 
   function report(kind, copy) {
-    try { io.writeFileSync(noticeFile, copy) } catch { /* l'avviso si mostra comunque adesso */ }
+    try { io.writeFileSync(noticeFile, copy) } catch { /* The current warning can still be displayed. */ }
     onProblem({ kind, copy })
   }
 
@@ -33,26 +57,28 @@ function createSessionsStore({ file, onProblem = () => {}, io = fs }) {
     return error
   }
 
-  // Tutte le sessioni; lancia se il file c'è ma non si può leggere né mettere da parte.
+  // Propagate I/O failures so that a save cannot overwrite an unreadable file.
   function readAll() {
-    let text
+    let bytes
     try {
-      text = io.readFileSync(file, 'utf8')
+      bytes = io.readFileSync(file)
     } catch (error) {
       if (error.code === 'ENOENT') return {}
       throw unreadable(error)
     }
-    try {
-      const sessions = JSON.parse(text)
-      if (sessions && typeof sessions === 'object' && !Array.isArray(sessions)) return sessions
-    } catch { /* rovinato: sotto */ }
+    if (isUtf8(bytes)) {
+      try {
+        const sessions = JSON.parse(bytes.toString('utf8'))
+        if (isRecord(sessions) && Object.values(sessions).every(canRestore)) return sessions
+      } catch { /* Preserve malformed JSON below. */ }
+    }
     const copy = copyPath()
     try {
       io.renameSync(file, copy)
     } catch {
       try { io.copyFileSync(file, copy) } catch (error) { throw unreadable(error) }
-      // La copia è al sicuro: il file rovinato si toglie, perché la lettura successiva non lo metta da parte di nuovo.
-      try { io.rmSync(file, { force: true }) } catch { /* verrà sostituito dal prossimo salvataggio */ }
+      // Remove the damaged original only after copying it to avoid repeated recovery.
+      try { io.rmSync(file, { force: true }) } catch { /* The next save will replace it. */ }
     }
     report('damaged', copy)
     return {}
@@ -77,11 +103,11 @@ function createSessionsStore({ file, onProblem = () => {}, io = fs }) {
     unseen.delete(key)
     sessions[key] = session
     io.mkdirSync(path.dirname(file), { recursive: true })
-    // Scrittura atomica: con bozze grandi (immagini incorporate) un arresto a metà lascerebbe il file troncato e, alla riapertura, tutte le sessioni perse.
+    // An interrupted write must never truncate the drafts of other projects.
     writeFileAtomic(file, JSON.stringify(sessions))
   }
 
-  // Riscrive tutte le sessioni (un progetto spostato): senza un file leggibile non c'è niente da riscrivere.
+  // Moving a project requires updating paths across all sessions.
   function update(change) {
     let sessions
     try { sessions = readAll() } catch { return }
@@ -89,11 +115,20 @@ function createSessionsStore({ file, onProblem = () => {}, io = fs }) {
   }
 
   function pendingCopy() {
-    try { return io.readFileSync(noticeFile, 'utf8') || null } catch { return null }
+    try {
+      const copy = io.readFileSync(noticeFile, 'utf8')
+      const { dir, name, ext } = path.parse(file)
+      const base = path.basename(copy)
+      if (copy !== path.join(dir, base) || !base.startsWith(`${name}.damaged-`) || !base.endsWith(ext)) return null
+      const stamp = base.slice(name.length + '.damaged-'.length, base.length - ext.length)
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z(?:-[1-9]\d*)?$/.test(stamp)) return null
+      return io.lstatSync(copy).isFile() ? copy : null
+    } catch { return null }
   }
 
-  function dismiss() {
-    try { io.rmSync(noticeFile, { force: true }) } catch { /* l'avviso tornerà al prossimo avvio */ }
+  function dismiss(copy) {
+    if (!copy || pendingCopy() !== copy) return
+    try { io.rmSync(noticeFile, { force: true }) } catch { /* Retry at the next startup. */ }
   }
 
   return { load, save, update, pendingCopy, dismiss }

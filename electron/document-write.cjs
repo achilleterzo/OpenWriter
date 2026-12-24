@@ -1,31 +1,28 @@
 // @ts-check
 const fs = require('node:fs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
-
-/** Il codice di un errore di sistema, o '' se non ce l'ha. @param {unknown} error */
-const codeOf = (error) => String(/** @type {{ code?: unknown }} */ (error)?.code ?? '')
+const { readPrevious, readMarkdown, preserveBeforeReplace } = require('./preserve-before-replace.cjs')
 
 /**
- * Scrive il Markdown di un documento dell'utente.
- * - Se il file è un collegamento simbolico si scrive sul file vero: la rinomina dell'atomica sostituirebbe il collegamento con un file normale.
- * - Se il file su disco è diverso dal testo che si sta per scrivere, prima ne passa il contenuto a `keepPrevious` (la cronologia delle versioni): una modifica fatta fuori
- *   dall'app (un altro programma, un agente) non va persa. `keepPrevious` può non fare nulla (es. se coincide già con l'ultima versione) e non deve far fallire il salvataggio.
- * - La scrittura è atomica: un arresto a metà non lascia il documento troncato.
- *
+ * Save through the real path so an atomic rename keeps the symbolic link.
  * @param {string} file
  * @param {string} markdown
- * @param {{ keepPrevious?: ((previous: string) => void) | null }} [options]
- * @returns {string} il percorso su cui si è scritto davvero
+ * @param {{ keepPrevious?: ((previous: string, external: boolean) => void) | null, keepWhenNotExternal?: boolean, mustKeepPrevious?: boolean, expectedContent?: string }} [options]
  */
-function writeDocument(file, markdown, { keepPrevious } = {}) {
-  let target = file
-  try { target = fs.realpathSync(file) } catch { /* il file non c'è ancora */ }
-  if (keepPrevious) {
-    try {
-      const onDisk = fs.readFileSync(target, 'utf8')
-      if (onDisk !== markdown) keepPrevious(onDisk)
-    } catch (error) {
-      if (codeOf(error) !== 'ENOENT') console.error('Versione precedente non salvata:', error)
+function writeDocument(file, markdown, { keepPrevious, keepWhenNotExternal = false, mustKeepPrevious = false, expectedContent } = {}) {
+  const target = readPrevious(() => fs.realpathSync(file)) ?? file
+  if (keepPrevious || mustKeepPrevious) {
+    const onDisk = readMarkdown(target)
+    if (onDisk !== null) {
+      preserveBeforeReplace({
+        previous: onDisk,
+        next: markdown,
+        expected: expectedContent,
+        force: mustKeepPrevious,
+        keep: keepPrevious,
+        keepWhenNotExternal,
+        onOptionalFailure: (error) => console.error('Previous version was not saved:', error),
+      })
     }
   }
   writeFileAtomic(target, markdown)
@@ -43,9 +40,8 @@ function writeDocument(file, markdown, { keepPrevious } = {}) {
  */
 function diskConflict(file, expected, markdown) {
   if (typeof expected !== 'string') return null
-  let onDisk
-  try { onDisk = fs.readFileSync(file, 'utf8') } catch (error) { if (codeOf(error) === 'ENOENT') return null; throw error }
-  return onDisk !== expected && onDisk !== markdown ? onDisk : null
+  const onDisk = readMarkdown(file)
+  return onDisk !== null && onDisk !== expected && onDisk !== markdown ? onDisk : null
 }
 
 module.exports = { writeDocument, diskConflict }

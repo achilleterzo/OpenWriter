@@ -362,14 +362,19 @@ function createProjectFile({ getProjectPath, getMainPath = () => null }) {
   const searchIndexEnabled = (base) => readSettings(base).options.searchIndex !== false
   // Gli altri progetti possono cercare qui (e leggere i file in sola lettura): acceso salvo scelta contraria, e solo con l'indice acceso.
   const sharedKnowledgeEnabled = (base) => { const { options } = readSettings(base); return options.searchIndex !== false && options.sharedKnowledge !== false }
-  const autoVersionsEnabled = (document) => readSettings(document ? locate(document)?.base : undefined).options.autoVersions !== false
+  const autoVersionsEnabled = (document) => {
+    const base = document ? locate(document)?.base : getProjectPath()
+    return Boolean(base) && readSettings(base).options.autoVersions !== false
+  }
 
-  function addVersion(document, markdown, { label = '', auto = false } = {}) {
+  function addVersion(document, markdown, { label = '', auto = false, required = false } = {}) {
     const place = locate(document)
+    if (!place && required) throw new Error('History is unavailable')
     if (!place) return null
     const index = readIndex(place)
     const last = index.at(-1)
-    if (last && !label) {
+    // A required copy must survive eviction of automatic versions.
+    if (last && !label && !(required && last.auto)) {
       try { if (fs.readFileSync(path.join(historyDirectory(place), `${last.id}.md`), 'utf8') === markdown) return null } catch {}
     }
     const id = crypto.randomUUID()

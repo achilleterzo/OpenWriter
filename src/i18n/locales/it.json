@@ -168,6 +168,7 @@
   "Could not check for updates": "Impossibile cercare aggiornamenti",
   "Could not create: {message}": "Creazione non riuscita: {message}",
   "Could not open the file": "Impossibile aprire il file",
+  "Could not preserve the outside version; the file was not changed": "Impossibile conservare la versione esterna. Il file è rimasto intatto.",
   "Could not start the sign-in": "Avvio del login non riuscito",
   "Countdown": "Conto alla rovescia",
   "Create": "Crea",

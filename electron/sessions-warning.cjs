@@ -4,7 +4,7 @@
  */
 function createSessionsWarning({ dialog, shell, t, dismiss, pendingCopy = () => null, log = () => {}, whenReady = async () => {}, currentWindow = () => undefined }) {
   async function warn({ kind, file, copy }) {
-    log(`sessioni: ${kind} ${copy || file}`)
+    log(`sessions: ${kind}`)
     await whenReady()
     const message = {
       damaged: t('The file with your open tabs and drafts is damaged'),
@@ -18,7 +18,7 @@ function createSessionsWarning({ dialog, shell, t, dismiss, pendingCopy = () => 
     const owner = currentWindow()
     const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options)
     if (response === 0) shell.showItemInFolder(copy || file)
-    if (copy) dismiss()
+    if (copy) dismiss(copy)
   }
 
   async function warnPendingCopy() {

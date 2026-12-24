@@ -52,7 +52,7 @@ Ogni requisito ha un numero, per citarlo nei task e nelle revisioni.
   - Visto in: `electron/main.cjs:2863`, `electron/document-write.cjs:44`
 - **REQ-010** Prima di sovrascrivere un file cambiato da fuori se ne conserva sempre una copia.
   - Si verifica così: Spegnere le versioni automatiche, cambiare il file da fuori, salvare e ritrovare il testo cambiato da fuori.
-- **REQ-011** Se la copia di un file cambiato da fuori non riesce, il file non viene sovrascritto e la persona viene avvisata.
+- **REQ-011** Se la copia di un file cambiato da fuori non riesce, il file non viene sovrascritto e la persona viene avvisata. Vale anche per un file già esistente scelto con «salva con nome» e per i file aperti nel lettore di testo.
   - Si verifica così: In una prova, far fallire la copia: il file cambiato da fuori resta uguale e compare un avviso.
 - **REQ-012** Si tengono al massimo 100 versioni per documento. Si scartano per prime le più vecchie create in automatico.
   - Si verifica così: Superare 100 versioni e guardare quali restano.
@@ -69,9 +69,9 @@ Ogni requisito ha un numero, per citarlo nei task e nelle revisioni.
 - **REQ-015** Ogni progetto ha una cartella nascosta chiamata .ow. Contiene impostazioni, note, versioni, conversazioni, memoria e cronologia di navigazione, e può contenere testi personali.
   - Si verifica così: Aprire un progetto e guardare la cartella .ow.
   - Visto in: `docs/README.md:63`, `docs/README.md:88`
-- **REQ-016** Le bozze non salvate stanno in un unico file, sessions.json, nella cartella dei dati del programma, insieme a quelle di tutti i progetti.
-  - Si verifica così: Cercare sessions.json dopo aver lasciato una bozza.
-  - Visto in: `electron/main.cjs:493`, `electron/sessions-store.cjs:70`
+- **REQ-016** OpenWriter stores unsaved drafts for all projects in a single file, `sessions.json`, in the application data directory.
+  - Verification: Leave a draft open and locate `sessions.json`.
+  - See `electron/main.cjs` and `electron/sessions-store.cjs`.
 - **REQ-017** Il testo va al servizio di intelligenza artificiale scelto solo quando si invia una richiesta. Con un modello locale resta sul computer, salvo che il suo indirizzo punti altrove.
   - Si verifica così: Leggere la guida sulla riservatezza e controllare le impostazioni.
   - Visto in: `docs/guide/privacy.md:7`
@@ -81,18 +81,18 @@ Ogni requisito ha un numero, per citarlo nei task e nelle revisioni.
 - **REQ-018** I documenti si scrivono prima in un file provvisorio e poi si sostituiscono. La scrittura non viene però forzata sul disco, quindi un blackout potrebbe ancora rovinare il file.
   - Si verifica così: Leggere la funzione di scrittura: manca il comando che forza il salvataggio fisico.
   - Visto in: `electron/atomic-write.cjs:41`
-- **REQ-019** Se il file delle sessioni è rovinato, il programma lo mette da parte in una copia (`sessions.damaged-<data>.json`, nella stessa cartella) e avvisa la persona. Se non riesce a leggerlo o a metterlo da parte, non lo sovrascrive.
-  - Si verifica così: Con una copia di prova, rovinare sessions.json e riaprire il programma: compare l'avviso e il testo si ritrova nella copia.
-  - Visto in: `electron/sessions-store.cjs:37`, `electron/sessions-warning.cjs:6`, `tests/sessions-store.test.cjs:41`
-- **REQ-020** Oggi la copia del file cambiato da fuori si fa solo con le versioni automatiche accese. Se la copia non riesce, il salvataggio prosegue lo stesso.
-  - Si verifica così: Spegnere le versioni automatiche, salvare sopra un file cambiato da fuori e guardare la cronologia.
+- **REQ-019** OpenWriter preserves a damaged sessions file in the same directory as `sessions.damaged-<timestamp>.json` and warns the user. It retains the original bytes for invalid UTF-8, malformed JSON and invalid session structures. If reading or preserving the file fails, OpenWriter leaves the original intact.
+  - Verification: Damage a test file, restart the application and save a new session. Reveal the copy through the warning and compare it byte for byte with the damaged file.
+  - See `electron/sessions-store.cjs`, `electron/sessions-warning.cjs` and `tests/sessions-store.test.cjs`.
+- **REQ-020** La copia del file cambiato da fuori si fa sempre, anche con le versioni automatiche spente. Vale anche per un file già esistente scelto con «salva con nome» e per i file aperti nel lettore di testo.
+  - Si verifica così: Spegnere le versioni automatiche, cambiare un file da fuori e ritrovare il testo nella cronologia già prima di accettare o rifiutare le modifiche. Ripetere con la cronologia piena e controllare che il testo resti disponibile dopo il salvataggio.
   - Visto in: `electron/main.cjs:2869`, `electron/document-write.cjs:27`, `docs/guide/documents-and-editor.md:35`
 - **REQ-021** Note, segnalibri, memoria e impostazioni di progetto, se rovinati, fermano l'operazione con un messaggio invece di essere riscritti.
   - Si verifica così: Rovinare il file di una nota di prova e aprire il documento.
   - Visto in: `electron/notes-store.cjs:55`, `electron/project-file.cjs:96`
-- **REQ-022** Le parti sull'unione delle modifiche esterne, sulla scrittura dei documenti e sul recupero delle sessioni hanno prove automatiche. Non ho trovato prove per il limite delle versioni o le note.
-  - Si verifica così: Cercare queste funzioni nella cartella tests.
-  - Visto in: `tests/document-write.test.cjs:10`, `tests/external-changes.test.cjs:14`, `tests/sessions-store.test.cjs:41`
+- **REQ-022** Automated tests cover external changes, document writes and session recovery.
+  - Verification: Run the document write, external change and session recovery tests.
+  - See `tests/document-write.test.cjs`, `tests/external-changes.test.cjs`, `tests/sessions-store.test.cjs` and `tests/sessions-warning.test.cjs`.
 - **REQ-023** Il programma è disponibile in sei lingue: inglese, italiano, francese, spagnolo, tedesco e portoghese.
   - Si verifica così: Cambiare lingua nelle impostazioni.
   - Visto in: `README.md:85`

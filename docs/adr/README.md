@@ -18,6 +18,7 @@ The first records are **postulates**: the principles the project is built on, wr
 | [0006](0006-temporary-files-temp-prefix.md) | Temporary files of the assistant are marked `temp~` | Accepted |
 | [0007](0007-outside-paths-provisional-references.md) | Paths outside the project: provisional approval, references, copy in | Accepted |
 | [0008](0008-documentary-context-compaction.md) | Context compaction through a session state document | Accepted |
+| [0009](0009-preserve-outside-file-before-replacement.md) | Preserve an outside version before replacing a file | Accepted |
 
 ## Format
 

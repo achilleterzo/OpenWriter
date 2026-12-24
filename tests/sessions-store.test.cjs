@@ -122,6 +122,56 @@ test('the notice of a set aside file stays until it has been read', () => {
   const { store, open, directory } = setup({ content: 'broken' })
   store.load('one')
   assert.equal(open().pendingCopy(), copies(directory)[0])
-  store.dismiss()
+  store.dismiss(copies(directory)[0])
   assert.equal(open().pendingCopy(), null)
+})
+
+test('invalid UTF-8 inside a JSON string survives a subsequent save byte for byte', () => {
+  const content = Buffer.from(JSON.stringify({ one: session(DRAFT) }))
+  content[content.indexOf(DRAFT)] = 0xff
+  const { store, problems } = setup({ content })
+  assert.equal(store.load('one'), null)
+  store.save('one', session('new'))
+  assert.equal(problems[0].kind, 'damaged')
+  assert.deepEqual(fs.readFileSync(problems[0].copy), content)
+  assert.deepEqual(store.load('one'), session('new'))
+})
+
+test('malformed sessions are preserved and reported before restoring any project', () => {
+  for (const invalid of [
+    null, [], {}, { tabs: { markdown: DRAFT } }, { tabs: [null] },
+    { tabs: [{ markdown: {} }] }, { tabs: [{ id: 'a', markdown: 42 }] },
+    { tabs: [], texts: [null] }, { tabs: [], browser: [null] },
+    { tabs: [], expanded: {} }, { tabs: [], chatContext: { pinnedIds: {} } },
+  ]) {
+    const content = JSON.stringify({ one: session(DRAFT), two: invalid })
+    const { store, problems } = setup({ content })
+    assert.equal(store.load('one'), null)
+    store.save('one', session('new'))
+    assert.equal(problems[0].kind, 'damaged')
+    assert.equal(fs.readFileSync(problems[0].copy, 'utf8'), content)
+    assert.deepEqual(store.load('one'), session('new'))
+  }
+})
+
+test('only an existing recovery file in the sessions directory can be revealed', () => {
+  const { store, file, directory } = setup({ content: 'broken' })
+  store.load('one')
+  const copy = store.pendingCopy()
+  const name = path.basename(copy)
+  const unrelated = path.join(directory, 'private.json')
+  fs.writeFileSync(unrelated, 'private')
+  for (const target of [
+    unrelated, path.join(directory, '..', name), name, copy + '.exe',
+    path.join(directory, 'sessions.damaged-anything.json'),
+    directory + path.sep + '..' + path.sep + path.basename(directory) + path.sep + name,
+  ]) {
+    fs.writeFileSync(file + '.notice', target)
+    assert.equal(store.pendingCopy(), null)
+  }
+  fs.writeFileSync(file + '.notice', copy)
+  fs.unlinkSync(copy)
+  assert.equal(store.pendingCopy(), null)
+  fs.mkdirSync(copy)
+  assert.equal(store.pendingCopy(), null)
 })
