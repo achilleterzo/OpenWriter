@@ -63,6 +63,14 @@ stages:
       important: true
       by: achilleterzo/desktop-t0vidmr/2
       model: anthropic/claude-sonnet-5-6
+    approval:
+      commit: fbcab31e9235de99b92da61675c696be92148e6a
+      by: achilleterzo
+      party: person
+    decided:
+      by: achilleterzo
+      commit: fbcab31e9235de99b92da61675c696be92148e6a
+      base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
 areas:
   - area: tests
     source: paths
