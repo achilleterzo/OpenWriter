@@ -62,6 +62,30 @@ stages:
       important: false
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
+    checks:
+      security:
+        commit: 12b80f7f40b2ff7a6b2bb4f5ffc82b082ac699e5
+        by: achilleterzo/desktop-t0vidmr/2
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho cercato modi per abusare dei nuovi controlli automatici sulle
+          proposte di modifica: **non ho trovato problemi**.
+
+
+          - Il codice proposto da un esterno gira su una macchina temporanea, in
+          sola lettura e senza segreti.
+
+          - Titoli e nomi scritti da fuori non diventano comandi.
+
+          - Una proposta esterna non può alterare ciò che usa la pubblicazione.
+
+          - Fissare le versioni non cambia i pacchetti installati.
+
+
+          Ho solo letto il codice, senza eseguirlo.
+        findings: []
+        blocking: []
 areas:
   - area: tests
     source: paths
