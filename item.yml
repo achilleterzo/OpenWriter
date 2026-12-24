@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
@@ -28,30 +28,79 @@ stages:
         session: 01MAKSZ7Q48DAME2DHS0STEQ6F
         party: achilleterzo
         model: openai/default
-    branch: feedndev/4mck1gvx-implement
-    base: 6687427e08203e4638133909f1090d166466b60a
-    commit: 347b790edbbffd0ad98cb1a8e5e8b12569dde29a
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAM1CRRZEQ4Z7VSRVZFAFAWZ
+        party: achilleterzo
+        model: ollama/deepseek-v4.1-flash:1214-cloud
     delivery:
-      in-short: Una prova automatica controlla che il testo resti leggibile e completo
-        dopo aver aperto e salvato documenti con tabelle, note, formule, titoli
-        e HTML. Il salvataggio può ancora cambiare alcuni segni di
-        formattazione, per esempio quelli dei titoli.
-      done: Risolto il conflitto con la versione aggiornata mantenendo i comandi della
-        finestra e le stesse regole di lettura e scrittura per editor e prove.
-        Spostato lo stile delle formule nella finestra per eseguire le prove
-        senza interfaccia. Aggiunto il confronto esatto delle formule anche con
-        comandi sconosciuti. Corrette due espressioni regolari per i controlli
-        statici e aggiornate le pagine di riferimento.
-      verify: Eseguire node --test tests/document-round-trip.test.cjs per le 27 prove
-        sui documenti. Eseguire npm test per tutte le prove e la compilazione,
-        poi npm run lint per i controlli statici. Superate 493 prove, nessun
-        errore. Compilazione e controlli statici riusciti.
-      not-done: Due prove di ricerca per significato sono state saltate perché manca
-        il modello locale indicato da OW_SEMANTIC_PACK.
-      note: The first save compares rendered content and checks selected source
-        fragments exactly. A second save must reproduce the first output
-        exactly. The first save may normalize heading markers, table padding and
-        line endings.
+      in-short: "Aprendo e salvando un documento, l'editor ora conserva anche gli
+        spazi dentro il codice in linea, i paragrafi che contengono solo uno
+        spazio indivisibile e gli a capo forzati nei titoli su più righe. I
+        blocchi di codice il cui linguaggio contiene il segno usato per
+        racchiuderli vengono riscritti in modo da riaprirsi correttamente, e le
+        tabelle con moltissime colonne non rallentano più il salvataggio. Chi
+        approva dovrebbe sapere che uno spazio indivisibile in un paragrafo non
+        viene più usato come segnaposto interno per i paragrafi vuoti: resta
+        testo del documento."
+      done: >-
+        Ogni rilievo del revisore è stato risolto.
+
+
+        - Il codice in linea conserva esattamente spazi, tabulazioni e rientri
+        ai bordi, compresi i casi fatti di soli spazi e quelli dentro le celle
+        di una tabella. Il confronto automatico ora protegge lo spazio dentro il
+        codice in linea come già faceva per i blocchi di codice.
+
+        - I paragrafi composti solo da uno spazio indivisibile, scritto come
+        entità o come carattere letterale, restano nel file anche quando il
+        documento contiene soltanto quelli; non vengono più usati come
+        segnaposto interno per i paragrafi vuoti.
+
+        - I titoli su più righe conservano gli a capo forzati scrivendoli come
+        interruzione esplicita, invece di trasformarli in spazi.
+
+        - I blocchi di codice con un linguaggio che contiene un apice usano un
+        recinto con tilde, abbastanza lungo da non chiudersi prima della fine;
+        se il corpo contiene recinti di tilde, il recinto esterno cresce di
+        conseguenza.
+
+        - Il conteggio delle celle di una riga di tabella è lineare e segue le
+        stesse regole di divisione delle tabelle Markdown, quindi una tabella
+        con duemila colonne viene controllata in pochi millisecondi.
+
+        - La libreria che gestisce i blocchi di codice è ora dichiarata
+        esplicitamente tra le dipendenze di sviluppo, alla versione 3.29.2,
+        invece di dipendere dalla sua presenza indiretta.
+
+        - La documentazione di riferimento dei moduli modificati è stata
+        aggiornata per descrivere il nuovo comportamento.
+      verify: >-
+        Da questa cartella:
+
+
+        - `node --test tests/document-round-trip.test.cjs` esegue i 43 test
+        dedicati ad apertura e salvataggio, tutti superati.
+
+        - `npm run test:unit` esegue l'intera suite unitaria: 527 test superati,
+        2 saltati e nessun fallimento.
+
+        - `npm run lint` e `npm run build` terminano senza errori.
+
+        - `npm ci --dry-run --ignore-scripts --offline` conferma che il file di
+        blocco delle dipendenze è coerente con le dichiarazioni.
+      note: "All reviewer findings are addressed. Inline-code whitespace is preserved
+        exactly, including all-space content, padding spaces, tabs and table
+        cells, and the round-trip comparison protects inline <code> regions.
+        Standalone &nbsp; and literal NBSP paragraphs are treated as document
+        content rather than empty-paragraph markers, including documents made
+        only of them. Multiline heading hard breaks are written as <br>, code
+        blocks whose info string contains a backtick use tilde fences sized
+        against the body, and table row cell counting is linear and matches
+        marked's GFM splitting. @tiptap/extension-code-block is now declared
+        directly in devDependencies and in the lockfile, and the reference
+        documentation was updated. Verification: document-round-trip.test.cjs
+        passes 43 tests; npm run test:unit passes 527 tests with 2 skipped and 0
+        failures; npm run lint, npm run build and npm ci --dry-run pass."
     classified:
       commit: 347b790edbbffd0ad98cb1a8e5e8b12569dde29a
       areas:
@@ -347,39 +396,9 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    returned: changes
-    findings: >-
-      src/lib/safeWriteExtensions.js:29-50 — SafeCode loses inline-code
-      whitespace: `   a   ` becomes `  a  ` and rereads with one fewer space per
-      edge, ``  `` becomes literal backticks, tab-padded code moves tabs outside
-      the span, and table cells lose edge spaces. Preserve exact CommonMark
-      content and add tests.
-
-      tests/document-round-trip.test.cjs:29-35 — seen() collapses whitespace
-      inside inline <code> (only <pre> is protected), so lost code spaces
-      compare equal; preserve <code> whitespace.
-
-      src/lib/textAlignExtension.js:33,40-43 and
-      tests/document-round-trip.test.cjs:83 — standalone `&nbsp;` paragraphs
-      become empty and serialize as nothing unless previous is empty, so
-      `a\n\n&nbsp;\n\nb` loses the paragraph and two collapse to one; test 83
-      expects the lossy output.
-
-      src/lib/textAlignExtension.js:57 — AlignedHeading replaces newlines with
-      spaces and loses hard breaks in multiline Setext headings
-      (`title  \nnext\n====` loses <br>); preserve the break.
-
-      src/lib/safeWriteExtensions.js:55-59 — SafeCodeBlock emits backtick fences
-      even when info contains a backtick, so `~~~a`b\ncode\n~~~` rereads as
-      inline text; choose a safe fence.
-
-      src/lib/safeWriteExtensions.js:76-85 — markedCellCount lexes one delimiter
-      row per candidate column, quadratic in columns (~0.8s at 1,000 columns);
-      use a linear/bounded count.
-
-      src/lib/safeWriteExtensions.js:6 — direct import of
-      @tiptap/extension-code-block is undeclared in package.json/lockfile and
-      relies on StarterKit hoisting; declare it or use a declared export.
+    branch: feedndev/4mck1gvx-implement
+    base: 17dc699d92581dfc8221d822292645acd57b2921
+    commit: 8ff85ed822d3061bd0105beedc787cce16c67a33
 areas:
   - area: tests
     source: paths
