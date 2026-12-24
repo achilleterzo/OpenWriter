@@ -161,105 +161,84 @@ stages:
               user's file.tmp; add a test with repeated failing saves."
         blocking: []
       quality:
-        commit: 7602fa550af1ea85cdb23f81b6c4cd1b9748da92
-        by: achilleterzo/desktop-t0vidmr/1
+        commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
+        by: achilleterzo/desktop-t0vidmr/2
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
         inShort: >-
-          Ho confrontato la modifica con le regole del progetto
-          (`CONTRIBUTING.md`) e con chi usa il salvataggio. La funzione è nel
-          posto giusto e non duplica nulla.
+          Ho confrontato la modifica con `CONTRIBUTING.md` (regole del
+          progetto), la pagina di riferimento, tutti i punti che usano questa
+          scrittura e il modo in cui il resto dell'app elenca i file.
 
 
-          Quattro problemi: commenti in inglese invece che in italiano, copie
-          provvisorie che si accumulano, errore sui file di sola lettura, errore
-          sui nomi molto lunghi. Gli ultimi due vengono dalla lettura del
-          codice, senza prova eseguita.
+          La struttura resta corretta: la logica è in un solo modulo, usato da
+          tutti. Ho trovato **tre problemi medi** sul file provvisorio: resti
+          mai puliti, riapertura che fallisce con file di sola lettura, nomi
+          lunghi.
 
 
-          Resta il file di prova `ow-probe-9KCFYTZG.cjs` nella cartella
-          temporanea di Windows, fuori dal progetto: si può cancellare.
+          Non ho potuto eseguire prove né i test (l'esecuzione di `node`
+          chiedeva un'approvazione): tutto viene dalla lettura del codice.
         findings:
-          - severity: high
-            title: I commenti nuovi sono in inglese, ma il progetto chiede di scriverli in
-              italiano
+          - severity: medium
+            title: I file provvisori dei salvataggi falliti restano per sempre e nessuno li
+              raccoglie
+            where: electron/atomic-write.cjs:61
+            exploit: >-
+              Ogni salvataggio con la rinomina bloccata lascia un file **nuovo**
+              (nome casuale); lo stesso dopo un errore di scrittura (disco
+              pieno, file a metà) o di flush, e dopo un arresto. Prima il nome
+              fisso `file.tmp` veniva riusato: uno al massimo.
+
+
+              Si accumulano accanto ai documenti e dentro `.ow` (la cartella dei
+              dati del progetto, che può finire in Git), comprese copie dei file
+              con segreti. Sono nascosti e nessuna parte dell'app li legge,
+              quindi il "recupero" promesso non esiste: chi verrà dopo dovrà
+              aggiungere pulizia o recupero, o togliere questa conservazione.
+            fix: In writeFileAtomic, wrap write, flush and rename in try/catch and remove
+              the temporary file (force) before rethrowing; the destination is
+              intact and the caller still holds the content. If keeping it is a
+              deliberate choice, bound it (one per destination) and give it a
+              real consumer, and write that down in the reference page. Add a
+              test for the failure path.
+          - severity: medium
+            title: "Il file provvisorio viene chiuso e riaperto per forzarlo su disco: con
+              permessi di sola lettura la riapertura fallisce"
             where: electron/atomic-write.cjs:43
             exploit: >-
-              `CONTRIBUTING.md` (le note per chi contribuisce, sezione sulle
-              convenzioni del codice) dice che i commenti nel sorgente sono **in
-              italiano**. Gli altri moduli in `electron/` lo rispettano, e qui
-              anche il commento sopra `writeFileAtomic` è stato tradotto in
-              inglese, lasciando l'ultima parte in italiano.
+              `writeTemporary` crea il file con i permessi richiesti, poi
+              `flushFile` lo riapre in lettura e scrittura (`r+`).
+              `writeTextFile` (`electron/text-file.cjs:86`) passa i permessi del
+              file originale: se è di sola lettura (es. `0444`), la riapertura
+              viene rifiutata, il salvataggio dà errore e resta il provvisorio.
 
 
-              Chi modificherà questa funzione trova due lingue nello stesso
-              blocco e non sa quale seguire.
-            fix: Rewrite the new and translated comments in Italian (line 43, the doc block
-              of writeFileAtomic, lines 63-64).
+              Chi aggiunge un altro chiamante con permessi ristretti incontra lo
+              stesso limite. **Dedotto dal codice, non eseguito**: su Linux e
+              macOS prima la rinomina riusciva.
+            fix: "Merge both steps: openSync(temporary, 'wx', mode), writeFileSync(fd,
+              content), fsyncSync(fd), closeSync(fd). The descriptor is writable
+              whatever the mode, flushFile and its Windows comment disappear.
+              Add a test with mode 0o444."
           - severity: medium
-            title: Ogni salvataggio fallito lascia una nuova copia nascosta che nessuno
-              rilegge né cancella
-            where: electron/atomic-write.cjs:65
-            exploit: >-
-              Prima il file provvisorio aveva un nome fisso e veniva riusato.
-              Ora ogni tentativo ne crea uno diverso, e resta lì se fallisce la
-              scrittura (anche a metà, per disco pieno), la forzatura su disco o
-              la rinomina.
-
-
-              - Le copie si accumulano in `.ow` e accanto ai documenti della
-              persona, anche con segreti (permessi `0o600`).
-
-              - Il commento e la documentazione dicono che la copia è tenuta per
-              il recupero, ma **nel codice non c'è nessun recupero**, e l'errore
-              non ne indica il percorso.
-
-
-              Chi aggiungerà recupero o pulizia dovrà prima distinguere copie
-              complete da copie troncate.
-            fix: Remove the temporary file when writing or flushing fails (it may be
-              incomplete). If the rename stays blocked, either remove it too, or
-              keep it and put its path in the thrown error so the user can
-              actually find it; document which.
-          - severity: medium
-            title: La forzatura su disco riapre il file in scrittura e non funziona se il
-              file è di sola lettura
-            where: electron/atomic-write.cjs:42
-            exploit: >-
-              Il provvisorio nasce con i permessi richiesti (`mode`), e
-              `writeTextFile` in `electron/text-file.cjs` passa quelli del file
-              esistente. Con un permesso senza scrittura (per esempio `0o444`),
-              `openSync(..., 'r+')` viene rifiutato: il salvataggio fallisce e
-              lascia la copia. Prima, su Linux e macOS, riusciva.
-
-
-              Il problema viene dalla lettura del codice, non l'ho provato
-              eseguendolo. Finché scrittura e forzatura sono due aperture
-              separate, ogni nuova scelta sui permessi può rompere il
-              salvataggio.
-            fix: "Flush through the descriptor that writes: fs.writeFileSync(temporary,
-              content, { mode, flag: 'wx', flush: true }) (check the bundled
-              Node supports flush), or openSync(temporary, 'wx', mode) +
-              writeFileSync(fd) + fsyncSync(fd). flushFile and its Windows
-              comment then go away; add a test with mode 0o444."
-          - severity: low
-            title: Il nome provvisorio allunga di molto il nome del file, e i nomi lunghi
-              non si salvano più
+            title: "Il nome provvisorio allunga il nome del file di circa 40 caratteri: i
+              nomi molto lunghi non si salvano più"
             where: electron/atomic-write.cjs:27
             exploit: >-
-              Il nome provvisorio contiene l'intero nome del file più circa 40
-              caratteri (prima erano 4). Un documento con un nome di oltre circa
-              215 caratteri, o meno con lettere accentate su Linux, supera il
-              limite del sistema e il salvataggio fallisce.
+              Il provvisorio contiene l'intero nome del file più processo e 24
+              caratteri casuali. Un nome oltre circa 215 caratteri (su Linux,
+              byte: molti meno con accenti o ideogrammi) supera il limite di 255
+              del disco e la scrittura fallisce. Prima si aggiungevano solo 4
+              caratteri.
 
 
-              Riguarda ogni nuovo uso della funzione con nomi scelti dalla
-              persona.
-            fix: Truncate the basename used in the temporary name (or use a fixed prefix
-              plus the random part) and use fewer random bytes.
-        blocking:
-          - I commenti nuovi sono in inglese, ma il progetto chiede di scriverli
-            in italiano
+              Riguarda ogni chiamante che scrive file con nome scelto dalla
+              persona. **Dedotto dal codice, non eseguito**.
+            fix: "Do not embed the whole destination name: use a short prefix such as
+              .ow-<random>.tmp, or truncate the name by bytes. Add a test with a
+              long file name."
+        blocking: []
 areas:
   - area: tests
     source: paths
