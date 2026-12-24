@@ -58,6 +58,24 @@ stages:
         on-disk input holding the user's personal data (included in doubt)."
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
+    checks:
+      security:
+        commit: 198d9d8cca45f40c07a3ca21008a72ded75de351
+        by: achilleterzo/desktop-t0vidmr/1
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          **Nessun problema di sicurezza introdotto dal cambiamento** (letture
+          più severe e nuovi test): l'errore mostra solo il nome del file e non
+          blocca il salvataggio. Ho letto il codice, senza eseguire i test.
+
+
+          **C'era già prima:** gli identificativi in `index.json` (elenco delle
+          versioni) non sono controllati. In un progetto ricevuto da altri, uno
+          come `../../nome` può far leggere o cancellare un altro file `.md`.
+          Conviene un lavoro a parte.
+        findings: []
+        blocking: []
 areas:
   - area: tests
     source: paths
