@@ -10,9 +10,8 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 3
-    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKKR8ETXGB7N2CFF773NNF0
@@ -26,82 +25,62 @@ stages:
         session: 01MAKTJAD1NFZ4ZDT9QH01F0TQ
         party: achilleterzo
         model: openai/default
-    branch: feedndev/xk4vqbbv-implement
-    base: 6687427e08203e4638133909f1090d166466b60a
-    commit: 1fe50d417f4f79e79e4ad69691bd04e3d58203d7
-    findings: >-
-      tests/project-annotations-history.test.cjs: three test titles ('mantiene
-      100 versioni...', 'cancella una versione...', 'sposta cronologia...') and
-      fixture values ('manuale', 'Punto importante', 'prima', 'seconda',
-      'testo', 'Controllare', 'inizio') are Italian; the practices require code
-      in English (.feedndev/practices/OpenWriter.md), so translate them.
-
-      tests/project-annotations-history.test.cjs: the test 'keeps the external
-      text...' re-creates the old save handler by hand; origin/main now saves
-      through saveMarkdown in electron/document-save.cjs (task K36C6FVA), so
-      bring main in and drive the test through it, otherwise it keeps passing if
-      the real save path loses the outside text.
-
-      Delivery note: the 'not-done' and 'in-short' claims that the outside text
-      is still lost (versions off, 99 or 100 manual versions, failed copy)
-      describe the old base; origin/main already preserves it with a required,
-      non-automatic copy, so re-check on top of main and update the note.
-
-      docs/SPEC.md (REQ-022, minor): add
-      tests/project-annotations-history.test.cjs to its 'Visto in' list, since
-      the requirement now describes what that file covers.
+      - instance: achilleterzo/desktop-t0vidmr/1
+        session: 01MAM11R7RGD1F0VWA9RTAJ9GT
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
     delivery:
-      in-short: OpenWriter ora ferma le operazioni quando trova una cronologia, un
-        archivio di note o di segnalibri nel formato sbagliato, così evita di
-        cancellare dati. Le prove confermano che una modifica esterna resta
-        recuperabile con 100 versioni automatiche. Può ancora andare persa con
-        le copie automatiche spente o con 99 versioni manuali.
+      in-short: "Controlla con prove automatiche la cronologia delle versioni, le note
+        e i segnalibri dei documenti. Un file di questi dati rovinato ora ferma
+        l’operazione con un messaggio, invece di essere trattato come vuoto e
+        poi sovrascritto. Da sapere prima di approvare: se la cronologia è già
+        piena di sole versioni salvate a mano, conservare una modifica fatta da
+        fuori scarta la più vecchia di quelle."
       done: >-
-        La consegna include la modifica del tentativo precedente. In
-        `electron/project-file.cjs` per la cronologia,
-        `electron/notes-store.cjs` per le note e `electron/bookmarks-store.cjs`
-        per i segnalibri, un documento JSON che non contiene una lista ora
-        genera un errore invece di essere trattato come un archivio vuoto.
+        Dopo la revisione, con sopra l’ultima versione del ramo principale:
 
 
-        Le prove in `tests/project-annotations-history.test.cjs` verificano il
-        limite di 100 versioni, la priorità delle manuali, la cancellazione, la
-        rinomina e le copie identiche. Per archivi troncati o con struttura
-        errata, verificano che lettura, aggiunta e cancellazione di versioni e
-        aggiunta di note e segnalibri falliscano lasciando intatti i dati.
+        - i titoli e i dati di prova in
+        `tests/project-annotations-history.test.cjs` sono ora in inglese;
+
+        - la prova sul testo cambiato da fuori passa dal vero salvataggio del
+        programma (`saveMarkdown`): la copia del testo esterno resta anche dopo
+        altri 100 salvataggi;
+
+        - nella specifica (`docs/SPEC.md`), il requisito su quali parti hanno
+        prove automatiche cita ora anche questo file.
 
 
-        Una prova modifica il documento sul disco, rileva il conflitto e salva
-        il testo locale dopo il rifiuto della modifica esterna. Con 100 versioni
-        automatiche restano leggibili entrambi i testi. Ho aggiornato
-        `docs/SPEC.md` al requisito 22 sulle prove automatiche.
+        Il resto del lavoro resta quello già consegnato: limite di 100 versioni,
+        cancellazione, spostamento di cronologia, note e segnalibri, e file
+        rovinati.
+
+
+        Le perdite del testo esterno segnalate nella consegna precedente **non
+        ci sono più**: il ramo principale ora ne conserva una copia anche con le
+        versioni automatiche spente o con la cronologia piena di versioni a
+        mano, e se la copia fallisce non sovrascrive il file.
       verify: >-
-        Eseguire `npm test` per le prove e la compilazione e `npm run lint` per
-        i controlli del codice. Entrambi sono passati. Per le 28 prove mirate
-        eseguire `node --test tests/project-annotations-history.test.cjs
-        tests/document-write.test.cjs tests/external-changes.test.cjs`.
+        Eseguire `npm test` e `npm run lint`: 491 prove passano, 2 sono saltate,
+        nessuna fallisce; la compilazione e il controllo del codice passano.
 
 
-        Per riprodurre la perdita, spegnere le versioni automatiche, modificare
-        un documento aperto anche da fuori, rifiutare la modifica esterna dopo
-        la fusione e salvare. Cercare il testo esterno nella cronologia.
-        Ripetere con le versioni automatiche accese e 99 versioni manuali
-        distinte.
-      not-done: Resta da correggere la perdita del testo esterno nei casi riprodotti.
-        La richiesta separata sulla conservazione obbligatoria delle copie
-        esterne copre questa correzione. Con le versioni automatiche spente
-        manca la copia. Con 99 manuali la versione automatica del testo locale
-        elimina subito quella esterna. Con 100 manuali il limite elimina la
-        copia esterna appena inserita. Anche un errore durante la copia lascia
-        proseguire il salvataggio.
-      note: The save handler in electron/main.cjs stops on a stale base. After a
-        successful merge, src/App.jsx advances the base to the disk content, so
-        rejecting the external edit and saving can overwrite that content. An
-        isolated run of the save handler with temporary files and stubbed
-        Electron services reproduced the loss with automatic versions disabled
-        and with 99 manual versions. The automated test covers diskConflict,
-        writeDocument and the real project history store with automatic versions
-        enabled.
+        Ho anche rotto di proposito la conservazione del testo esterno: la nuova
+        prova fallisce. Poi ho ripristinato il codice.
+      not-done: >-
+        Restano due limiti, non modificati qui:
+
+
+        - oltre le 100 versioni non automatiche (a mano o copie di testo
+        esterno) viene scartata la più vecchia, anche se l’utente le aveva dato
+        un nome;
+
+        - l’elenco di tutte le note o di tutti i segnalibri di un progetto salta
+        senza avviso i file rovinati; il messaggio compare aprendo il singolo
+        documento.
+      note: The client merged main into the branch without conflicts. The only product
+        change left against main is that the history, notes and bookmarks
+        readers reject valid JSON that is not a list.
     classified:
       commit: 1fe50d417f4f79e79e4ad69691bd04e3d58203d7
       areas:
@@ -289,6 +268,9 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
+    branch: feedndev/xk4vqbbv-implement
+    base: 17dc699d92581dfc8221d822292645acd57b2921
+    commit: 5baed14d8829b822cc4e3838ad9687da7f1f9b4a
 areas:
   - area: tests
     source: paths
