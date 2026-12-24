@@ -37,6 +37,31 @@ stages:
         latest now use the versions already resolved in package-lock.json. The
         clean reinstall and full test/build verification passed; two optional
         semantic-model tests remain skipped when OW_SEMANTIC_PACK is unset.
+    classified:
+      commit: 12b80f7f40b2ff7a6b2bb4f5ffc82b082ac699e5
+      areas:
+        - code
+        - tests
+        - integrity
+        - dependencies
+        - auto-update
+      reasons: "code: nessuna parte nuova di codice condiviso, ma
+        .github/workflows/ci.yml aggiunge un nuovo pezzo (la pipeline di
+        controllo) su cui altri lavori si appoggeranno; inclusa per prudenza.
+        tests: tests/ci-workflow.test.cjs aggiunge prove che verificano il
+        workflow e le versioni in package.json. integrity:
+        .github/workflows/ci.yml aggiunge la CI con lint e test, cioè cambia i
+        controlli e i comandi che li eseguono. dependencies: package.json e
+        package-lock.json sostituiscono 'latest' con versioni fisse per le
+        dipendenze dirette. auto-update: package.json fissa la versione di
+        electron (e degli strumenti di build), che decide quale codice viene
+        impacchettato e distribuito agli utenti; inclusa per prudenza.
+        importante=no: aggiunge controlli e blocca le versioni già presenti nel
+        lockfile; non muove denaro, non raccoglie dati, non cancella nulla, non
+        pubblica niente, ed è annullabile con un'altra modifica."
+      important: false
+      by: achilleterzo/desktop-t0vidmr/1
+      model: anthropic/claude-sonnet-5-6
 areas:
   - area: tests
     source: paths
@@ -44,6 +69,10 @@ areas:
     source: paths
   - area: dependencies
     source: paths
+  - area: code
+    source: classifier
+  - area: auto-update
+    source: classifier
 links: []
 questions: []
 createdBy: achilleterzo
