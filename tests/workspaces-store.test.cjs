@@ -110,19 +110,25 @@ test('workspaces-store: i membri temporanei si vedono nell\'elenco ma non nella 
   } finally { cleanup() }
 })
 
-test('workspaces-store: i file rovinati non rompono nulla', () => {
+test('workspaces-store: i file rovinati si conservano e vengono segnalati senza rompere nulla', () => {
   const { directory, store, cleanup } = setup()
+  const errors = []
+  const originalError = console.error
+  console.error = (message) => errors.push(String(message))
   try {
-    fs.writeFileSync(path.join(directory, 'workspaces.json'), '{non è json')
+    const corrupt = path.join(directory, 'workspaces.json')
+    fs.writeFileSync(corrupt, '{non è json')
     fs.writeFileSync(path.join(directory, 'workspace.json'), '[]')
     assert.deepEqual(store.list(), [])
     assert.equal(store.active(), 'all')
+    assert.equal(fs.readFileSync(`${corrupt}.corrupt`, 'utf8'), '{non è json')
+    assert.ok(errors.some((message) => message.includes('workspace data') && message.includes('workspaces.json')))
     fs.writeFileSync(path.join(directory, 'workspaces.json'), JSON.stringify({ workspaces: [null, { id: 5 }, { id: 'all', name: 'x' }, { id: 'ok', name: 'Buono', projects: ['/p/uno', 3, ''] }, { id: 'ok', name: 'doppio' }] }))
     assert.deepEqual(store.list().map((item) => item.id), ['ok'], 'scartati i non validi, «all» riservato e i doppioni')
     assert.equal(store.list()[0].projects.length, 1)
     const created = store.create({ name: 'Nuovo' })
     assert.ok(created.id && created.id !== 'all')
-  } finally { cleanup() }
+  } finally { console.error = originalError; cleanup() }
 })
 
 test('workspaces-store: legge i file a ogni chiamata, quindi un altro processo vede subito i cambi', () => {
