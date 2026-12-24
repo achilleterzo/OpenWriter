@@ -11,6 +11,7 @@ stages:
   implement:
     state: todo
     rounds: 4
+    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
         session: 01MAKJH66GAND7GJDP5E0TC2TS
@@ -35,6 +36,36 @@ stages:
     branch: feedndev/4mck1gvx-implement
     base: 17dc699d92581dfc8221d822292645acd57b2921
     commit: 8ff85ed822d3061bd0105beedc787cce16c67a33
+    findings: >-
+      tests/document-round-trip.test.cjs:64-74 — All four fixtures change on the
+      first save. For example, notes-and-links.md expands the reference link
+      into an inline link and headings-and-tables.md rewrites a Setext heading.
+      Compare the first save directly with the source and preserve the original
+      Markdown as required by docs/SPEC.md REQ-007 (exact text preservation).
+      Rendered HTML and second-save stability miss these changes.
+
+      src/lib/markExtensions.js:63 — Adjacent code spans with different links
+      are combined. Opening and saving [`x`](url)[`y`](other) produces a single
+      code span containing [x](url)[y](other), losing both clickable links.
+      Preserve link boundaries and add a round-trip regression case.
+
+      src/lib/markExtensions.js:93 — A document containing every character from
+      U+E000 through U+F8FF throws on getMarkdown() even without inline code.
+      Use an encoding that always supports valid input and test this case so the
+      user can still save.
+
+      src/lib/safeWriteExtensions.js:105 — RawTable tokenizes the entire
+      remaining document for each table. Repeating "| a |\n|---|\n| b |\n\n" 200
+      and 400 times took 1.53 and 6.64 seconds respectively, versus 0.21 seconds
+      for 400 without RawTable. Limit scanning to the current table and cover
+      repeated tables in the editor test.
+
+      src/lib/documentSchema.js, src/lib/safeWriteExtensions.js,
+      src/lib/listItemExtension.js, src/lib/markExtensions.js,
+      src/lib/rawMarkdownExtensions.js, src/lib/textAlignExtension.js and
+      tests/fixtures/documents/*.md — New comments and fixture prose are in
+      Italian. Use formal English for repository additions as required by the
+      project practices.
     delivery:
       in-short: "Aprendo e salvando un documento, l'editor ora conserva anche gli
         spazi dentro il codice in linea, i paragrafi che contengono solo uno
@@ -415,37 +446,6 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    returned: changes
-    findings: >-
-      tests/document-round-trip.test.cjs:64-74 — All four fixtures change on the
-      first save. For example, notes-and-links.md expands the reference link
-      into an inline link and headings-and-tables.md rewrites a Setext heading.
-      Compare the first save directly with the source and preserve the original
-      Markdown as required by docs/SPEC.md REQ-007 (exact text preservation).
-      Rendered HTML and second-save stability miss these changes.
-
-      src/lib/markExtensions.js:63 — Adjacent code spans with different links
-      are combined. Opening and saving [`x`](url)[`y`](other) produces a single
-      code span containing [x](url)[y](other), losing both clickable links.
-      Preserve link boundaries and add a round-trip regression case.
-
-      src/lib/markExtensions.js:93 — A document containing every character from
-      U+E000 through U+F8FF throws on getMarkdown() even without inline code.
-      Use an encoding that always supports valid input and test this case so the
-      user can still save.
-
-      src/lib/safeWriteExtensions.js:105 — RawTable tokenizes the entire
-      remaining document for each table. Repeating "| a |\n|---|\n| b |\n\n" 200
-      and 400 times took 1.53 and 6.64 seconds respectively, versus 0.21 seconds
-      for 400 without RawTable. Limit scanning to the current table and cover
-      repeated tables in the editor test.
-
-      src/lib/documentSchema.js, src/lib/safeWriteExtensions.js,
-      src/lib/listItemExtension.js, src/lib/markExtensions.js,
-      src/lib/rawMarkdownExtensions.js, src/lib/textAlignExtension.js and
-      tests/fixtures/documents/*.md — New comments and fixture prose are in
-      Italian. Use formal English for repository additions as required by the
-      project practices.
 areas:
   - area: tests
     source: paths
@@ -481,6 +481,9 @@ questions:
       riscrive tutti e quattro i documenti di esempio e può far sparire i
       collegamenti tra tratti di codice. Alcuni testi impediscono il salvataggio
       e molte tabelle rallentano l’apertura.
+    answer: "Continua: correggi ciò che manca e, prima di riconsegnare, ricontrolla
+      tutto il lavoro in una volta sola"
+    answeredBy: achilleterzo
 decisions:
   - id: 01MAKK3HBV0WE26N325286K84W
     stage: implement
