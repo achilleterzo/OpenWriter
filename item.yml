@@ -140,6 +140,49 @@ stages:
               same descriptor used to write (openSync with 'wx', write, fsync,
               close) so a read-only mode does not make the flush fail.
         blocking: []
+      performance:
+        commit: 7602fa550af1ea85cdb23f81b6c4cd1b9748da92
+        by: achilleterzo/desktop-t0vidmr/1
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho contato quanto spesso si salva: la sessione mezzo secondo dopo
+          l’ultima modifica, le preferenze dopo 0,2 secondi, la cronologia del
+          browser a ogni pagina visitata.
+
+
+          La forzatura su disco aggiunge **una sola operazione per
+          salvataggio**: a queste frequenze non mi aspetto un rallentamento che
+          si noti. **Non l’ho misurata**: l’esecuzione dello script di prova
+          richiedeva un’approvazione che non avevo.
+
+
+          Ho trovato un solo problema, medio: quando la sostituzione del file
+          resta bloccata, le copie provvisorie si accumulano senza limite.
+        findings:
+          - severity: medium
+            title: Se la sostituzione del file resta bloccata, ogni salvataggio lascia una
+              nuova copia intera che nessuno cancella
+            where: electron/atomic-write.cjs:66
+            exploit: >-
+              Succede quando un altro programma (o l’attributo di sola lettura
+              su Windows) impedisce a lungo di sostituire il file. La sessione
+              si salva mezzo secondo dopo ogni pausa nella scrittura: con bozze
+              di 2 MB, 100 salvataggi lasciano circa **200 MB** di copie, senza
+              alcun limite.
+
+
+              Prima il nome era fisso (`file.tmp`), quindi restava al massimo
+              una copia per file. Il caso è raro, ma le copie possono finire
+              anche in `.ow` dentro il progetto, dove la persona le vede e la
+              sincronizzazione le carica. Stima dal codice, non misurata.
+            fix: "Bound the recovery copies per destination: after writing and flushing a
+              new temporary file, remove older ones matching this module's own
+              pattern for the same file (.<name>.<pid>-<24 hex>.tmp), keeping
+              only the newest; also clear them after a later successful rename.
+              Be careful not to remove temporaries another live process is still
+              writing."
+        blocking: []
 areas:
   - area: tests
     source: paths
