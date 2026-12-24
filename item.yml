@@ -9,8 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 5
+    state: todo
+    rounds: 6
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
         session: 01MAKJH66GAND7GJDP5E0TC2TS
@@ -386,6 +386,29 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
+    returned: changes
+    findings: >-
+      src/lib/safeWriteExtensions.js:129 — SafeTable still collapses whitespace
+      inside link destinations. Open "Title\n\n| item |\n| --- |\n|
+      [a](<a  b.md>) |", insert X before Title and save. The destination changes
+      from a%20%20b.md to a%20b.md, pointing to another file. Preserve these
+      spaces and assert the actual destination after a visual edit because
+      seen() collapses whitespace inside attributes.
+
+      src/lib/rawMarkdownExtensions.js:183 — The inline HTML tokenizer stops at
+      a greater-than sign inside a quoted attribute. After editing a separate
+      paragraph, A <a href="x" title="1 > 0">link</a>. becomes A <a href="x"
+      title="1 > 0"&gt;link</a>. and Marked displays the opening tag as text.
+      Preserve the complete tag and cover this case through the visual save
+      path.
+
+      src/lib/aiTools.js:555 — With PendingChanges installed, rewriting "_word_"
+      as "*word*" returns true and changes getMarkdown(), but
+      getPending(editor.state) is empty and rejectAll leaves "*word*" in place.
+      The new source attribute changes document equality while the block diff
+      finds no changes. Preserve the user's ability to reject source-only
+      assistant edits and test rejection with the actual plugin installed in
+      tests/document-round-trip.test.cjs:253.
 areas:
   - area: tests
     source: paths
@@ -449,6 +472,23 @@ questions:
     answer: "Cambia strada: rifai in modo più semplice la parte che torna sempre
       indietro, e spiega cosa hai cambiato"
     answeredBy: achilleterzo
+  - id: 01MAMF4YBS7WYA974J3DB7X3XM
+    stage: implement
+    from: registry
+    to: achilleterzo
+    text: >-
+      Questo lavoro è stato rimandato indietro 6 volte, oltre il limite del
+      progetto, che è 3: deve continuare?
+
+      Non c'è nulla di rotto: oltre quel numero feedndev si ferma e chiede a te,
+      perché il lavoro non vada avanti e indietro all'infinito. Finché non
+      rispondi resta fermo.
+
+      Cosa mancava l'ultima volta: Dopo un ritocco in un altro paragrafo, un
+      collegamento in tabella può puntare al file sbagliato e un altro può
+      sparire lasciando visibili i segni del collegamento. L’assistente può
+      anche cambiare la formattazione nel file senza dare la possibilità di
+      rifiutare la modifica.
 decisions:
   - id: 01MAKK3HBV0WE26N325286K84W
     stage: implement
