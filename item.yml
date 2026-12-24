@@ -17,7 +17,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: todo
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -370,6 +370,9 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
+    returned: merge
+    findings: "the change conflicts with main: docs/reference/electron/main.cjs.md,
+      electron/main.cjs; update it on the current base"
 areas:
   - area: tests
     source: paths
