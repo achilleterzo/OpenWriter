@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
@@ -24,31 +24,31 @@ stages:
         session: 01MAKRFTX9NR3ZKVZKWCZV7MCB
         party: achilleterzo
         model: openai/gpt-5.6-luna
-    branch: feedndev/4mck1gvx-implement
-    base: cdbc6864f5ebdc9dbb92e4e3ea2665f11d36ad74
-    commit: e7f4a445da798d50f64d4451b619899b2c6492fa
+      - instance: achilleterzo/desktop-t0vidmr/4
+        session: 01MAKSZ7Q48DAME2DHS0STEQ6F
+        party: achilleterzo
+        model: openai/default
     delivery:
-      in-short: L’apertura e il salvataggio dei documenti conservano anche le tabelle
-        con pipe nel codice e righe irregolari, senza perdere testo. I test ora
-        confrontano questi casi automaticamente; la suite completa e la build
-        sono verdi.
-      done: >-
-        Il controllo delle tabelle usa il lexer pubblico di marked per contare
-        intestazione e righe e per stabilire la fine della tabella, così non
-        duplica regole GFM divergenti. Sono stati corretti i test per le pipe
-        dentro i backtick e aggiunti casi di round-trip per una riga senza pipe
-        seguita da una riga con celle extra. Verifica: PROTOCOL.md 11
-        (validation) — eseguire 
-
-        pm test; la suite completa dei test e la build passano. Il confronto
-        specifico è in 	ests/document-round-trip.test.cjs.
-      verify: |-
-        Eseguire 
-        pm test; controllare anche 
-        ode --test tests/document-round-trip.test.cjs per i casi dedicati.
-      note: The implementation uses a fresh marked Lexer for each inspection to avoid
-        carrying lexer state between calls. No approved sketch was present for
-        this change.
+      in-short: Una prova automatica controlla che il testo resti leggibile e completo
+        dopo aver aperto e salvato documenti con tabelle, note, formule, titoli
+        e HTML. Il salvataggio può ancora cambiare alcuni segni di
+        formattazione, per esempio quelli dei titoli.
+      done: Risolto il conflitto con la versione aggiornata mantenendo i comandi della
+        finestra e le stesse regole di lettura e scrittura per editor e prove.
+        Spostato lo stile delle formule nella finestra per eseguire le prove
+        senza interfaccia. Aggiunto il confronto esatto delle formule anche con
+        comandi sconosciuti. Corrette due espressioni regolari per i controlli
+        statici e aggiornate le pagine di riferimento.
+      verify: Eseguire node --test tests/document-round-trip.test.cjs per le 27 prove
+        sui documenti. Eseguire npm test per tutte le prove e la compilazione,
+        poi npm run lint per i controlli statici. Superate 493 prove, nessun
+        errore. Compilazione e controlli statici riusciti.
+      not-done: Due prove di ricerca per significato sono state saltate perché manca
+        il modello locale indicato da OW_SEMANTIC_PACK.
+      note: The first save compares rendered content and checks selected source
+        fragments exactly. A second save must reproduce the first output
+        exactly. The first save may normalize heading markers, table padding and
+        line endings.
     classified:
       commit: dfeda480037e3da25bbfb6f61ea817322b920342
       areas:
@@ -344,9 +344,9 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    returned: merge
-    findings: "the change conflicts with main: src/components/DocumentPane.jsx;
-      update it on the current base"
+    branch: feedndev/4mck1gvx-implement
+    base: 6687427e08203e4638133909f1090d166466b60a
+    commit: 347b790edbbffd0ad98cb1a8e5e8b12569dde29a
 areas:
   - area: tests
     source: paths
