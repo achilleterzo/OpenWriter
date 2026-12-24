@@ -10,35 +10,41 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 1
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKKR8ETXGB7N2CFF773NNF0
         party: achilleterzo
         model: openai/gpt-5.6-luna
-    branch: feedndev/xk4vqbbv-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 198d9d8cca45f40c07a3ca21008a72ded75de351
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKPH5W2PY9Y762KZ6G01NEV
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
     delivery:
-      in-short: La cronologia, le note e i segnalibri ora conservano correttamente i
-        dati durante i cambiamenti dei documenti. Sono stati coperti il limite
-        delle versioni, gli spostamenti e i file danneggiati.
-      done: Aggiunti test in tests/project-annotations-history.test.cjs per le 100
-        versioni, la conservazione delle versioni manuali, le modifiche esterne,
-        lo spostamento di cronologia/note/segnalibri e i JSON danneggiati. In
-        electron/project-file.cjs, electron/notes-store.cjs ed
-        electron/bookmarks-store.cjs, un JSON valido ma con forma errata viene
-        trattato come danneggiato e non viene sovrascritto. La documentazione
-        utente già descriveva questi comportamenti, quindi non è stato
-        necessario modificarla.
-      verify: Eseguire npm test per l’intera suite e la build; eseguire npm run lint
-        per i controlli di sintassi. In questa consegna npm test ha superato 351
-        test, ne ha saltati 2 già previsti e ha completato la build; npm run
-        lint e git diff --check sono riusciti.
-      note: The implementation adds focused regression coverage for history retention
-        and annotation stores. Malformed JSON is rejected before any write,
-        preserving the original file.
+      in-short: "La cronologia delle versioni è ora verificata nei casi che avevano
+        lasciato dubbi: il limite conserva la versione manuale e scarta
+        l’automatica più vecchia, mentre la cancellazione mantiene i dati
+        residui e pulisce l’archivio vuoto."
+      done: "Sono stati aggiunti test per il limite di 100 versioni con la versione
+        manuale come più vecchia, verificando che la prima automatica e il suo
+        file spariscano e che le altre restino leggibili. È stato aggiunto anche
+        il test di deleteVersion: cancella una versione senza toccare l’altra,
+        rifiuta un id sconosciuto senza modifiche e rimuove la cartella quando
+        non resta nulla. I test esistenti continuano a coprire lo spostamento
+        della cronologia, delle note e dei segnalibri e il rifiuto dei file di
+        indice rovinati."
+      verify: >-
+        Eseguire 
+
+        pm test: la suite completa passa con 352 test superati e la compilazione
+        Vite riuscita. Per il solo ambito della cronologia eseguire 
+
+        ode --test tests/project-annotations-history.test.cjs.
+      note: The implementation already contained the requested history behavior; this
+        delivery adds the reviewer-requested regression coverage without
+        changing production code. The full unit suite and production build both
+        pass.
     classified:
       commit: 198d9d8cca45f40c07a3ca21008a72ded75de351
       areas:
@@ -225,46 +231,9 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
-    returned: changes
-    findings: >-
-      La cancellazione di una versione non è provata da nessun test (high),
-      electron/project-file.cjs:392: La richiesta nomina `deleteVersion`
-      (cancella una versione dalla cronologia), ma **nessun test la chiama**.
-
-
-      Potrebbe cancellare tutta la cronologia, lasciare su disco il testo
-      cancellato o rispondere `true` per una versione che non esiste, e ogni
-      test passerebbe.
-
-
-      Visto cercando il nome in `tests/`: non compare. I test non si sono potuti
-      eseguire. Fix: Add a test: add two versions, delete one, assert the other
-      is still listed and readable and the deleted .md file is gone; deleting an
-      unknown id returns false and changes nothing; deleting the last version
-      removes the history directory.
-
-      Il test sul limite di 100 versioni passa anche se si scarta la versione
-      sbagliata (high), tests/project-annotations-history.test.cjs:28: Il test
-      salva 99 versioni automatiche, una manuale e un'altra automatica, poi
-      controlla solo **quante** restano e che ci sia la manuale.
-
-
-      Due guasti in `addVersion` passerebbero, a leggere il codice (riga 371 di
-      `electron/project-file.cjs`):
-
-
-      - scartare l'automatica **più recente**, cioè la copia appena salvata,
-      invece della più vecchia: restano 100 versioni, 99 automatiche e la
-      manuale;
-
-      - scartare sempre la più vecchia, **anche se manuale**: la manuale del
-      test è la penultima, quindi non è mai a rischio.
-
-
-      I test non si sono potuti eseguire: è dedotto leggendo. Fix: Make the
-      manual version the oldest one, then exceed the limit with auto versions.
-      Assert the manual survives, the first auto id is gone (and its .md file
-      removed), and the second auto and the last added id are still there.
+    branch: feedndev/xk4vqbbv-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 22b27b4ad011c033d336f930666fa3fd8c944d68
 areas:
   - area: tests
     source: paths
