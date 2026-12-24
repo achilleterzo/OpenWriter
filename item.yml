@@ -1,5 +1,6 @@
 id: 01MAKJ2E77SXRERH8KXK4VQBBV
 title: Provare cronologia delle versioni, note e segnalibri
+inShort: Sono le reti di sicurezza del lavoro e non ho trovato prove mirate.
 body: Guardare addVersion, deleteVersion e moveHistory in
   electron/project-file.cjs, poi notes-store.cjs e bookmarks-store.cjs. Coprire
   il limite di 100 versioni, lo spostamento dei file e i file rovinati.
@@ -9,13 +10,40 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 0
-    workers: []
-areas: []
+    workers:
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKKR8ETXGB7N2CFF773NNF0
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
+    delivery:
+      in-short: La cronologia, le note e i segnalibri ora conservano correttamente i
+        dati durante i cambiamenti dei documenti. Sono stati coperti il limite
+        delle versioni, gli spostamenti e i file danneggiati.
+      done: Aggiunti test in tests/project-annotations-history.test.cjs per le 100
+        versioni, la conservazione delle versioni manuali, le modifiche esterne,
+        lo spostamento di cronologia/note/segnalibri e i JSON danneggiati. In
+        electron/project-file.cjs, electron/notes-store.cjs ed
+        electron/bookmarks-store.cjs, un JSON valido ma con forma errata viene
+        trattato come danneggiato e non viene sovrascritto. La documentazione
+        utente già descriveva questi comportamenti, quindi non è stato
+        necessario modificarla.
+      verify: Eseguire npm test per l’intera suite e la build; eseguire npm run lint
+        per i controlli di sintassi. In questa consegna npm test ha superato 351
+        test, ne ha saltati 2 già previsti e ha completato la build; npm run
+        lint e git diff --check sono riusciti.
+      note: The implementation adds focused regression coverage for history retention
+        and annotation stores. Malformed JSON is rejected before any write,
+        preserving the original file.
+    branch: feedndev/xk4vqbbv-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 198d9d8cca45f40c07a3ca21008a72ded75de351
+areas:
+  - area: tests
+    source: paths
 links: []
 questions: []
 createdBy: achilleterzo
 board: []
 level: task
-inShort: Sono le reti di sicurezza del lavoro e non ho trovato prove mirate.
