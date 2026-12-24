@@ -372,6 +372,24 @@ decisions:
       blocco, lasciare il temporaneo già forzato permette il recupero senza
       compromettere il file precedente.
     instead: Mantenere il ripiego con scrittura diretta e il nome temporaneo fisso.
+  - id: 01MAKSBBTYZT80QVBJD9PZDAVN
+    choice: I commenti nuovi o riscritti in atomic-write.cjs sono in inglese; il
+      commento già presente prima di questo lavoro resta in italiano
+    why: Le regole del progetto chiedono codice e commenti in inglese; la revisione
+      ha segnalato che la consegna precedente li aveva tradotti in italiano, e
+      una persona può decidere diversamente
+    instead: tenere tutto il file in italiano; tradurre in inglese anche il commento
+      preesistente
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/2
+  - id: 01MAKSBBTZKE0XX624QZ9ZPMND
+    choice: Non forzare su disco anche la cartella dopo la rinomina; la scelta è
+      scritta nella documentazione
+    why: Dopo un blackout il file può risultare nella versione precedente, ma non
+      resta mai a metà; forzare la cartella non si può fare su Windows
+    instead: fsync della cartella su Linux e macOS
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/2
 createdBy: achilleterzo
 board: []
 level: task
