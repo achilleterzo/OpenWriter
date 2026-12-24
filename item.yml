@@ -10,7 +10,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: todo
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -25,6 +25,9 @@ stages:
         session: 01MAKS4B3RG7T0DFHBGBK0677A
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
+    branch: feedndev/9kcfytzg-implement
+    base: ccb66ea16a40884ffab6a8031bbf23f339a45d9e
+    commit: e5fc951875648dfc77d66734aaf91bc05bc799d9
     delivery:
       in-short: "Riguarda il salvataggio dei file: ora un'interruzione di corrente o
         un errore del disco non lasciano il documento a metà, e i file di sola
@@ -331,9 +334,9 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
-    branch: feedndev/9kcfytzg-implement
-    base: ccb66ea16a40884ffab6a8031bbf23f339a45d9e
-    commit: e5fc951875648dfc77d66734aaf91bc05bc799d9
+    returned: merge
+    findings: "the change conflicts with main: electron/atomic-write.cjs; update it
+      on the current base"
 areas:
   - area: tests
     source: paths
