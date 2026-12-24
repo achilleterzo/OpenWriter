@@ -88,37 +88,34 @@ stages:
         changes from the main merge are pre-existing and were not modified by
         this work.
     classified:
-      commit: 8ff85ed822d3061bd0105beedc787cce16c67a33
+      commit: f1cc6a6156b5cd8a40c5d859ee87053e0a81636c
       areas:
-        - integrity
         - dependencies
-        - system-access
         - personal-data
         - security
         - performance
         - code
         - tests
-      reasons: integrity — tests/document-round-trip.test.cjs adds a 500 ms pass limit
-        for a 2,000-column table. dependencies — package.json and
-        package-lock.json add @tiptap/extension-code-block as a direct
-        dependency. system-access — tests/document-round-trip.test.cjs lists and
-        reads Markdown fixtures from disk using Node fs. personal-data —
-        src/lib/markExtensions.js changes how users’ documents are saved to
-        preserve code whitespace and nonbreaking spaces. security —
-        src/lib/rawMarkdownExtensions.js changes how document input containing
-        HTML entities is parsed for display and saved. performance —
-        src/lib/markExtensions.js scans the full document and copies its nodes
-        during serialization. code — src/lib/documentSchema.js centralizes
-        editor extensions shared by DocumentPane.jsx and the tests. tests —
-        tests/document-round-trip.test.cjs checks that opening and saving
-        preserves content and a second save gives identical Markdown. Ordinary —
-        src/lib/safeWriteExtensions.js changes how the editor reads and writes
-        Markdown as requested. The change can be revised without an irreversible
-        conversion of existing files, new personal data collection, a payment or
-        a release.
+      reasons: "dependencies: package.json and package-lock.json add
+        @tiptap/extension-code-block as a direct dependency. personal-data:
+        src/lib/safeWriteExtensions.js, markExtensions.js, textAlignExtension.js
+        and documentSchema.js change what is written when users' documents are
+        saved. security: src/lib/rawMarkdownExtensions.js and
+        safeWriteExtensions.js change how untrusted document content (HTML
+        entities, tables, code, link definitions) is parsed into the editor page
+        and written back to the file. performance:
+        src/lib/safeWriteExtensions.js and markExtensions.js add table scanning
+        at parse time and whole-document passes at every serialisation and
+        comparison. code: new modules src/lib/documentSchema.js and
+        safeWriteExtensions.js, used by DocumentPane.jsx and several extensions.
+        tests: tests/document-round-trip.test.cjs and fixtures are added and
+        saving behaviour changes. Ordinary: it charges nothing, collects or
+        sends no new data about people, publishes nothing, and does not delete
+        or irreversibly convert stored documents; it fixes text loss on save as
+        the item asked, and can be undone by another change."
       important: false
-      by: achilleterzo/desktop-t0vidmr/2
-      model: openai/default
+      by: achilleterzo/desktop-t0vidmr/1
+      model: anthropic/claude-sonnet-5-6
     checks:
       security:
         commit: dfeda480037e3da25bbfb6f61ea817322b920342
