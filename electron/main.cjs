@@ -1226,6 +1226,14 @@ const formatInput = (value) => {
 }
 // Le lettere accentate restano normali, salvo richiesta: l'accento combinato su una lettera con stile lo disegnano male molti programmi (il Blocco note, per esempio).
 const formatAccents = (value) => (value === 'combine' ? 'combine' : 'keep')
+const addRequiredHistoryVersion = (filePath, content) => {
+  if (!projectFile.listVersions(filePath).available) {
+    const error = new Error('Could not preserve the outside version; the file was not changed')
+    error.code = 'EXTERNAL_BACKUP_FAILED'
+    throw error
+  }
+  projectFile.addVersion(filePath, content, { auto: true })
+}
 ipcMain.handle('text-format:styles', () => unicodeText.styleMenu())
 ipcMain.handle('text-format:stylize', (_event, { text, style, accents } = {}) => unicodeText.stylize(formatInput(text), [].concat(style ?? []).map(String), { accents: formatAccents(accents) }))
 ipcMain.handle('text-format:apply', (_event, { text, style, accents } = {}) => unicodeText.applyStyle(formatInput(text), String([].concat(style ?? [])[0] ?? ''), { accents: formatAccents(accents) }))
@@ -1245,10 +1253,16 @@ ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs, e
     eol: eol === 'crlf' ? 'crlf' : 'lf',
     bom: Boolean(bom),
     expectedText,
-    keepPrevious: (previous) => projectFile.addVersion(target, previous, { auto: true }),
+    keepPrevious: (previous) => addRequiredHistoryVersion(target, previous),
     forceKeepPrevious: Boolean(saveAs),
   })
   return target
+})
+// Conserva subito una versione letta dal disco quando viene rilevata una modifica esterna.
+// La copia è obbligatoria: senza un progetto principale non esiste una cronologia in cui custodirla.
+ipcMain.handle('document:preserve-external', async (_event, { filePath, content }) => {
+  addRequiredHistoryVersion(filePath, String(content ?? ''))
+  return true
 })
 ipcMain.handle('document:open-path', async (_event, filePath, { original = false, convert = false } = {}) => {
   // Un documento collegato al progetto sta fuori dalla sua cartella ma si apre (e si modifica) lì dov'è.
@@ -2873,7 +2887,10 @@ ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, sav
   // Prima di sovrascrivere, un file diverso da quello scritto per ultimo (modificato fuori dall'app) passa nella cronologia; la scrittura è atomica (vedi document-write.cjs).
   const mustKeepPrevious = Boolean(preserveExternal || (saveAs && fsSync.existsSync(markdownPath)))
   writeDocument(markdownPath, markdown, {
-    keepPrevious: (projectFile.autoVersionsEnabled(markdownPath) || mustKeepPrevious) ? (previous) => projectFile.addVersion(markdownPath, previous, { auto: true }) : null,
+    keepPrevious: (projectFile.autoVersionsEnabled(markdownPath) || mustKeepPrevious) ? (previous) => {
+      if (mustKeepPrevious) addRequiredHistoryVersion(markdownPath, previous)
+      else projectFile.addVersion(markdownPath, previous, { auto: true })
+    } : null,
     mustKeepPrevious,
     expectedContent: !saveAs && typeof expectedContent === 'string' ? expectedContent : undefined,
   })

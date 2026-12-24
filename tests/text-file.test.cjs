@@ -69,6 +69,16 @@ test('writeTextFile: con versioni automatiche spente la copia esterna viene comu
   assert.equal(fs.readFileSync(file, 'utf8'), 'testo dell\'editor')
 })
 
+test('writeTextFile: Salva con nome protegge il file esistente', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-text-write-'))
+  const file = path.join(dir, 'a.txt')
+  fs.writeFileSync(file, 'versione precedente')
+  const kept = []
+  writeTextFile(file, 'nuova versione', { forceKeepPrevious: true, keepPrevious: (text) => kept.push(text) })
+  assert.deepEqual(kept, ['versione precedente'])
+  assert.equal(fs.readFileSync(file, 'utf8'), 'nuova versione')
+})
+
 test('isBinaryName: estensioni note non testuali', () => {
   for (const name of ['a.zip', 'B.EXE', 'foto.psd', 'dati.sqlite', 'font.woff2']) assert.equal(isBinaryName(name), true, name)
   for (const name of ['main.js', 'Makefile', '.gitignore', 'config.json', 'log.txt', 'noext', 'a.csv']) assert.equal(isBinaryName(name), false, name)

@@ -67,6 +67,17 @@ test('scrittura documento: con versioni spente la copia esterna viene comunque r
   assert.equal(fs.readFileSync(file, 'utf8'), 'nuovo')
 })
 
+test('scrittura documento: una copia obbligatoria senza cronologia ferma il salvataggio', () => {
+  const dir = directory()
+  const file = path.join(dir, 'a.md')
+  fs.writeFileSync(file, 'modifica esterna')
+  assert.throws(
+    () => writeDocument(file, "testo dell'editor", { mustKeepPrevious: true }),
+    (error) => error.code === 'EXTERNAL_BACKUP_FAILED',
+  )
+  assert.equal(fs.readFileSync(file, 'utf8'), 'modifica esterna')
+})
+
 test('scrittura documento: un collegamento simbolico resta tale e si aggiorna il file vero', (context) => {
   const dir = directory()
   const real = path.join(dir, 'vero.md')

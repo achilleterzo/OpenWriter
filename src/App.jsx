@@ -623,6 +623,17 @@ export default function App() {
     // Un documento aperto e modificato da fuori si rilegge dal disco, se qui non ha modifiche non salvate né da rivedere; altrimenti si avvisa e si tiene la versione dell'editor.
     // Ciò che è successo a un documento cambiato fuori: resta scritto sulla scheda finché non lo si chiude o si salva (la riga di stato sparisce dopo pochi secondi).
     const notice = (id, kind, details = {}) => setTabs((list) => list.map((item) => (item.id === id ? { ...item, externalNotice: { kind, at: Date.now(), ...details } } : item)))
+    const preserveExternal = async (tab, content) => {
+      try {
+        await electronAPI.preserveExternalDocument({ filePath: tab.filePath, content })
+        return true
+      } catch (error) {
+        console.error('Copia della modifica esterna non riuscita', error)
+        notify('warning', t('Could not preserve the outside version; the file was not changed'))
+        setStatus(t('Could not preserve the outside version; the file was not changed'))
+        return false
+      }
+    }
     const reloadChanged = async (paths) => {
       if (busy) {
         queued = { all: !paths || queued?.all, paths: [...(queued?.paths || []), ...(paths || [])] }
@@ -647,13 +658,14 @@ export default function App() {
           // Il file è com'era quando lo abbiamo letto (o coincide con l'editor): niente da rileggere. Il confronto con l'editor da solo non basta, perché il Markdown riscritto dall'editor può differire dal file anche senza modifiche.
           const sameAsDisk = (left, right) => String(left).trimEnd() === String(right).trimEnd()
           if (sameAsDisk(tab.content, document.content) || sameAsDisk(current, document.content)) continue
+          const preserved = await preserveExternal(tab, document.content)
           if (tab.dirty || (live && getPending(live.state).length)) {
             // Con la base (il file com'era quando l'app lo ha letto o scritto) si fondono le due versioni per blocchi: ciò che è cambiato solo sul disco entra nell'editor
             // da rivedere (Accetta/Rifiuta), le modifiche dell'editor restano. Senza base (una bozza ripristinata) si tiene l'editor e si avvisa.
             const merge = live && typeof tab.synced === 'string' ? mergeExternalChange(live, tab.synced, document.content) : null
             const outcome = merge && !merge.identical ? applyExternalMerge(live, merge, trackEdit) : null
             if (merge && (merge.identical || outcome)) {
-              setTabs((list) => list.map((item) => (item.id === tab.id ? { ...item, synced: document.content } : item)))
+              if (preserved) setTabs((list) => list.map((item) => (item.id === tab.id ? { ...item, synced: document.content } : item)))
               if (outcome?.applied) {
                 notice(tab.id, 'merged', { count: outcome.applied, conflicts: outcome.conflicts })
                 setStatus(outcome.conflicts
@@ -667,7 +679,7 @@ export default function App() {
             continue
           }
           if (live) live.commands.setContent(document.content, { contentType: 'markdown', emitUpdate: false })
-          setTabs((list) => list.map((item) => (item.id === tab.id && !item.dirty ? { ...item, content: document.content, synced: document.content } : item)))
+          if (preserved) setTabs((list) => list.map((item) => (item.id === tab.id && !item.dirty ? { ...item, content: document.content, synced: document.content } : item)))
          } catch (error) {
           // Un documento che non si riesce a rileggere non deve fermare gli altri né passare sotto silenzio.
           console.error('Rilettura di un documento cambiato fuori non riuscita', error)
@@ -885,7 +897,7 @@ export default function App() {
       const request = (expectedContent, preserveExternal = false) => electronAPI.saveMarkdown({ filePath: tab.filePath, markdown, saveAs, returnContent: true, ...(typeof expectedContent === 'string' && !saveAs ? { expectedContent } : {}), ...(preserveExternal ? { preserveExternal: true } : {}) })
       let saved = await request(tab.synced)
       if (saved?.conflict) {
-        if (workspaceRef.current.resolveSaveConflict(tab.id, saved.content) !== 'retry') return null
+        if (await workspaceRef.current.resolveSaveConflict(tab.id, saved.content) !== 'retry') return null
         saved = await request(saved.content, true)
         if (saved?.conflict) { setStatus(t('"{title}" was changed outside OpenWriter: it was not saved, to avoid overwriting the outside changes', { title: tab.title })); return null }
       }
@@ -893,10 +905,18 @@ export default function App() {
     },
     // Il file è cambiato sul disco dopo l'ultima lettura e il salvataggio si è fermato prima di scrivere: si fonde la versione del disco con l'editor.
     // → 'retry' se non c'è nulla da rivedere (il disco cambia solo ciò che l'editor ha già, o solo nella forma): si può salvare; 'stop' altrimenti.
-    resolveSaveConflict(id, diskContent) {
+    async resolveSaveConflict(id, diskContent) {
       const { tabs: currentTabs, editors: currentEditors } = latest.current
       const tab = currentTabs.find((item) => item.id === id)
       const live = currentEditors[id]
+      try {
+        await electronAPI.preserveExternalDocument({ filePath: tab?.filePath, content: diskContent })
+      } catch (error) {
+        console.error('Copia della modifica esterna non riuscita', error)
+        notify('warning', t('Could not preserve the outside version; the file was not changed'))
+        setStatus(t('Could not preserve the outside version; the file was not changed'))
+        return 'stop'
+      }
       const merge = tab && live && !live.isDestroyed && typeof tab.synced === 'string' ? mergeExternalChange(live, tab.synced, diskContent) : null
       const outcome = merge ? (merge.identical ? { applied: 0, conflicts: 0 } : applyExternalMerge(live, merge, trackEdit)) : null
       if (!outcome) {

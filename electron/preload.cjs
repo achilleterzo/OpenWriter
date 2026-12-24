@@ -336,6 +336,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   listDirectory: (directory) => ipcRenderer.invoke('workspace:list-directory', directory),
   listProjectDocuments: () => ipcRenderer.invoke('workspace:list-documents'),
   saveMarkdown: (payload) => ipcRenderer.invoke('document:save-markdown', payload),
+  preserveExternalDocument: (payload) => ipcRenderer.invoke('document:preserve-external', payload),
   onExtractMarkdownImagesStart: (callback) => {
     const listener = (_event, info) => callback(info)
     ipcRenderer.on('document:extract-markdown-images-start', listener)
