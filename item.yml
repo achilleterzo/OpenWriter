@@ -1,0 +1,20 @@
+id: 01MAKJ2VNYAG7D401GD2032BRG
+title: Eseguire i controlli a ogni proposta di modifica
+body: In .github/workflows aggiungere lint e test per richieste di modifica e
+  ramo principale. Valutare anche versioni fisse al posto di "latest" in
+  package.json. È fatto quando una prova fallita si vede prima della
+  pubblicazione.
+path:
+  - implement
+stages:
+  implement:
+    state: todo
+    rounds: 0
+    workers: []
+areas: []
+links: []
+questions: []
+createdBy: achilleterzo
+board: []
+level: task
+inShort: Oggi le prove partono in automatico solo quando si pubblica una versione.
