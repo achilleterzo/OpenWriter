@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: done
     rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/2
@@ -39,6 +39,13 @@ stages:
     branch: feedndev/vgdmq03x-implement
     base: 17dc699d92581dfc8221d822292645acd57b2921
     commit: 578cd3dc59af82b00495111e95d8b7e21223f59a
+    approval:
+      commit: 578cd3dc59af82b00495111e95d8b7e21223f59a
+      by: achilleterzo/desktop-t0vidmr/1
+      party: achilleterzo
+      instance: achilleterzo/desktop-t0vidmr/1
+      session: 01MAM1GRF8ZT90B9AB5S4TF2M8
+      model: anthropic/claude-sonnet-5-6
     delivery:
       in-short: Quando i dati delle schede aperte sono rovinati, il programma conserva
         una copia e indica dove trovare le bozze. Un nuovo salvataggio lascia
@@ -317,13 +324,6 @@ stages:
           un'approvazione.
         findings: []
         blocking: []
-    approval:
-      commit: 578cd3dc59af82b00495111e95d8b7e21223f59a
-      by: achilleterzo/desktop-t0vidmr/1
-      party: achilleterzo
-      instance: achilleterzo/desktop-t0vidmr/1
-      session: 01MAM1GRF8ZT90B9AB5S4TF2M8
-      model: anthropic/claude-sonnet-5-6
 areas:
   - area: tests
     source: paths
