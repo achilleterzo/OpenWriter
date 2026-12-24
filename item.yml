@@ -60,6 +60,14 @@ stages:
         settings are stored, adding backup copies of them"
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
+    approval:
+      commit: 3d493d6c9549487fec2e0a743fdff3444ffd1e1a
+      by: achilleterzo
+      party: person
+    decided:
+      by: achilleterzo
+      commit: 3d493d6c9549487fec2e0a743fdff3444ffd1e1a
+      base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
 areas:
   - area: tests
     source: paths
