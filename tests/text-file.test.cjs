@@ -5,6 +5,16 @@ const os = require('node:os')
 const path = require('node:path')
 const { decodeText, encodeText, readTextFile, writeTextFile, isBinaryName } = require('../electron/text-file.cjs')
 
+test('a non-UTF-8 target cannot be backed up as text', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-text-write-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'a.txt')
+  const original = Buffer.from([0xe9])
+  fs.writeFileSync(file, original)
+  assert.throws(() => writeTextFile(file, 'new', { forceKeepPrevious: true }), { code: 'EXTERNAL_BACKUP_FAILED' })
+  assert.deepEqual(fs.readFileSync(file), original)
+})
+
 test('decodeText: UTF-8 con o senza firma, e tipo di a capo', () => {
   assert.deepEqual(decodeText(Buffer.from('uno\ndue\n')), { text: 'uno\ndue\n', eol: 'lf', bom: false })
   assert.deepEqual(decodeText(Buffer.from('uno\r\ndue\r\n')), { text: 'uno\ndue\n', eol: 'crlf', bom: false })
@@ -46,6 +56,37 @@ test('readTextFile e writeTextFile: limite di dimensione, scrittura fedele e per
   } finally {
     fs.rmSync(directory, { recursive: true, force: true })
   }
+})
+
+test('writeTextFile: la copia esterna è obbligatoria e protegge il file se fallisce', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-text-write-'))
+  const file = path.join(dir, 'a.txt')
+  fs.writeFileSync(file, 'modifica esterna')
+  assert.throws(
+    () => writeTextFile(file, 'testo dell\'editor', { expectedText: 'testo originale', keepPrevious: () => { throw new Error('cronologia rotta') } }),
+    (error) => error.code === 'EXTERNAL_BACKUP_FAILED',
+  )
+  assert.equal(fs.readFileSync(file, 'utf8'), 'modifica esterna')
+})
+
+test('writeTextFile: con versioni automatiche spente la copia esterna viene comunque chiamata', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-text-write-'))
+  const file = path.join(dir, 'a.txt')
+  fs.writeFileSync(file, 'modifica esterna')
+  const kept = []
+  writeTextFile(file, 'testo dell\'editor', { expectedText: 'testo originale', keepPrevious: (text) => kept.push(text) })
+  assert.deepEqual(kept, ['modifica esterna'])
+  assert.equal(fs.readFileSync(file, 'utf8'), 'testo dell\'editor')
+})
+
+test('writeTextFile: Salva con nome protegge il file esistente', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-text-write-'))
+  const file = path.join(dir, 'a.txt')
+  fs.writeFileSync(file, 'versione precedente')
+  const kept = []
+  writeTextFile(file, 'nuova versione', { forceKeepPrevious: true, keepPrevious: (text) => kept.push(text) })
+  assert.deepEqual(kept, ['versione precedente'])
+  assert.equal(fs.readFileSync(file, 'utf8'), 'nuova versione')
 })
 
 test('isBinaryName: estensioni note non testuali', () => {
