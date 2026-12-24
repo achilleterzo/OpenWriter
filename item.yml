@@ -17,6 +17,9 @@ stages:
         session: 01MAKJDDW99WMRHDF67NZW00RP
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/9kcfytzg-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 7602fa550af1ea85cdb23f81b6c4cd1b9748da92
     delivery:
       in-short: "Il salvataggio ora resiste meglio a un blackout: completa il
         contenuto sul disco prima di sostituire il file e non rischia di usare
@@ -54,9 +57,6 @@ stages:
         temporary file for recovery instead of overwriting the destination.
         Targeted tests and lint pass; the full suite and build remain
         environment-limited as described above.
-    branch: feedndev/9kcfytzg-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 7602fa550af1ea85cdb23f81b6c4cd1b9748da92
 areas:
   - area: tests
     source: paths
