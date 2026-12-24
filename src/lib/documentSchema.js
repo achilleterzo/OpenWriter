@@ -9,6 +9,7 @@ import Link from '@tiptap/extension-link'
 import StarterKit from '@tiptap/starter-kit'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
+import { Marked } from 'marked'
 import { AlignedBlocks, AlignedHeading, AlignedParagraph, TextAlign } from './textAlignExtension.js'
 import { DocumentImage } from './imageExtension.js'
 import { markdownTarget } from './markdownSyntax.js'
@@ -20,7 +21,7 @@ import { FootnoteDefinition, FootnoteRef } from './footnoteExtensions.js'
 import { MarkdownListItem } from './listItemExtension.js'
 import { DocumentMarkdown, LinkDefinition, RawTable, SafeCode, SafeCodeBlock, SafeTable } from './safeWriteExtensions.js'
 
-// Il collegamento mostra dove punta (tooltip) e si apre con Ctrl+clic: il clic semplice resta per posizionare il cursore e modificare il testo.
+// The link shows where it points (tooltip) and opens with Ctrl+click: a plain click remains for placing the cursor and editing the text.
 const documentLink = (linkTitle) => Link.configure({ openOnClick: false }).extend({
   renderHTML({ HTMLAttributes }) {
     return ['a', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, { title: linkTitle(HTMLAttributes.href) }), 0]
@@ -30,7 +31,7 @@ const documentLink = (linkTitle) => Link.configure({ openOnClick: false }).exten
     const text = helpers.renderChildren(node)
     return `[${text}](${markdownTarget(href, node.attrs?.title ?? '')})`
   },
-  // Un link che racchiude solo un'immagine diventa un'immagine con il suo link (vedi imageExtension.js).
+  // A link that wraps only an image becomes an image with its link (see imageExtension.js).
   parseMarkdown(token, helpers) {
     const only = token.tokens?.length === 1 && token.tokens[0].type === 'image' ? token.tokens[0] : null
     if (only) return helpers.createNode('image', { src: only.href, title: only.title, alt: only.text, href: token.href, linkTitle: token.title || null })
@@ -52,17 +53,17 @@ export function documentExtensions({ resolveSource = (src) => src, linkTitle = (
     AlertBlockquote,
     MarkdownListItem,
     documentLink(linkTitle),
-    // Un link può racchiudere codice in linea ([`file.md`](url)): nello schema predefinito il codice esclude ogni altro marchio e il Markdown non sarebbe valido.
+    // A link may wrap inline code ([`file.md`](url)): in the default schema code excludes every other mark and the Markdown would be invalid.
     SafeCode.extend({ excludes: 'bold italic strike' }),
     AlignedHeading.configure({ levels: [1, 2, 3, 4, 5, 6, 7] }),
     TaskList,
     TaskItem.configure({ nested: true }),
-    // Tabelle GFM: senza queste estensioni le righe con "|" sparivano all'apertura (e quindi anche dal file al salvataggio).
+    // GFM tables: without these extensions rows containing "|" disappeared on opening (and therefore from the file on save).
     SafeTable.configure({ resizable: false }),
     TableRow,
     TableHeader,
     TableCell,
-    // Dopo la tabella: il suo riconoscimento ha la precedenza.
+    // After the table: its recognition takes precedence.
     RawTable,
     FrontMatter,
     LinkDefinition,
@@ -73,7 +74,8 @@ export function documentExtensions({ resolveSource = (src) => src, linkTitle = (
     MathInline,
     MathBlock,
     FootnoteDefinition,
-    DocumentMarkdown,
+    // Each editor gets its own marked instance so custom tokenizers do not accumulate across opened documents.
+    DocumentMarkdown.configure({ marked: new Marked() }),
     SafeMarks,
   ]
 }

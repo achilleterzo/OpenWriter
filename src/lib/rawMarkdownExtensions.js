@@ -2,13 +2,13 @@ import { Node } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 
 /**
- * Parti del Markdown che l'editor non sa rappresentare ma che non devono andare perse né essere alterate al salvataggio:
- * il front matter YAML in testa al file, l'HTML in blocco e i tag HTML in linea. Restano testo grezzo, riscritto identico.
+ * Parts of Markdown that the editor cannot represent but that must not be lost or altered on save:
+ * YAML front matter at the top of the file, block HTML and inline HTML tags. They remain raw text, written back identically.
  */
 const rawText = (node) => (node.content || []).map((child) => child.text || '').join('')
 
-// Blocco `---` … `---` all'inizio del documento. La prima riga deve somigliare a YAML (chiave: valore o commento),
-// così un `---` iniziale seguito da un altro `---` più avanti resta una linea orizzontale.
+// A `---` ... `---` block at the start of the document. The first line must look like YAML (key: value or comment),
+// so a leading `---` followed by another `---` later remains a horizontal rule.
 const FRONT_MATTER = /^---[ \t]*\r?\n((?:[^\n]*\n)*?)(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/
 
 export const FrontMatter = Node.create({
@@ -39,21 +39,21 @@ export const FrontMatter = Node.create({
   renderMarkdown: (node) => `---\n${rawText(node)}\n---`,
 })
 
-// Ancore HTML (`<a id="nome"></a>`, anche `name=`): servono solo da bersaglio dei link `#nome`. Sono "ancore pure" quando il blocco HTML è fatto soltanto di esse.
-// Non si mostrano come codice ma come un'etichetta tenue `#nome`; il testo originale si riscrive identico.
+// HTML anchors (`<a id="name"></a>`, also `name=`): they only serve as targets for `#name` links. They are "pure anchors" when the HTML block consists only of them.
+// They are shown not as code but as a faint `#name` label; the original text is written back identically.
 const ANCHOR_SOURCE = '<a\\s+(?:id|name)\\s*=\\s*"([^"]+)"\\s*>\\s*</a>'
 const ONLY_ANCHORS = new RegExp(`^(?:${ANCHOR_SOURCE}\\s*)+$`)
 const ANCHOR_PAIR = new RegExp(`^${ANCHOR_SOURCE}$`)
 const anchorNames = (raw) => Array.from(String(raw).matchAll(new RegExp(ANCHOR_SOURCE, 'g')), (match) => match[1])
 
-// Nomi delle ancore di un testo (`<a id="a"></a>\n<a name="b"></a>` → ['a', 'b']) e il testo che le riscrive: una per riga.
+// Anchor names in a text (`<a id="a"></a>\n<a name="b"></a>` -> ['a', 'b']) and the text that writes them back: one per line.
 export const anchorIds = (raw) => anchorNames(raw)
 export const anchorRaw = (ids) => ids.map((id) => `<a id="${id}"></a>`).join('\n')
 export const isAnchorHtml = (html) => ANCHOR_PAIR.test(String(html || ''))
-// "Ancora sul titolo!" → "ancora-sul-titolo": minuscole, senza accenti, il resto in trattini.
+// "Anchor on the title!" -> "anchor-on-the-title": lowercase, without accents, the rest in hyphens.
 export const slugify = (value) => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '')
 
-// Tutte le ancore del documento, nell'ordine: { id, pos, kind: 'block' | 'inline', text }. `text` è ciò a cui si riferiscono: il blocco che segue le ancore, o quello che le contiene.
+// All anchors in the document, in order: { id, pos, kind: 'block' | 'inline', text }. `text` is what they refer to: the block following the anchors, or the one containing them.
 export function collectAnchors(doc) {
   const found = []
   const following = (index, parent) => {
@@ -87,7 +87,7 @@ export const HtmlAnchor = Node.create({
   parseHTML() { return [{ tag: 'div[data-html-anchor]' }] },
   addCommands() {
     return {
-      // Inserisce un'ancora prima del blocco del cursore, con un nome ricavato dal suo testo (unico nel documento), e la seleziona: la barra mobile permette di cambiarlo.
+      // Insert an anchor before the cursor's block, with a name derived from its text (unique in the document), and select it: the mobile bar lets the user change it.
       insertAnchor: () => ({ state, tr, dispatch }) => {
         const { selection, doc, schema } = state
         const type = schema.nodes.htmlAnchor
@@ -107,12 +107,12 @@ export const HtmlAnchor = Node.create({
       },
     }
   },
-  // Solo l'icona (la disegna il CSS); i nomi si leggono nel suggerimento e, a ancora selezionata, nella barra mobile.
+  // Only the icon (drawn by CSS); names are read in the tooltip and, with the anchor selected, in the mobile bar.
   renderHTML({ node }) {
     const label = anchorNames(node.attrs.raw).map((name) => `#${name}`).join(' ')
     return ['div', { 'data-html-anchor': node.attrs.raw, class: 'ow-anchor', title: label, 'aria-label': label }]
   },
-  // Una riga fatta solo di ancore NON è un blocco HTML per CommonMark (dopo il tag di apertura c'è `</a>`): sarebbe un paragrafo di tag in linea, quindi serve un tokenizzatore di blocco.
+  // A line made only of anchors is NOT an HTML block under CommonMark (after the opening tag there is `</a>`): it would be a paragraph of inline tags, so a block tokenizer is needed.
   markdownTokenName: 'htmlAnchor',
   markdownTokenizer: {
     name: 'htmlAnchor',
@@ -130,7 +130,7 @@ export const HtmlAnchor = Node.create({
   renderMarkdown: (node) => node.attrs.raw,
 })
 
-// HTML in blocco (`<div>`, commenti `<!-- -->`…): marked lo riconosce già come token "html".
+// Block HTML (`<div>`, comments `<!-- -->`...): marked already recognizes it as an "html" token.
 export const HtmlBlock = Node.create({
   name: 'htmlBlock',
   group: 'block',
@@ -152,7 +152,7 @@ export const HtmlBlock = Node.create({
   renderMarkdown: (node) => rawText(node),
 })
 
-// Tag HTML in mezzo al testo (`<span>`, `</span>`, `<br>`, `<!-- -->`): ognuno è un elemento indivisibile che mostra il tag.
+// HTML tags inside text (`<span>`, `</span>`, `<br>`, `<!-- -->`): each is an indivisible element that shows the tag.
 export const HtmlInline = Node.create({
   name: 'htmlInline',
   group: 'inline',
@@ -173,7 +173,7 @@ export const HtmlInline = Node.create({
   markdownTokenizer: {
     name: 'htmlInline',
     level: 'inline',
-    // Anche le entità (`&copy;`, `&#169;`…) restano come scritte; `&lt; &gt; &amp; &quot;` le gestisce già l'editor.
+    // Entities (`&copy;`, `&#169;`...) also remain as written; `&lt; &gt; &amp; &quot;` are already handled by the editor.
     start: (src) => src.search(/<(?:!--|\/?[a-zA-Z])|&(?!(?:lt|gt|amp|quot);)#?\w+;/),
     tokenize(src) {
       const entity = /^&(?!(?:lt|gt|amp|quot);)(?:#\d{1,7}|#[xX][\da-fA-F]{1,6}|[a-zA-Z][a-zA-Z\d]{1,31});/.exec(src)

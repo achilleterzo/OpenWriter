@@ -35,6 +35,8 @@ const projectIcon = require('./project-icon.cjs')
 const { planImageMove, applyImageMove } = require('./document-images.cjs')
 const { findImages, rewriteImageDestinations } = require('./markdown-images.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { createSessionsStore } = require('./sessions-store.cjs')
+const { createSessionsWarning } = require('./sessions-warning.cjs')
 const { saveMarkdown, saveText, preserveReload } = require('./document-save.cjs')
 const { readJsonFile } = require('./json-file.cjs')
 const { createFontsStore } = require('./fonts.cjs')
@@ -478,13 +480,19 @@ async function openDocument() {
   return readDocument(chosen)
 }
 
-function sessionsFilePath() {
-  return path.join(app.getPath('userData'), 'sessions.json')
-}
-
-function readSessions() {
-  try { return JSON.parse(fsSync.readFileSync(sessionsFilePath(), 'utf8')) } catch { return {} }
-}
+let sessionsStore
+const sessionsWarning = createSessionsWarning({
+  dialog,
+  shell,
+  t,
+  dismiss: (copy) => sessionsStore.dismiss(copy),
+  pendingCopy: () => sessionsStore.pendingCopy(),
+  log: logCrash,
+  whenReady: () => app.whenReady(),
+  currentWindow,
+})
+const warnAboutSessions = sessionsWarning.warn
+sessionsStore = createSessionsStore({ file: path.join(app.getPath('userData'), 'sessions.json'), onProblem: warnAboutSessions })
 
 // Una sessione (schede aperte, bozze, vista laterale) per ogni progetto; senza progetto usa la chiave '__none__'.
 // La sessione è per finestra: la prima su un progetto usa il percorso, le altre sullo stesso progetto aggiungono il numero della loro posizione.
@@ -503,9 +511,7 @@ function moveSessions(from, to) {
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, inner]) => [rebase(key), walk(inner)]))
     return rebase(value)
   }
-  const sessions = readSessions()
-  if (!Object.keys(sessions).length) return
-  writeFileAtomic(sessionsFilePath(), JSON.stringify(walk(sessions), null, 2))
+  sessionsStore.update(walk)
 }
 
 // Diario degli arresti (crash.log nei dati dell'app): quando la finestra resta vuota senza nulla in console, qui si legge perché.
@@ -539,7 +545,7 @@ function setAsideHeavyDrafts(session) {
 }
 
 function loadSession({ startup = false } = {}) {
-  const session = readSessions()[sessionKey()] || null
+  const session = sessionsStore.load(sessionKey())
   if (!startup) return session
   let interrupted = false
   // Il segno d'avvio è della prima finestra: un'altra, aperta mentre quella lavora, lo scambierebbe per un avvio interrotto.
@@ -554,11 +560,7 @@ function loadSession({ startup = false } = {}) {
 
 function saveSession(session) {
   try { fsSync.rmSync(startupMarkerPath(), { force: true }) } catch { /* innocuo */ }
-  const sessions = readSessions()
-  sessions[sessionKey()] = session
-  fsSync.mkdirSync(app.getPath('userData'), { recursive: true })
-  // Scrittura atomica: con bozze grandi (immagini incorporate) un arresto a metà lascerebbe il file troncato e, alla riapertura, tutte le sessioni perse.
-  writeFileAtomic(sessionsFilePath(), JSON.stringify(sessions))
+  sessionsStore.save(sessionKey(), session)
   return true
 }
 
@@ -3593,6 +3595,8 @@ app.whenReady().then(async () => {
   loadLanguage()
   const first = await openWindow()
   ambient.run({ window: first, context: lastEntry.context }, buildMenu)
+  // A save during shutdown may have detected damage before the warning could be displayed.
+  sessionsWarning.warnPendingCopy().catch((error) => console.error(error.message))
   // Il ponte e il server HTTP degli agenti li serve questo processo, sempre.
   mcpBridge.start()
   if (loadPreferences()['openwriter.mcpHttp'] === 'on') startMcpHttp().catch((error) => console.error('Server MCP HTTP non avviato:', error.message))

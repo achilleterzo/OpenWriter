@@ -1,6 +1,6 @@
-# Formule e codice
+# Formulas and code
 
-In linea: $a_1 * b_2 = \frac{1}{2}$ e anche `costo = $5`.
+Inline: $a_1 * b_2 = \frac{1}{2}$ and also `cost = $5`.
 
 $$
 \sum_{i=1}^{n} x_i
@@ -10,7 +10,7 @@ $$
 $$ e = mc^2 $$
 
 ```js
-const testo = `riga ${uno}`
+const text = `line ${one}`
 
 
 if (a < b && c > d) return
@@ -18,7 +18,7 @@ if (a < b && c > d) return
 
 ````markdown
 ```js
-dentro un altro blocco
+inside another block
 ```
 ````
 
@@ -26,11 +26,11 @@ dentro un altro blocco
 ```
 ~~~
 
-    codice rientrato
+    indented code
 
-Codice con apici rovesciati: ``a ` b``, `` ` `` e ``` due `` qui ```.
+Code with backticks: ``a ` b``, `` ` `` and ``` two `` here ```.
 
-- Voce con un blocco:
+- Item with a block:
 
   ```sh
   npm test
@@ -39,7 +39,7 @@ Codice con apici rovesciati: ``a ` b``, `` ` `` e ``` due `` qui ```.
   ```
 
 - ```
-  blocco come prima cosa
+  block as the first thing
 
-  con una riga vuota
+  with a blank line
   ```

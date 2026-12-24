@@ -47,7 +47,8 @@ function createBookmarksStore({ getProjectPath, getMainPath = () => null }) {
     if (!fs.existsSync(file)) return []
     try {
       const list = JSON.parse(fs.readFileSync(file, 'utf8'))
-      return Array.isArray(list) ? list : []
+      if (!Array.isArray(list)) throw new Error()
+      return list
     } catch {
       throw new Error(t('{basename} is not valid JSON: fix it or remove it', { basename: path.basename(file) }))
     }

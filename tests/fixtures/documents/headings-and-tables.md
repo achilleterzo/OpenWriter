@@ -1,24 +1,24 @@
-# Relazione trimestrale
+# Quarterly report
 
-Sezione sottolineata
-====================
+Underlined section
+==================
 
-## Titolo con cancelletto in fondo: C \#
+## Heading with a trailing hash: C \#
 
-### Con `codice`, *corsivo* e un richiamo[^fonte]
+### With `code`, *italic* and a reference[^source]
 
-| Voce | Valore | Nota |
+| Item | Value | Note |
 |:-----|:------:|-----:|
-| Entrate | **1.200 €** | `a\|b` |
-| Scelta sì \| no | $x_1 + x_2$ | [dettagli](dettagli.md) |
-| Due righe<br>in una cella | - | # 3 |
+| Revenue | **1,200 €** | `a\|b` |
+| Choice yes \| no | $x_1 + x_2$ | [details](details.md) |
+| Two lines<br>in one cell | - | # 3 |
 | &copy; 2026 | &nbsp; | ![logo](img/logo.png) |
 
-Una riga con più celle dell'intestazione:
+A row with more cells than the header:
 
 | Formula |
 |---------|
 | $|x|$ |
-| uno | due | tre |
+| one | two | three |
 
-[^fonte]: Bilancio interno.
+[^source]: Internal balance sheet.

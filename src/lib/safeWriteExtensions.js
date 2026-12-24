@@ -2,19 +2,67 @@
  * Corrections to how tiptap writes (and reads) Markdown where the default loses or changes text:
  * opening a document and saving it must not alter what it says (tests/document-round-trip.test.cjs).
  */
-import { Node } from '@tiptap/core'
+import { Node, commands as coreCommands, createDocument } from '@tiptap/core'
 import Code from '@tiptap/extension-code'
 import CodeBlock from '@tiptap/extension-code-block'
 import { Markdown } from '@tiptap/markdown'
 import { Table } from '@tiptap/extension-table'
 import { Lexer } from 'marked'
 
-// Un BOM in testa al file, lasciato nel testo, faceva leggere il front matter come un titolo: si toglie prima di interpretare.
+const originalMarkdown = new WeakMap()
+
+// A leading BOM left in the text made the front matter read as a heading: remove it before parsing.
+// Keep the original Markdown so an unedited document is written back exactly as it was read.
 export const DocumentMarkdown = Markdown.extend({
   onBeforeCreate(event) {
     const { content } = this.editor.options
-    if (typeof content === 'string') this.editor.options.content = content.replace(/^\uFEFF/, '')
+    let source = null
+    if (typeof content === 'string') {
+      source = content.replace(/^\uFEFF/, '')
+      this.editor.options.content = source
+    }
     this.parent?.(event)
+
+    const editor = this.editor
+    const preserved = { source, doc: null }
+    originalMarkdown.set(editor, preserved)
+
+    const createDoc = editor.createDoc.bind(editor)
+    editor.createDoc = () => {
+      const doc = createDoc()
+      if (!preserved.doc) preserved.doc = doc
+      return doc
+    }
+
+    const getMarkdown = editor.getMarkdown?.bind(editor)
+    if (getMarkdown) {
+      editor.getMarkdown = () => {
+        const current = originalMarkdown.get(editor)
+        if (current?.source !== null && current?.doc && editor.state?.doc && editor.state.doc.eq(current.doc)) return current.source
+        return getMarkdown()
+      }
+    }
+  },
+  addCommands() {
+    const parentCommands = this.parent?.() ?? {}
+
+    return {
+      ...parentCommands,
+      setContent: (content, options) => (props) => {
+        if (typeof content !== 'string' || options?.contentType !== 'markdown' || !this.editor.markdown) {
+          return (parentCommands.setContent ?? coreCommands.setContent)(content, options)(props)
+        }
+        const source = content.replace(/^\uFEFF/, '')
+        const parsed = this.editor.markdown.parse(source)
+        if (props.dispatch) {
+          const parseOptions = options.parseOptions || {}
+          const errorOnInvalidContent = options.errorOnInvalidContent ?? this.editor.options.enableContentCheck
+          const expected = createDocument(parsed, this.editor.schema, parseOptions, { errorOnInvalidContent })
+          originalMarkdown.set(this.editor, { source, doc: expected })
+        }
+        return coreCommands.setContent(parsed, options)(props)
+      },
+    }
   },
 })
 
@@ -24,6 +72,7 @@ export const SafeCode = Code.extend({
     return {
       fence: { default: '`', rendered: false, parseHTML: () => '`' },
       pad: { default: '', rendered: false, parseHTML: () => '' },
+      group: { default: 0, rendered: false, parseHTML: () => 0 },
     }
   },
   parseMarkdown: (token, helpers) => {
@@ -63,7 +112,7 @@ export const SafeCodeBlock = CodeBlock.extend({
   },
 })
 
-// Nelle celle ogni `|` va protetta (anche nel codice e nelle formule), altrimenti divide la cella e il resto del testo sparisce.
+// In table cells every `|` must be protected (inside code and formulas too); otherwise it splits the cell and the rest of the text disappears.
 const markCells = (node) => {
   if (node.type === 'paragraph') return { ...node, attrs: { ...node.attrs, inCell: true } }
   return node.content ? { ...node, content: node.content.map(markCells) } : node
@@ -99,18 +148,25 @@ const markedCellCount = (line) => {
   return cells
 }
 const DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
+let tableRule = null
+const currentTable = (src) => {
+  if (!tableRule) tableRule = new Lexer({ gfm: true }).tokenizer.rules.block.table
+  return tableRule.exec(src)
+}
 
 // Keep a table raw when marked would truncate one of its rows to the header width.
 export function overflowingTable(src) {
-  const table = new Lexer({ gfm: true }).lex(src)[0]
-  if (table?.type !== 'table') return null
-  const headerCount = table.header.length
-  const lines = table.raw.replace(/\n+$/, '').split('\n')
+  const table = currentTable(src)
+  if (!table || !/[:|]/.test(table[2])) return null
+  const headerCount = markedCellCount(table[1])
+  const alignCount = table[2].replace(/^\||\| *$/g, '').split('|').length
+  if (headerCount !== alignCount) return null
+  const lines = table[0].replace(/\n+$/, '').split('\n')
   if (!lines.slice(2).some((line) => markedCellCount(line) > headerCount)) return null
   return lines.join('\n')
 }
 
-// Una tabella così resta testo, riscritto identico.
+// Such a table remains text, written back identically.
 export const RawTable = Node.create({
   name: 'rawTable',
   group: 'block',
@@ -140,8 +196,8 @@ export const RawTable = Node.create({
   renderMarkdown: (node) => (node.content || []).map((child) => child.text || '').join(''),
 })
 
-// Testo che, a inizio riga, diventerebbe titolo, elenco, linea o tabella: si protegge con `\`.
-// Su una riga che continua un paragrafo un elenco lo interrompe solo se ha del testo (e, numerato, se parte da 1).
+// Text that at the start of a line would become a heading, list, rule or table: protect it with `\`.
+// On a line continuing a paragraph, a list interrupts it only when it has text (and, if numbered, starts at 1).
 function escapeLine(line, first) {
   const indent = /^ {0,3}/.exec(line)[0]
   const rest = line.slice(indent.length)
@@ -153,7 +209,7 @@ function escapeLine(line, first) {
   return indent + rest.replace(first ? /^(\d{1,9})([.)])(?=\s|$)/ : /^(1)([.)])(?=\s+\S)/, '$1\\$2')
 }
 
-// `raw` sono i pezzi scritti così come sono (HTML in linea): le righe che cominciano al loro interno non si toccano.
+// `raw` contains pieces written as they are (inline HTML): lines starting inside them are left untouched.
 export function escapeBlockStarts(body, raw = []) {
   const spans = []
   let from = 0
@@ -172,7 +228,7 @@ export function escapeBlockStarts(body, raw = []) {
   }).join('\n')
 }
 
-// Definizioni dei link a riferimento (`[nome]: indirizzo`, anche i commenti `[//]: # (…)`): senza questo nodo sparivano dal file.
+// Reference link definitions (`[name]: address`, including comments `[//]: # (...)`): without this node they disappeared from the file.
 export const LinkDefinition = Node.create({
   name: 'linkDefinition',
   group: 'block',

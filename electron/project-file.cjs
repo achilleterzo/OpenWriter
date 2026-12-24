@@ -148,7 +148,8 @@ function createProjectFile({ getProjectPath, getMainPath = () => null }) {
   const indexFile = (place) => path.join(historyDirectory(place), 'index.json')
   const readIndex = (place) => {
     const index = readJson(indexFile(place), [])
-    return Array.isArray(index) ? index : []
+    if (!Array.isArray(index)) throw new Error(t('{basename} is not valid JSON: fix it or remove it', { basename: path.basename(indexFile(place)) }))
+    return index
   }
 
   // Altri file di istruzioni per l'assistente: i .md nella radice di .ow (oltre a context.md), in ordine alfabetico.

@@ -1786,5 +1786,11 @@
   "Permissions": "Autorisations",
   "Where the agents browse and how far the assistant can go by itself. These are the defaults for all projects; each project can choose differently in its settings.": "Où les agents naviguent et jusqu’où l’assistant peut aller de lui-même. Ce sont les valeurs par défaut de tous les projets ; chaque projet peut choisir autrement dans ses réglages.",
   "What the assistant can do in your documents and on the web. These are the defaults for all projects; each project can choose differently in its settings.": "Ce que l’assistant peut faire dans vos documents et sur le web. Ce sont les valeurs par défaut de tous les projets ; chaque projet peut choisir autrement dans ses réglages.",
-  "The assistant is off: these choices apply when you turn it on in the AI section.": "L’assistant est désactivé : ces choix s’appliquent quand vous l’activez dans la section AI."
+  "The assistant is off: these choices apply when you turn it on in the AI section.": "L’assistant est désactivé : ces choix s’appliquent quand vous l’activez dans la section AI.",
+  "The file with your open tabs and drafts is damaged": "Le fichier de vos onglets ouverts et brouillons est endommagé",
+  "Your earlier tabs and drafts could not be loaded": "Vos onglets et brouillons précédents n'ont pas pu être chargés",
+  "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter ne peut pas lire le fichier de vos onglets et brouillons",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.\nFile: {file}": "Pour conserver son contenu, le fichier n'est pas écrasé : les modifications des onglets et brouillons ne sont pas enregistrées tant qu'il est illisible. Enregistrez vos documents dans des fichiers.\nFichier : {file}",
+  "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Une copie contenant le texte de vos brouillons a été mise de côté. Vous pouvez l'ouvrir avec un éditeur de texte :\n{file}",
+  "Show the file": "Afficher le fichier"
 }

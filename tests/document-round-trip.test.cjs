@@ -15,6 +15,14 @@ async function roundTrip(markdown) {
   return written
 }
 
+async function serializeMarkdown(markdown) {
+  const [{ Editor }, { documentExtensions }] = await load()
+  const editor = new Editor({ element: null, extensions: documentExtensions(), content: markdown, contentType: 'markdown' })
+  const written = editor.markdown.serialize(editor.getJSON())
+  editor.destroy()
+  return written
+}
+
 /*
  * What a reader of the file sees: its HTML as a Markdown reader renders it, without the
  * differences that are only a way of writing (`*` or `-` for a list, padding of a table,
@@ -61,6 +69,10 @@ const folder = path.join(__dirname, 'fixtures', 'documents')
 for (const name of fs.readdirSync(folder).filter((file) => file.endsWith('.md'))) {
   const original = fs.readFileSync(path.join(folder, name), 'utf8').replace(/\r\n/g, '\n')
 
+  test(`first save keeps ${name} exactly as written`, async () => {
+    assert.equal(await roundTrip(original), original)
+  })
+
   test(`open and save keeps what ${name} says`, async () => {
     const written = await roundTrip(original)
     assert.equal(await seen(written), await seen(original))
@@ -106,7 +118,7 @@ const exact = {
   'inline code keeps asymmetric edge spaces': ['`  a` and `a  `', '`  a` and `a  `'],
   'inline code made only of spaces stays code': ['`  ` and ` `', '`  ` and ` `'],
   'inline code keeps tab padding inside the span': ['`\ta\t`', '`\ta\t`'],
-  'inline code with one padding space keeps its content': ['` a `', '`a`'],
+  'inline code with one padding space keeps its content': ['` a `', '` a `'],
 }
 
 test('text that starts like a block is escaped before it is written', async () => {
@@ -148,9 +160,64 @@ test('open and save keeps inline code spaces inside table cells', async () => {
 test('open and save keeps hard breaks in multiline headings', async () => {
   for (const input of ['title  \nnext\n====', 'title   \nnext\n====', 'title\\\nnext\n====']) {
     const written = await roundTrip(input)
-    assert.ok(written.includes('<br>'), written)
+    assert.equal(written, input)
+    assert.ok((await serializeMarkdown(input)).includes('<br>'), input)
     assert.equal(await seen(written), await seen(input))
     assert.equal(await roundTrip(written), written)
+  }
+})
+
+test('setContent keeps the new Markdown source unchanged until edited', async () => {
+  const [{ Editor }, { documentExtensions }] = await load()
+  const editor = new Editor({ element: null, extensions: documentExtensions(), content: '# Old\n\n- item\n', contentType: 'markdown' })
+  const next = '# New\n\n1. first\n\n| a |\n|---|\n| b   |\n'
+  editor.commands.setContent(next, { contentType: 'markdown', emitUpdate: false })
+  assert.equal(editor.getMarkdown(), next)
+  editor.destroy()
+})
+
+test('insertContent and insertContentAt keep Markdown command support', async () => {
+  const [{ Editor }, { documentExtensions }] = await load()
+  const first = new Editor({ element: null, extensions: documentExtensions(), content: 'Start\n', contentType: 'markdown' })
+  assert.equal(first.commands.insertContent('**bold** text', { contentType: 'markdown' }), true)
+  assert.equal(first.getMarkdown(), '**bold** text\n\nStart')
+  first.destroy()
+
+  const second = new Editor({ element: null, extensions: documentExtensions(), content: 'Start\n', contentType: 'markdown' })
+  const end = second.state.doc.content.size - 1
+  assert.equal(second.commands.insertContentAt(end, ' [link](https://example.com)', { contentType: 'markdown' }), true)
+  assert.equal(second.getMarkdown(), 'Start\n\n [link](https://example.com)')
+  second.destroy()
+})
+
+test('round trip keeps boundaries between adjacent linked inline code spans', async () => {
+  for (const input of [
+    '[`x`](url)[`y`](other)',
+    '[`x`](url)`plain`',
+    '`plain`[`x`](url)',
+    '[`x`](url) [`y`](other)',
+  ]) {
+    assert.equal(await roundTrip(input), input)
+    assert.equal(await serializeMarkdown(input), input)
+  }
+})
+
+test('open and save accepts every private-use character and sentinel-like text', async () => {
+  const privateUse = Array.from({ length: 0x1900 }, (_, index) => String.fromCharCode(0xE000 + index)).join('')
+  for (const input of [privateUse, '\uE00020; and \uE000s; and `  a  `']) {
+    assert.equal(await roundTrip(input), input)
+    assert.equal(await serializeMarkdown(input), input)
+  }
+})
+
+test('repeated tables open and save unchanged without slowing down', async () => {
+  for (const count of [200, 400]) {
+    const input = '| a |\n|---|\n| b |\n\n'.repeat(count)
+    const started = performance.now()
+    const written = await roundTrip(input)
+    const elapsed = performance.now() - started
+    assert.equal(written, input)
+    assert.ok(elapsed < 1500, `opening and saving ${count} tables took ${elapsed.toFixed(0)} ms`)
   }
 })
 

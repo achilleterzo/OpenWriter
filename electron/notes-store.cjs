@@ -51,7 +51,8 @@ function createNotesStore({ getProjectPath, getMainPath = () => null }) {
     if (!fs.existsSync(file)) return []
     try {
       const notes = JSON.parse(fs.readFileSync(file, 'utf8'))
-      return Array.isArray(notes) ? notes : []
+      if (!Array.isArray(notes)) throw new Error()
+      return notes
     } catch {
       throw new Error(t('{basename} is not valid JSON: fix it or remove it', { basename: path.basename(file) }))
     }

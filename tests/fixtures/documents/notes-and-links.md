@@ -1,28 +1,28 @@
 ---
-title: Appunti di lettura
-tags: [libri, note]
+title: Reading notes
+tags: [books, notes]
 ---
 
-# Note a piè di pagina
+# Footnotes
 
-Il primo passo[^1] e il secondo[^lunga]. Il prezzo è di $5, non $10.
+The first step[^1] and the second[^long]. The price is $5, not $10.
 
-[^1]: Vedi il capitolo 2.
-[^lunga]: Una nota su più righe
-    che continua rientrata.
+[^1]: See chapter 2.
+[^long]: A note over several lines
+    that continues indented.
 
-    E con un secondo paragrafo.
+    And with a second paragraph.
 
-Un [link a riferimento][guida], un <https://example.org/a_b> e un indirizzo scritto a mano: https://example.org/?a=1&b=2.
+A [reference link][guide], an <https://example.org/a_b> and a hand-written address: https://example.org/?a=1&b=2.
 
-[guida]: https://example.org/guida "La guida"
-[mai-usato]: https://example.org/archivio
-[//]: # (promemoria per chi scrive)
+[guide]: https://example.org/guide "The guide"
+[unused]: https://example.org/archive
+[//]: # (reminder for the writer)
 
 > [!WARNING]
-> Controllare le date.
+> Check the dates.
 
-> Citazione
-> su due righe.
+> Quote
+> over two lines.
 >
-> > Citazione annidata.
+> > Nested quote.

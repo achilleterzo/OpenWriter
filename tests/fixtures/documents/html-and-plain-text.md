@@ -1,62 +1,62 @@
-# HTML e testo comune
+# HTML and plain text
 
-<div class="riquadro">
-  <p>Un blocco <b>HTML</b>.</p>
+<div class="box">
+  <p>An <b>HTML</b> block.</p>
 </div>
 
 <!--
-Commento su più righe
+Multiline comment
 
-con una riga vuota.
+with a blank line.
 -->
 
-Acqua H<sub>2</sub>O, tasto <kbd>Ctrl</kbd>, testo <span style="color:red">rosso</span><br>e a capo.
+Water H<sub>2</sub>O, key <kbd>Ctrl</kbd>, text <span style="color:red">red</span><br>and new line.
 
 <details>
-<summary>Dettagli</summary>
+<summary>Details</summary>
 
-Testo **dentro** i dettagli.
+Text **inside** the details.
 
 </details>
 
-<a id="ancora"></a>
+<a id="anchor"></a>
 
 <div align="center">
 
-Testo centrato
+Centered text
 
 </div>
 
-Simboli: &copy; &euro; &#169; &#xA9; &hellip; &amp; &lt;tag&gt; a<b AT&T.
+Symbols: &copy; &euro; &#169; &#xA9; &hellip; &amp; &lt;tag&gt; a<b AT&T.
 
-\# questo non è un titolo
+\# this is not a heading
 
-\- questo non è un elenco
+\- this is not a list
 
-1998\. L'anno non è un numero di elenco.
+1998\. The year is not a list number.
 
-\+ nemmeno questo
+\+ not this either
 
-una riga
+one line
 \---
-e un'altra
+and another
 \===
 
-- [ ] da fare
-- [x] fatto
+- [ ] to do
+- [x] done
 
-1. uno
-2. due
-   - annidato
+1. one
+2. two
+   - nested
 
-* asterisco
-* più
+* asterisk
+* more
 
-Testo __forte__ e _inclinato_, snake_case_name, 2*3*4.
+Text __strong__ and _italic_, snake_case_name, 2*3*4.
 
-Riga con due spazi  
-e poi a capo.
+Line with two spaces  
+and then a new line.
 
 ***
 
-Fine.
+End.
