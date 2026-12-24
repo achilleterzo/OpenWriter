@@ -10,8 +10,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 0
+    state: todo
+    rounds: 1
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKKR8ETXGB7N2CFF773NNF0
@@ -76,6 +76,195 @@ stages:
           Conviene un lavoro a parte.
         findings: []
         blocking: []
+      tests:
+        commit: 198d9d8cca45f40c07a3ca21008a72ded75de351
+        by: achilleterzo/desktop-t0vidmr/1
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho confrontato i nuovi test con il codice. **I test non si sono potuti
+          eseguire** (il comando richiedeva un'approvazione), quindi non ho
+          rotto niente per prova: le conclusioni vengono dalla lettura.
+
+
+          Due buchi gravi:
+
+
+          - la cancellazione di una versione non è provata;
+
+          - il test sul limite di 100 versioni passerebbe anche scartando la
+          copia sbagliata.
+
+
+          Quattro problemi medi riguardano il limite con sole versioni manuali,
+          le modifiche fatte da fuori, lo spostamento dei file e i file
+          troncati. Il rifiuto di un file che contiene `{}` al posto di un
+          elenco invece è provato.
+        findings:
+          - severity: high
+            title: La cancellazione di una versione non è provata da nessun test
+            where: electron/project-file.cjs:392
+            exploit: >-
+              La richiesta nomina `deleteVersion` (cancella una versione dalla
+              cronologia), ma **nessun test la chiama**.
+
+
+              Potrebbe cancellare tutta la cronologia, lasciare su disco il
+              testo cancellato o rispondere `true` per una versione che non
+              esiste, e ogni test passerebbe.
+
+
+              Visto cercando il nome in `tests/`: non compare. I test non si
+              sono potuti eseguire.
+            fix: "Add a test: add two versions, delete one, assert the other is still listed
+              and readable and the deleted .md file is gone; deleting an unknown
+              id returns false and changes nothing; deleting the last version
+              removes the history directory."
+          - severity: high
+            title: Il test sul limite di 100 versioni passa anche se si scarta la versione
+              sbagliata
+            where: tests/project-annotations-history.test.cjs:28
+            exploit: >-
+              Il test salva 99 versioni automatiche, una manuale e un'altra
+              automatica, poi controlla solo **quante** restano e che ci sia la
+              manuale.
+
+
+              Due guasti in `addVersion` passerebbero, a leggere il codice (riga
+              371 di `electron/project-file.cjs`):
+
+
+              - scartare l'automatica **più recente**, cioè la copia appena
+              salvata, invece della più vecchia: restano 100 versioni, 99
+              automatiche e la manuale;
+
+              - scartare sempre la più vecchia, **anche se manuale**: la manuale
+              del test è la penultima, quindi non è mai a rischio.
+
+
+              I test non si sono potuti eseguire: è dedotto leggendo.
+            fix: Make the manual version the oldest one, then exceed the limit with auto
+              versions. Assert the manual survives, the first auto id is gone
+              (and its .md file removed), and the second auto and the last added
+              id are still there.
+          - severity: medium
+            title: Non è provato cosa succede quando le 100 versioni sono tutte manuali
+            where: electron/project-file.cjs:372
+            exploit: >-
+              Se non ci sono versioni automatiche si deve scartare la manuale
+              più vecchia. Nessun test arriva a questo caso.
+
+
+              Togliendo quel ripiego (`position === -1 ? 0 : position`),
+              verrebbe scartata **l'ultima appena salvata** senza che un test se
+              ne accorga.
+            fix: Add 101 labelled versions; assert the first is gone and the 101st is listed
+              and readable.
+          - severity: medium
+            title: Il test sulle copie dei file cambiati da fuori non cambia nessun file da
+              fuori
+            where: tests/project-annotations-history.test.cjs:44
+            exploit: >-
+              Il test passa a `addVersion` due testi diversi: prova solo che un
+              testo uguale all'ultimo non viene ripetuto. Il documento su disco
+              non viene mai modificato.
+
+
+              La richiesta chiede che quelle copie **non vengano scartate troppo
+              presto**: con due versioni il limite non è mai in gioco, quindi il
+              test non dice nulla su questo.
+            fix: Reproduce the real flow (app saves, file changes on disk, next save) and go
+              past 100 versions, asserting which copies remain; or rename the
+              test to what it checks and state what 'copies of externally
+              changed files' refers to.
+          - severity: medium
+            title: Nello spostamento dei file non è provato il rifiuto di sovrascrivere né
+              il cambio di progetto
+            where: tests/project-annotations-history.test.cjs:60
+            exploit: >-
+              Si prova solo la rinomina di un file verso un nome libero, nello
+              stesso progetto.
+
+
+              Mancano:
+
+
+              - la destinazione che ha **già** note o segnalibri: togliendo il
+              controllo `!fs.existsSync(destination)` in `notes-store.cjs` o
+              `bookmarks-store.cjs`, quelli esistenti verrebbero sovrascritti
+              senza che un test fallisca;
+
+              - lo spostamento di una cartella;
+
+              - lo spostamento in un sotto-progetto, con un'altra cartella
+              `.ow`.
+            fix: "Add cases: destination already annotated (move returns false, both files
+              intact); folder rename; move into a sub-project that has its own
+              .ow."
+          - severity: medium
+            title: Un indice della cronologia illeggibile non è provato
+            where: tests/project-annotations-history.test.cjs:83
+            exploit: >-
+              Il file rovinato del test è sempre `{}`, che è JSON valido. Un
+              file **troncato** (per esempio `[{`) non è provato.
+
+
+              Se `readJson` (riga 90 di `electron/project-file.cjs`) restituisse
+              il valore di ripiego invece di fermarsi, la cronologia
+              risulterebbe vuota e il salvataggio successivo riscriverebbe
+              l'indice: tutti i test passerebbero.
+
+
+              Inoltre si fa solo la lettura, che non scrive mai: il controllo
+              «senza cancellare dati» non mette alla prova `addVersion`,
+              l'aggiunta di note o di segnalibri.
+            fix: "Also write truncated JSON, then call addVersion, deleteVersion, notes.add
+              and bookmarks.add: each must throw and leave the file
+              byte-for-byte unchanged."
+        blocking:
+          - La cancellazione di una versione non è provata da nessun test
+          - Il test sul limite di 100 versioni passa anche se si scarta la
+            versione sbagliata
+    returned: changes
+    findings: >-
+      La cancellazione di una versione non è provata da nessun test (high),
+      electron/project-file.cjs:392: La richiesta nomina `deleteVersion`
+      (cancella una versione dalla cronologia), ma **nessun test la chiama**.
+
+
+      Potrebbe cancellare tutta la cronologia, lasciare su disco il testo
+      cancellato o rispondere `true` per una versione che non esiste, e ogni
+      test passerebbe.
+
+
+      Visto cercando il nome in `tests/`: non compare. I test non si sono potuti
+      eseguire. Fix: Add a test: add two versions, delete one, assert the other
+      is still listed and readable and the deleted .md file is gone; deleting an
+      unknown id returns false and changes nothing; deleting the last version
+      removes the history directory.
+
+      Il test sul limite di 100 versioni passa anche se si scarta la versione
+      sbagliata (high), tests/project-annotations-history.test.cjs:28: Il test
+      salva 99 versioni automatiche, una manuale e un'altra automatica, poi
+      controlla solo **quante** restano e che ci sia la manuale.
+
+
+      Due guasti in `addVersion` passerebbero, a leggere il codice (riga 371 di
+      `electron/project-file.cjs`):
+
+
+      - scartare l'automatica **più recente**, cioè la copia appena salvata,
+      invece della più vecchia: restano 100 versioni, 99 automatiche e la
+      manuale;
+
+      - scartare sempre la più vecchia, **anche se manuale**: la manuale del
+      test è la penultima, quindi non è mai a rischio.
+
+
+      I test non si sono potuti eseguire: è dedotto leggendo. Fix: Make the
+      manual version the oldest one, then exceed the limit with auto versions.
+      Assert the manual survives, the first auto id is gone (and its .md file
+      removed), and the second auto and the last added id are still there.
 areas:
   - area: tests
     source: paths
