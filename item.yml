@@ -10,7 +10,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: todo
     rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -282,6 +282,9 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
+    returned: merge
+    findings: "the change conflicts with main: docs/SPEC.md; update it on the
+      current base"
 areas:
   - area: tests
     source: paths
