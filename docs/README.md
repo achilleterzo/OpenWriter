@@ -193,6 +193,7 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
   - [semantic-embedder-worker.cjs.md](reference/electron/semantic-embedder-worker.cjs.md) ([semantic-embedder-worker.cjs](../electron/semantic-embedder-worker.cjs)) — Thread that runs the embedding model
   - [semantic-embedder.cjs.md](reference/electron/semantic-embedder.cjs.md) ([semantic-embedder.cjs](../electron/semantic-embedder.cjs)) — Turns texts into embedding vectors (WebAssembly)
   - [sessions-store.cjs.md](reference/electron/sessions-store.cjs.md) ([sessions-store.cjs](../electron/sessions-store.cjs)) — Open tabs and drafts on disk; a damaged file is set aside, never overwritten
+  - [sessions-warning.cjs.md](reference/electron/sessions-warning.cjs.md) ([sessions-warning.cjs](../electron/sessions-warning.cjs)) — Native warnings for damaged or unreadable session files
   - [memory-store.cjs.md](reference/electron/memory-store.cjs.md) ([memory-store.cjs](../electron/memory-store.cjs)) — Project memory entries and file references
   - [skills-store.cjs.md](reference/electron/skills-store.cjs.md) ([skills-store.cjs](../electron/skills-store.cjs)) — Writing skills: global and project libraries
   - [project-tools.cjs.md](reference/electron/project-tools.cjs.md) ([project-tools.cjs](../electron/project-tools.cjs)) — File tools for the assistant (listing, reading, creating; the search lives in `project-search.cjs`)
