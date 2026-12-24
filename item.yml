@@ -32,6 +32,9 @@ stages:
         session: 01MAM1CRRZEQ4Z7VSRVZFAFAWZ
         party: achilleterzo
         model: ollama/deepseek-v4.1-flash:1214-cloud
+    branch: feedndev/4mck1gvx-implement
+    base: 17dc699d92581dfc8221d822292645acd57b2921
+    commit: 8ff85ed822d3061bd0105beedc787cce16c67a33
     delivery:
       in-short: "Aprendo e salvando un documento, l'editor ora conserva anche gli
         spazi dentro il codice in linea, i paragrafi che contengono solo uno
@@ -102,21 +105,37 @@ stages:
         passes 43 tests; npm run test:unit passes 527 tests with 2 skipped and 0
         failures; npm run lint, npm run build and npm ci --dry-run pass."
     classified:
-      commit: 347b790edbbffd0ad98cb1a8e5e8b12569dde29a
+      commit: 8ff85ed822d3061bd0105beedc787cce16c67a33
       areas:
+        - integrity
         - dependencies
+        - system-access
         - personal-data
         - security
         - performance
         - code
         - tests
-      reasons: "dependencies: src/lib/safeWriteExtensions.js imports
-        @tiptap/extension-code-block directly, which package.json does not
-        declare (no manifest or lock file is changed), so the project now relies
-        on a new direct package"
+      reasons: integrity — tests/document-round-trip.test.cjs adds a 500 ms pass limit
+        for a 2,000-column table. dependencies — package.json and
+        package-lock.json add @tiptap/extension-code-block as a direct
+        dependency. system-access — tests/document-round-trip.test.cjs lists and
+        reads Markdown fixtures from disk using Node fs. personal-data —
+        src/lib/markExtensions.js changes how users’ documents are saved to
+        preserve code whitespace and nonbreaking spaces. security —
+        src/lib/rawMarkdownExtensions.js changes how document input containing
+        HTML entities is parsed for display and saved. performance —
+        src/lib/markExtensions.js scans the full document and copies its nodes
+        during serialization. code — src/lib/documentSchema.js centralizes
+        editor extensions shared by DocumentPane.jsx and the tests. tests —
+        tests/document-round-trip.test.cjs checks that opening and saving
+        preserves content and a second save gives identical Markdown. Ordinary —
+        src/lib/safeWriteExtensions.js changes how the editor reads and writes
+        Markdown as requested. The change can be revised without an irreversible
+        conversion of existing files, new personal data collection, a payment or
+        a release.
       important: false
-      by: achilleterzo/desktop-t0vidmr/1
-      model: anthropic/claude-sonnet-5-6
+      by: achilleterzo/desktop-t0vidmr/2
+      model: openai/default
     checks:
       security:
         commit: dfeda480037e3da25bbfb6f61ea817322b920342
@@ -396,9 +415,6 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    branch: feedndev/4mck1gvx-implement
-    base: 17dc699d92581dfc8221d822292645acd57b2921
-    commit: 8ff85ed822d3061bd0105beedc787cce16c67a33
 areas:
   - area: tests
     source: paths
@@ -411,6 +427,10 @@ areas:
   - area: dependencies
     source: classifier
   - area: personal-data
+    source: classifier
+  - area: integrity
+    source: classifier
+  - area: system-access
     source: classifier
 links: []
 questions: []
