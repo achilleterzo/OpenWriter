@@ -17,9 +17,8 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 3
-    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJSESSE8E6DB5ZH62QC12V
@@ -41,70 +40,52 @@ stages:
         session: 01MAKSWXM6SK146RR7H3NWJPSW
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
-    branch: feedndev/k36c6fva-implement
-    base: ad777f30e8d0237b596b8f49326fd16fcd6e2bf1
-    commit: 9f319359adff7d2d205a7d486214c01848adca2e
-    findings: >-
-      electron/main.cjs:2901: with mustKeepPrevious false, keep calls
-      projectFile.addVersion, which returns null without throwing when there is
-      no main project; an unknown-base overwrite (first Save onto an existing
-      file, draft without synced, conversion) loses the outside text silently.
-
-      electron/document-write.cjs:36: a non-ENOENT read error (EBUSY, EACCES) is
-      only logged and the file is overwritten even with mustKeepPrevious;
-      'required &&' is dead code.
-
-      src/components/BrowserPane.jsx:259: { backupFailed } makes saved.split
-      throw; no backup warning.
-
-      src/App.jsx:1576: conversion save ignores backupFailed and calls markSaved
-      with an undefined path.
-
-      src/App.jsx:664: on a clean tab a failed preserve still replaces the
-      editor content but keeps old content/synced.
-
-      src/App.jsx:654: documents held by another window (onSaved) get its
-      ordinary saves stored as outside versions, and may warn 'file was not
-      changed' with no save.
-
-      electron/text-file.cjs:100: an existing non-UTF-8 file makes Save/Save As
-      fail with NOT_TEXT instead of the backup warning.
-
-      tests/: no test uses the real history; add ones with autoVersions off
-      (text found in history), no main project, read failure, and the
-      backupFailed result reaching the caller (main.cjs/App.jsx wiring is
-      untested).
+      - instance: achilleterzo/desktop-t0vidmr/2
+        session: 01MAKV87BA71A0JXGBCHT1SCT1
+        party: achilleterzo
+        model: openai/default
     delivery:
-      in-short: Quando un altro programma modifica un documento aperto nell'app, la
-        sua versione viene sempre messa da parte prima di sovrascriverla, anche
-        con le versioni automatiche spente. Se la copia non riesce, il file
-        resta com'è e la persona vede un avviso. Questa consegna riallinea il
-        lavoro all'ultima versione principale del progetto, senza cambiare il
-        comportamento già proposto.
+      in-short: Quando un altro programma cambia un documento, il testo esterno si
+        ritrova nella cronologia anche con le versioni automatiche spente. Se la
+        copia fallisce, compare un avviso e il file resta intatto. Per
+        sostituire un file fuori dal progetto aperto serve la cronologia del
+        progetto principale.
       done: >-
-        Ho risolto il conflitto con il ramo principale `main`: era solo sulla
-        riga che carica il modulo di conservazione in `electron/main.cjs`, che
-        ho tenuto.
+        Il programma conserva il testo prima di mostrarlo per la revisione o
+        sostituirlo, anche se manca una versione di confronto. La copia ha la
+        priorità delle versioni manuali quando la cronologia è piena.
 
 
-        Sul codice unito, controllo dello stile e dei tipi e build passano. Dei
-        474 test, 472 passano, 2 sono saltati e nessuno fallisce.
+        - La protezione copre Markdown, il lettore di testo, Salva con nome, gli
+        articoli del browser e le conversioni. Un errore di lettura o di copia
+        interrompe il salvataggio e mostra un avviso.
 
+        - Se la copia fallisce durante la rilettura, la scheda conserva il testo
+        e la base di confronto. Le schede in sola lettura seguono i salvataggi
+        delle altre finestre senza creare copie esterne.
 
-        La funzione resta quella già descritta: la copia del testo esterno è
-        obbligatoria, anche senza versioni automatiche, e la scelta è scritta in
-        `docs/adr` (le decisioni del progetto), nel documento 0009.
+        - Aggiornati la guida, la specifica e la decisione 0009 sulla
+        conservazione del testo esterno in docs/adr.
       verify: >-
-        Lanciare `npm ci`, poi `npm run lint` e `npm test`.
+        Eseguire npm test e npm run lint. Su Windows sono passate 484 prove, la
+        compilazione e i controlli statici. Le prove in
+        tests/document-save.test.cjs riaprono il testo dalla cronologia reale,
+        anche al limite delle 100 versioni, e simulano errori di lettura e
+        scrittura.
 
 
-        Per le prove specifiche: `tests/document-write.test.cjs` e
-        `tests/text-file.test.cjs`.
-      not-done: "Non ho provato l'app a mano: le verifiche sono solo quelle
-        automatiche, eseguite su Windows."
-      note: The only conflict was the require of preserve-before-replace.cjs in
-        electron/main.cjs; the line is kept. Dependencies were reinstalled with
-        npm ci because main changed the lockfile; this item adds none.
+        Per una verifica visiva, spegnere le versioni automatiche, modificare da
+        fuori un documento aperto e cercare la copia prima di decidere quali
+        modifiche accettare. Provare Salva con nome su un file di prova non
+        leggibile come testo UTF-8. Deve comparire un avviso e il file deve
+        restare intatto.
+      not-done: La verifica dell’avviso usa prove automatiche sul risultato ricevuto e
+        sul collegamento dei comandi all’interfaccia. La finestra Electron non è
+        stata provata a mano. Due prove della ricerca semantica sono state
+        saltate perché manca il modello locale. I controlli sono stati eseguiti
+        su Windows.
+      note: La proposta è destinata a dev come richiesto. Per un file senza cronologia
+        disponibile resta possibile salvare con un nome nuovo.
     classified:
       commit: 9f319359adff7d2d205a7d486214c01848adca2e
       areas:
@@ -389,6 +370,9 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
+    branch: feedndev/k36c6fva-implement
+    base: 7ecc42102edf42011fbf9f76a711afaa3d40a6af
+    commit: bfb195df2261e17e269f5dc7933551f8dd756b9d
 areas:
   - area: tests
     source: paths
@@ -444,16 +428,16 @@ questions:
     answer: "1) Far ripartire questo lavoro da dev e proporre le modifiche verso
       dev: il lavoro si fa subito, senza portare nulla di nuovo in main."
     answeredBy: achilleterzo
-createdBy: achilleterzo
-board: []
-level: task
 decisions:
   - id: 01MAKW2D964Z9D9PVS88TVT0B7
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/2
     choice: La copia di una modifica esterna ha la stessa priorità delle versioni
       manuali. Per un file fuori dal progetto aperto serve la cronologia del
       progetto principale oppure un nome nuovo.
     why: Con la cronologia piena una copia automatica poteva sparire al salvataggio
       successivo. Usare la cronologia del progetto evita di spargere altre copie
       dei testi personali in cartelle diverse.
-    stage: implement
-    by: achilleterzo/desktop-t0vidmr/2
+createdBy: achilleterzo
+board: []
+level: task
