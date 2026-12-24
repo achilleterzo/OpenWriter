@@ -54,6 +54,9 @@ questions:
       Proposal: La 1: imposta `dev` come ramo di partenza di questo lavoro (e
       degli altri scritti su `dev`) e riassegnalo.
     blocked: true
+    answer: "1) Far ripartire questo lavoro da dev e proporre le modifiche verso
+      dev: il lavoro si fa subito, senza portare nulla di nuovo in main."
+    answeredBy: achilleterzo
 createdBy: achilleterzo
 board: []
 level: task
