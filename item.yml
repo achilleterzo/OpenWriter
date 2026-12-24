@@ -9,17 +9,76 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 0
-    workers: []
-areas: []
+    workers:
+      - instance: achilleterzo/desktop-t0vidmr/2
+        session: 01MAKJCT4DTTDVB33QVDECY496
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+    delivery:
+      in-short: "OpenWriter salva in un unico file le schede aperte e i testi non
+        ancora salvati. Se quel file si rovinava, l'app ripartiva vuota e al
+        primo salvataggio cancellava tutto: ora ne mette da parte una copia e
+        avvisa la persona. Prima di approvare, considera che le bozze non si
+        riaprono da sole (vanno copiate dal file messo da parte) e che l'avviso
+        a schermo non è stato provato nell'app avviata."
+      done: >-
+        Un file delle schede e delle bozze **rovinato** viene messo da parte
+        accanto all'originale, con la data nel nome, e non viene mai
+        sovrascritto.
+
+
+        Un avviso dice dov'è la copia e ha un pulsante per mostrarla. Se non si
+        fa in tempo a leggerlo (l'app si sta chiudendo), ricompare al prossimo
+        avvio.
+
+
+        Se il file c'è ma **non si riesce a leggere** (per esempio perché un
+        altro programma lo tiene occupato), l'app non lo sovrascrive e lo dice.
+
+
+        Testi dell'avviso in italiano, tedesco, spagnolo, francese e portoghese;
+        documentazione aggiornata. Le prove nuove mostrano che il testo della
+        bozza resta recuperabile dopo i salvataggi successivi.
+      verify: >-
+        Con `npm run test:unit` le prove passano (le nuove sono in
+        `tests/sessions-store.test.cjs`).
+
+
+        A mano: chiudi l'app, taglia a metà il file `sessions.json` nella
+        cartella dei dati dell'app e riaprila. Deve comparire l'avviso, e
+        accanto deve esserci `sessions.damaged-<data>.json` con il testo della
+        bozza.
+      not-done: >-
+        Le bozze non vengono riaperte automaticamente dal file rovinato: il
+        testo è nella copia, nel formato grezzo del file (leggibile con un
+        editor di testo).
+
+
+        L'avviso non è stato provato nell'app avviata: nessuna prova automatica
+        copre la finestra di avviso.
+      note: "The logic moved from electron/main.cjs into electron/sessions-store.cjs
+        so it can be tested without Electron. npm run test:unit: 357 passed, 0
+        failed, 2 skipped; npm run build and npm run lint pass (after npm ci,
+        which the worktree needed). The item cites docs that the profile lists
+        (docs/SPEC.md, docs/architecture/) but that do not exist in this
+        repository, so none were updated. The MCP server still reads
+        sessions.json read-only and is unchanged."
+    branch: feedndev/vgdmq03x-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: b02b4dfa2134b14db6fe61e0221fcad4f9ea0f35
+areas:
+  - area: tests
+    source: paths
+  - area: dependencies
+    source: paths
 links: []
 questions: []
-createdBy: achilleterzo
-board: []
-level: task
 decisions:
   - id: 01MAKKGK798JQT3DHH2KNHM0MR
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/2
     choice: A damaged sessions file is renamed next to the original as
       sessions.damaged-<date>.json, the app starts with empty tabs and shows a
       warning with a button that reveals the copy; an unreadable file is never
@@ -29,5 +88,6 @@ decisions:
       drafts.
     instead: Reopen drafts automatically from the damaged file; extract each draft
       into a separate Markdown file; block startup until the person decides.
-    stage: implement
-    by: achilleterzo/desktop-t0vidmr/2
+createdBy: achilleterzo
+board: []
+level: task
