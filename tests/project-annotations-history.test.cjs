@@ -5,7 +5,7 @@ const path = require('node:path')
 const test = require('node:test')
 
 const { createProjectFile } = require('../electron/project-file.cjs')
-const { diskConflict, writeDocument } = require('../electron/document-write.cjs')
+const { saveMarkdown } = require('../electron/document-save.cjs')
 const { createNotesStore } = require('../electron/notes-store.cjs')
 const { createBookmarksStore } = require('../electron/bookmarks-store.cjs')
 
@@ -26,11 +26,11 @@ function projectFixture() {
   }
 }
 
-test('mantiene 100 versioni, conserva la manuale più vecchia e scarta la prima automatica', () => {
+test('keeps 100 versions, preserving the oldest manual one and discarding the first automatic one', () => {
   const fixture = projectFixture()
   try {
     const { projectFile, document } = fixture
-    const manual = projectFile.addVersion(document, 'manuale', { label: 'Punto importante' })
+    const manual = projectFile.addVersion(document, 'manual', { label: 'Important point' })
     const firstAuto = projectFile.addVersion(document, 'auto-0', { auto: true })
     const secondAuto = projectFile.addVersion(document, 'auto-1', { auto: true })
     for (let index = 2; index < 99; index += 1) projectFile.addVersion(document, `auto-${index}`, { auto: true })
@@ -39,7 +39,7 @@ test('mantiene 100 versioni, conserva la manuale più vecchia e scarta la prima 
     const versions = projectFile.listVersions(document).versions
     assert.equal(versions.length, 100)
     assert.ok(versions.some((version) => version.id === manual))
-    assert.equal(projectFile.getVersion(document, manual), 'manuale')
+    assert.equal(projectFile.getVersion(document, manual), 'manual')
     assert.equal(versions.filter((version) => version.auto).length, 99)
     assert.equal(versions.some((version) => version.id === firstAuto), false)
     assert.equal(projectFile.getVersion(document, secondAuto), 'auto-1')
@@ -48,17 +48,17 @@ test('mantiene 100 versioni, conserva la manuale più vecchia e scarta la prima 
   } finally { fixture.cleanup() }
 })
 
-test('cancella una versione senza toccare le altre e rimuove la cronologia vuota', () => {
+test('deletes one version without touching the others and removes an empty history', () => {
   const fixture = projectFixture()
   try {
     const { projectFile, document, root } = fixture
-    const first = projectFile.addVersion(document, 'prima')
-    const second = projectFile.addVersion(document, 'seconda')
+    const first = projectFile.addVersion(document, 'first')
+    const second = projectFile.addVersion(document, 'second')
     const historyDirectory = path.join(root, '.ow', 'history', 'chapters', 'intro.md')
 
     assert.equal(projectFile.deleteVersion(document, first), true)
     assert.deepEqual(projectFile.listVersions(document).versions.map((version) => version.id), [second])
-    assert.equal(projectFile.getVersion(document, second), 'seconda')
+    assert.equal(projectFile.getVersion(document, second), 'second')
     assert.equal(fs.existsSync(path.join(historyDirectory, `${first}.md`)), false)
     assert.equal(projectFile.deleteVersion(document, 'missing-version'), false)
     assert.deepEqual(projectFile.listVersions(document).versions.map((version) => version.id), [second])
@@ -73,15 +73,15 @@ test('skips consecutive automatic versions with identical text', () => {
   const fixture = projectFixture()
   try {
     const { projectFile, document } = fixture
-    const first = projectFile.addVersion(document, 'prima', { auto: true })
-    const second = projectFile.addVersion(document, 'prima', { auto: true })
+    const first = projectFile.addVersion(document, 'first', { auto: true })
+    const second = projectFile.addVersion(document, 'first', { auto: true })
     assert.ok(first)
     assert.equal(second, null)
     assert.deepEqual(projectFile.listVersions(document).versions.map(({ id }) => id), [first])
   } finally { fixture.cleanup() }
 })
 
-test('keeps the external text after saving local edits into a full automatic history', () => {
+test('keeps the outside text through later saves into a full automatic history', () => {
   const fixture = projectFixture()
   try {
     const { projectFile, document } = fixture
@@ -89,41 +89,46 @@ test('keeps the external text after saving local edits into a full automatic his
     for (let index = 0; index < 99; index += 1) projectFile.addVersion(document, String(index), { auto: true })
     projectFile.addVersion(document, base, { auto: true })
 
-    const external = '# Outside edit\n'
+    const outside = '# Outside edit\n'
     const local = '# Editor text\n'
-    fs.writeFileSync(document, external)
-    const conflict = diskConflict(document, base, local)
-    assert.equal(conflict, external)
+    fs.writeFileSync(document, outside)
+    assert.deepEqual(saveMarkdown(projectFile, document, local, { expectedContent: base }), { conflict: true, content: outside })
+    assert.equal(fs.readFileSync(document, 'utf8'), outside)
     // After reviewing and rejecting the outside edit, the editor knows the new disk content.
-    assert.equal(diskConflict(document, conflict, local), null)
-    writeDocument(document, local, {
-      keepPrevious: (previous) => projectFile.addVersion(document, previous, { auto: true }),
-    })
-    projectFile.addVersion(document, local, { auto: true })
-
+    assert.equal(saveMarkdown(projectFile, document, local, { expectedContent: outside }), document)
     assert.equal(fs.readFileSync(document, 'utf8'), local)
+
+    // Enough later saves to rotate out every automatic version that existed at the conflict.
+    let previous = local
+    for (let index = 0; index < 100; index += 1) {
+      const next = `# Edit ${index}\n`
+      saveMarkdown(projectFile, document, next, { expectedContent: previous })
+      previous = next
+    }
+
     const { versions } = projectFile.listVersions(document)
     assert.equal(versions.length, 100)
-    assert.equal(projectFile.getVersion(document, versions[0].id), local)
-    assert.equal(projectFile.getVersion(document, versions[1].id), external)
+    const kept = versions.filter((version) => projectFile.getVersion(document, version.id) === outside)
+    assert.equal(kept.length, 1)
+    assert.equal(kept[0].auto, false)
   } finally { fixture.cleanup() }
 })
 
-test('sposta cronologia, note e segnalibri quando il documento cambia nome', () => {
+test('moves history, notes and bookmarks when the document is renamed', () => {
   const fixture = projectFixture()
   try {
     const { projectFile, notes, bookmarks, root, document } = fixture
     const renamed = path.join(root, 'chapters', 'opening.md')
-    const version = projectFile.addVersion(document, 'testo')
-    const note = notes.add(document, { quote: 'testo', body: 'Controllare' })
-    const bookmark = bookmarks.add(document, { name: 'inizio', quote: 'testo' })
+    const version = projectFile.addVersion(document, 'text')
+    const note = notes.add(document, { quote: 'text', body: 'Check this' })
+    const bookmark = bookmarks.add(document, { name: 'start', quote: 'text' })
     fs.renameSync(document, renamed)
 
     assert.equal(projectFile.moveHistory(document, renamed), true)
     assert.equal(notes.move(document, renamed), true)
     assert.equal(bookmarks.move(document, renamed), true)
     assert.equal(projectFile.listVersions(renamed).versions.length, 1)
-    assert.equal(projectFile.getVersion(renamed, version), 'testo')
+    assert.equal(projectFile.getVersion(renamed, version), 'text')
     assert.equal(notes.list(renamed)[0].id, note.id)
     assert.equal(bookmarks.list(renamed)[0].id, bookmark.id)
     assert.equal(projectFile.listVersions(document).versions.length, 0)
@@ -137,9 +142,9 @@ for (const damaged of ['{}', '[{"id":']) {
     const fixture = projectFixture()
     try {
       const { projectFile, notes, bookmarks, root, document } = fixture
-      const version = projectFile.addVersion(document, 'testo')
-      notes.add(document, { quote: 'testo' })
-      bookmarks.add(document, { quote: 'testo' })
+      const version = projectFile.addVersion(document, 'text')
+      notes.add(document, { quote: 'text' })
+      bookmarks.add(document, { quote: 'text' })
       const historyIndex = path.join(root, '.ow', 'history', 'chapters', 'intro.md', 'index.json')
       const notesFile = path.join(root, '.ow', 'notes', 'chapters', 'intro.md.json')
       const bookmarksFile = path.join(root, '.ow', 'bookmarks', 'chapters', 'intro.md.json')
@@ -156,7 +161,7 @@ for (const damaged of ['{}', '[{"id":']) {
       assert.throws(() => bookmarks.add(document, { quote: 'Intro' }), /intro\.md\.json is not valid JSON/)
       for (const file of [historyIndex, notesFile, bookmarksFile]) assert.equal(fs.readFileSync(file, 'utf8'), damaged)
       assert.deepEqual(fs.readdirSync(historyDirectory).sort(), files)
-      assert.equal(fs.readFileSync(path.join(historyDirectory, version + '.md'), 'utf8'), 'testo')
+      assert.equal(fs.readFileSync(path.join(historyDirectory, version + '.md'), 'utf8'), 'text')
     } finally { fixture.cleanup() }
   })
 }

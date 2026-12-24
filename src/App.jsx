@@ -33,6 +33,7 @@ import ToastHost from './components/ToastHost.jsx'
 import IndexProgress from './components/IndexProgress.jsx'
 import TextFormatStatus from './components/TextFormatStatus.jsx'
 import { notify } from './lib/toasts.js'
+import { saveResult } from './lib/documentSave.js'
 import PanelResizer from './components/PanelResizer.jsx'
 import SettingsScreen from './components/SettingsScreen.jsx'
 import ProjectSettings from './components/ProjectSettings.jsx'
@@ -180,6 +181,10 @@ async function restoreTabs(session) {
 }
 
 export default function App() {
+  const reportBackupFailure = () => {
+    notify('warning', t('Could not preserve the outside version; the file was not changed'))
+    setStatus(t('Could not preserve the outside version; the file was not changed'))
+  }
   const [ready, setReady] = useState(false)
   const [tabs, setTabs] = useState([])
   const [activeId, setActiveId] = useState(null)
@@ -636,7 +641,12 @@ export default function App() {
         for (const candidate of candidates) {
          try {
           let document
-          try { document = await electronAPI.reopenDocument(candidate.filePath) } catch { continue }
+          try {
+            document = saveResult(await electronAPI.reopenDocument(candidate.filePath, {
+              expectedContent: candidate.synced ?? candidate.content,
+              heldElsewhere: candidate.heldElsewhere,
+            }), reportBackupFailure)
+          } catch { continue }
           if (document?.format !== 'markdown') continue
           const { tabs: currentTabs, editors: currentEditors } = latest.current
           const tab = currentTabs.find((item) => item.id === candidate.id)
@@ -882,10 +892,13 @@ export default function App() {
     // Il processo principale confronta il file con la base (`synced`, ciò che l'app ha letto o scritto per ultimo) e, se un altro programma lo ha cambiato, non scrive:
     // la versione del disco si fonde con l'editor come per ogni modifica esterna, e a salvare si riprova dopo averla rivista.
     async writeMarkdown(tab, markdown, saveAs) {
-      const request = (expectedContent) => electronAPI.saveMarkdown({ filePath: tab.filePath, markdown, saveAs, returnContent: true, ...(typeof expectedContent === 'string' && !saveAs ? { expectedContent } : {}) })
+      const request = async (expectedContent) => saveResult(await electronAPI.saveMarkdown({
+        filePath: tab.filePath, markdown, saveAs, returnContent: true,
+        ...(typeof expectedContent === 'string' && !saveAs ? { expectedContent } : {}),
+      }), reportBackupFailure)
       let saved = await request(tab.synced)
       if (saved?.conflict) {
-        if (workspaceRef.current.resolveSaveConflict(tab.id, saved.content) !== 'retry') return null
+        if (await workspaceRef.current.resolveSaveConflict(tab.id, saved.content) !== 'retry') return null
         saved = await request(saved.content)
         if (saved?.conflict) { setStatus(t('"{title}" was changed outside OpenWriter: it was not saved, to avoid overwriting the outside changes', { title: tab.title })); return null }
       }
@@ -893,7 +906,7 @@ export default function App() {
     },
     // Il file è cambiato sul disco dopo l'ultima lettura e il salvataggio si è fermato prima di scrivere: si fonde la versione del disco con l'editor.
     // → 'retry' se non c'è nulla da rivedere (il disco cambia solo ciò che l'editor ha già, o solo nella forma): si può salvare; 'stop' altrimenti.
-    resolveSaveConflict(id, diskContent) {
+    async resolveSaveConflict(id, diskContent) {
       const { tabs: currentTabs, editors: currentEditors } = latest.current
       const tab = currentTabs.find((item) => item.id === id)
       const live = currentEditors[id]
@@ -1087,10 +1100,10 @@ export default function App() {
       if (!tab || tab.kind !== 'text' || !buffer) return false
       const text = buffer.getText()
       try {
-        const savedPath = await electronAPI.saveTextFile({ filePath: tab.textPath, text, eol: tab.eol, bom: tab.bom, saveAs })
+        const savedPath = saveResult(await electronAPI.saveTextFile({ filePath: tab.textPath, text, eol: tab.eol, bom: tab.bom, saveAs, expectedText: typeof tab.savedText === 'string' && !saveAs ? tab.savedText : undefined }), reportBackupFailure)
         if (!savedPath) return false
         buffer.markSaved(text)
-        setTabs((current) => current.map((item) => (item.id === id ? { ...item, textPath: savedPath, title: baseName(savedPath), dirty: false, preview: false, savedEol: tab.eol, savedBom: tab.bom } : item)))
+        setTabs((current) => current.map((item) => (item.id === id ? { ...item, textPath: savedPath, title: baseName(savedPath), dirty: false, savedText: text, preview: false, savedEol: tab.eol, savedBom: tab.bom } : item)))
         setExplorerRefresh((value) => value + 1)
         scheduleSave()
         return true
@@ -1544,7 +1557,8 @@ export default function App() {
       if (!tab.convertTo || !editor || converting.current.has(tab.id)) continue
       converting.current.add(tab.id)
       electronAPI.saveMarkdown({ filePath: tab.convertTo, markdown: editor.getMarkdown(), saveAs: false, returnContent: true })
-        .then((saved) => {
+        .then((result) => {
+          const saved = saveResult(result, reportBackupFailure)
           if (saved) { workspaceRef.current.markSaved(tab.id, saved.path, { synced: saved.content }); setStatus(t('Converted to Markdown: {name}', { name: baseName(saved.path) })) }
           else setTabs((current) => current.map((item) => (item.id === tab.id ? { ...item, convertTo: undefined } : item)))
         })
@@ -1946,7 +1960,7 @@ export default function App() {
               : tab.kind === 'text'
               ? <TextPane key={tab.id} tab={tab} active={tab.id === activeTab?.id} findRequest={findRequest} lineNumbers={textLineNumbers} onToggleLineNumbers={toggleTextLineNumbers} onRegister={registerTextBuffer} onDirty={workspace.markDirty} onClean={workspace.markClean} onSave={async () => { if (await workspace.saveText(tab.id)) setStatus(t('Saved')) }} onInteract={workspace.promoteTab} onStatus={setStatus} />
               : tab.kind === 'browser'
-              ? <BrowserPane key={tab.id} tab={tab} onConvertPdf={convertPdfFromBrowser} active={tab.id === activeTab?.id} onRegister={registerBrowser} onTitle={workspace.setTitle} onStatus={setStatus} onScreenshot={() => setExplorerRefresh((value) => value + 1)} onRegion={sendRegionToChat} onOpenTab={(url, options) => workspace.openBrowser(url, { ...options, afterId: tab.id, isolated: Boolean(tab.isolated) })} onAskAboutText={(passage, newChat) => discussPassage(passage, { newChat })} onSaved={(saved) => { setExplorerRefresh((value) => value + 1); openFromExplorer(saved) }} webRefsVersion={webRefsVersion} onWebRefsChanged={() => setWebRefsVersion((value) => value + 1)} />
+              ? <BrowserPane key={tab.id} onBackupFailure={reportBackupFailure} tab={tab} onConvertPdf={convertPdfFromBrowser} active={tab.id === activeTab?.id} onRegister={registerBrowser} onTitle={workspace.setTitle} onStatus={setStatus} onScreenshot={() => setExplorerRefresh((value) => value + 1)} onRegion={sendRegionToChat} onOpenTab={(url, options) => workspace.openBrowser(url, { ...options, afterId: tab.id, isolated: Boolean(tab.isolated) })} onAskAboutText={(passage, newChat) => discussPassage(passage, { newChat })} onSaved={(saved) => { setExplorerRefresh((value) => value + 1); openFromExplorer(saved) }} webRefsVersion={webRefsVersion} onWebRefsChanged={() => setWebRefsVersion((value) => value + 1)} />
               : (mountedTabs.current.has(tab.id) || tab.dirty || tab.pending)
               ? <DocumentPane key={tab.id} tab={tab} project={project} onReopen={() => workspace.reopenTab(tab.id)} onOpenFull={() => workspace.openFull(tab.id)} onFocusOwner={tab.heldElsewhere ? () => electronAPI.documents?.focusOwner(tab.filePath) : null} onExtractImages={() => workspace.extractImages(tab.sourcePath)} onConvert={() => convertOriginal(tab.id)} onViewPdf={() => viewPdf(tab)} onSave={async () => { if (await workspace.saveWithReview(tab.id)) setStatus(t('Saved')) }} onOpenLink={openLink} onStatus={setStatus} active={tab.id === activeTab.id} findRequest={findRequest} onReady={registerEditor} onDirty={workspace.markDirty} onClean={workspace.markClean} onDismissNotice={() => workspace.dismissExternalNotice(tab.id)} onInteract={workspace.promoteTab} onPendingRestored={workspace.clearPendingData} onPendingChange={workspace.pendingChanged} onCheckAi={() => workspace.requestAiCheck(tab.id)} onNoteSelect={selectNote} onBookmarkSelect={selectBookmark} onDiscuss={discussPassage} />
               : null))}

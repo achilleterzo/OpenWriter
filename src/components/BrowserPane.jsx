@@ -8,6 +8,7 @@ import { saveFromController } from '../lib/webReferences.js'
 import { rasterizeSvg } from '../lib/svgRaster.js'
 import { isPrivateHost } from '../lib/webAddress.js'
 import { t } from '../i18n/index.js'
+import { saveResult } from '../lib/documentSave.js'
 import { AGENT_PARTITION, BROWSER_PARTITION } from '../lib/webIsolation.js'
 
 const SETTLE_MS = 700
@@ -60,7 +61,7 @@ function Suggestions({ items, highlight, hasQuery, hasHistory, onPick, onRemove,
 }
 
 // Scheda browser basata su <webview> isolato. Registra un controller con cui l'assistente può navigare e leggere la pagina.
-export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved, onConvertPdf, onScreenshot, onRegion, onOpenTab, onAskAboutText, onStatus, webRefsVersion = 0, onWebRefsChanged }) {
+export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved, onBackupFailure, onConvertPdf, onScreenshot, onRegion, onOpenTab, onAskAboutText, onStatus, webRefsVersion = 0, onWebRefsChanged }) {
   const viewRef = useRef(null)
   // Una scheda ripristinata dopo un riavvio si apre alla pagina in cui era.
   const initialUrl = useRef(tab.initialUrl || 'about:blank')
@@ -256,7 +257,9 @@ export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved,
   async function saveReader() {
     try {
       const markdown = articleToMarkdown(reader, { sourceLabel: t('Source') })
-      const saved = await window.electronAPI.saveMarkdown({ filePath: null, markdown, saveAs: true, defaultName: articleFileName(reader) })
+      const saved = saveResult(await window.electronAPI.saveMarkdown({
+        filePath: null, markdown, saveAs: true, defaultName: articleFileName(reader),
+      }), onBackupFailure)
       if (saved) { onStatus?.(t('Saved as Markdown: {name}', { name: saved.split(/[\\/]/).pop() })); onSaved?.(saved) }
     } catch (error) {
       console.error(error)

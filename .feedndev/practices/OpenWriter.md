@@ -5,7 +5,9 @@
 - The user interface code never gets direct access to the operating
   system; it goes through a narrow, checked interface.
 - Windows work with the keyboard, high contrast and screen readers.
-- Code, comments and commits are in English.
+- Everything stored in the repository (code, comments, commit messages,
+  documentation, specification, decision records and task titles) is in
+  formal English. What is written to people about the work is in Italian.
 
 ## The specification
 

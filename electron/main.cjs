@@ -3,6 +3,7 @@ const { pathToFileURL } = require('node:url')
 const { Worker } = require('node:worker_threads')
 const fs = require('node:fs/promises')
 const fsSync = require('node:fs')
+const { isUtf8 } = require('node:buffer')
 const path = require('node:path')
 // mammoth (lettura dei .docx) si carica alla prima apertura di un documento Word: da solo costa mezzo secondo all'avvio.
 let mammothModule = null
@@ -34,7 +35,7 @@ const projectIcon = require('./project-icon.cjs')
 const { planImageMove, applyImageMove } = require('./document-images.cjs')
 const { findImages, rewriteImageDestinations } = require('./markdown-images.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
-const { writeDocument, diskConflict } = require('./document-write.cjs')
+const { saveMarkdown, saveText, preserveReload } = require('./document-save.cjs')
 const { readJsonFile } = require('./json-file.cjs')
 const { createFontsStore } = require('./fonts.cjs')
 const { parsePdf, MARKER } = require('./pdf-import.cjs')
@@ -390,7 +391,7 @@ function watchReferences() {
   }
 }
 
-async function readDocument(filePath) {
+async function readDocument(filePath, { preserve = false } = {}) {
   const extension = path.extname(filePath).toLowerCase()
   const buffer = await fs.readFile(filePath)
 
@@ -415,6 +416,7 @@ async function readDocument(filePath) {
     return { filePath, content: html.replace(/\u0001IMG\d+\u0001/g, ''), contentType: 'html', format: 'pdf' }
   }
 
+  if (preserve && !isUtf8(buffer)) return { backupFailed: true }
   return { filePath, content: buffer.toString('utf8'), contentType: 'markdown', format: 'markdown' }
 }
 
@@ -561,9 +563,9 @@ function saveSession(session) {
 }
 
 // Riapre un documento della sessione, anche fuori dalla cartella del progetto, ma solo se era davvero in sessione.
-function readSessionDocument(filePath) {
+function readSessionDocument(filePath, options) {
   const known = (loadSession()?.tabs || []).some((tab) => tab.sourcePath === filePath)
-  return readDocument(known ? path.resolve(filePath) : resolveInProject(filePath))
+  return readDocument(known ? path.resolve(filePath) : resolveInProject(filePath), options)
 }
 
 function workspaceFilePath() {
@@ -1234,7 +1236,7 @@ ipcMain.handle('text-format:unstyle', (_event, text) => unicodeText.unstyle(form
 ipcMain.handle('text-format:to-text', (_event, { text, family, links, accents } = {}) => unicodeText.markdownToText(formatInput(text), { family: family === 'serif' ? 'serif' : 'sans', links: links === 'text' ? 'text' : 'inline', accents: formatAccents(accents) }))
 ipcMain.handle('text-format:to-markdown', (_event, { text, escape, unmapped } = {}) => unicodeText.textToMarkdown(formatInput(text), { escape: escape !== false, unmapped: unmapped === 'plain' ? 'plain' : 'keep' }))
 ipcMain.handle('text:open', async (_event, filePath) => readTextForTab(resolveTextPath(filePath)))
-ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs }) => {
+ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs, expectedText }) => {
   let target = filePath && !saveAs ? resolveTextPath(filePath) : null
   if (!target) {
     const result = await saveDialog({ kind: 'document', defaultPath: filePath || startingPath(t('New text file.txt')), filters: [{ name: t('All files'), extensions: ['*'] }] })
@@ -1242,8 +1244,7 @@ ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs })
     target = result.filePath
     userTextPaths.add(path.resolve(target))
   }
-  textFiles.writeTextFile(target, String(text ?? ''), { eol: eol === 'crlf' ? 'crlf' : 'lf', bom: Boolean(bom) })
-  return target
+  return saveText(projectFile, target, text, { eol, bom, expectedText, saveAs })
 })
 ipcMain.handle('document:open-path', async (_event, filePath, { original = false, convert = false } = {}) => {
   // Un documento collegato al progetto sta fuori dalla sua cartella ma si apre (e si modifica) lì dov'è.
@@ -1263,7 +1264,10 @@ ipcMain.handle('document:open-path', async (_event, filePath, { original = false
   if (convert) return { ...document, convertTo: markdownPath }
   return { ...document, readOnly: true }
 })
-ipcMain.handle('document:reopen', (_event, filePath) => readSessionDocument(filePath))
+ipcMain.handle('document:reopen', async (_event, filePath, options) => {
+  const document = await readSessionDocument(filePath, { preserve: Boolean(options && !options.heldElsewhere) })
+  return preserveReload(projectFile, document, options)
+})
 // L'insieme dei documenti che questa finestra vuole modificare: → { refused } (quelli che un'altra finestra sta già modificando). Chiamata a ogni cambio delle schede.
 ipcMain.handle('documents:set-held', (event, paths) => documentOwners.setHeld({ sender: event.sender, paths }))
 ipcMain.handle('documents:focus-owner', (_event, filePath) => documentOwners.focusOwner(String(filePath || '')))
@@ -2861,23 +2865,9 @@ ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, sav
   if (!targetPath) return null
   const markdownPath = /\.(md|markdown|mdown)$/i.test(targetPath) ? targetPath : `${targetPath}.md`
   markdown = await externalizeImages(markdown, markdownPath)
-  if (!saveAs) {
-    const onDisk = diskConflict(markdownPath, expectedContent, markdown)
-    if (onDisk !== null) return { conflict: true, content: onDisk }
-  }
-  // Prima di sovrascrivere, un file diverso da quello scritto per ultimo (modificato fuori dall'app) passa nella cronologia; la scrittura è atomica (vedi document-write.cjs).
-  writeDocument(markdownPath, markdown, {
-    keepPrevious: projectFile.autoVersionsEnabled(markdownPath) ? (previous) => projectFile.addVersion(markdownPath, previous, { auto: true }) : null,
-  })
-  // La cronologia non deve mai far fallire il salvataggio.
-  try {
-    if (projectFile.autoVersionsEnabled(markdownPath)) projectFile.addVersion(markdownPath, markdown, { auto: true })
-  } catch (error) {
-    console.error('Versione non salvata:', error)
-  }
-  // Le altre finestre che hanno aperto questo documento lo rileggono (anche se sta fuori dal progetto, dove nessuno controlla la cartella).
-  events.toOthers(event.sender, 'document:saved', { path: markdownPath })
-  return returnContent ? { path: markdownPath, content: markdown } : markdownPath
+  const result = saveMarkdown(projectFile, markdownPath, markdown, { saveAs, expectedContent, returnContent })
+  if (!result.conflict && !result.backupFailed) events.toOthers(event.sender, 'document:saved', { path: markdownPath })
+  return result
 })
 // Nome proposto per un'esportazione: il titolo del documento (senza estensione né caratteri non ammessi), o "Nuovo documento".
 const exportName = (name) => String(name || '').replace(/\.[^.]*$/, '').replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim() || t('New document')

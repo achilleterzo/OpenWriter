@@ -52,7 +52,7 @@ Ogni requisito ha un numero, per citarlo nei task e nelle revisioni.
   - Visto in: `electron/main.cjs:2863`, `electron/document-write.cjs:44`
 - **REQ-010** Prima di sovrascrivere un file cambiato da fuori se ne conserva sempre una copia.
   - Si verifica così: Spegnere le versioni automatiche, cambiare il file da fuori, salvare e ritrovare il testo cambiato da fuori.
-- **REQ-011** Se la copia di un file cambiato da fuori non riesce, il file non viene sovrascritto e la persona viene avvisata.
+- **REQ-011** Se la copia di un file cambiato da fuori non riesce, il file non viene sovrascritto e la persona viene avvisata. Vale anche per un file già esistente scelto con «salva con nome» e per i file aperti nel lettore di testo.
   - Si verifica così: In una prova, far fallire la copia: il file cambiato da fuori resta uguale e compare un avviso.
 - **REQ-012** Si tengono al massimo 100 versioni per documento. Si scartano per prime le più vecchie create in automatico.
   - Si verifica così: Superare 100 versioni e guardare quali restano.
@@ -84,15 +84,15 @@ Ogni requisito ha un numero, per citarlo nei task e nelle revisioni.
 - **REQ-019** Se il file delle sessioni è rovinato, il programma lo considera vuoto e al salvataggio successivo lo riscrive. Le bozze non salvate andrebbero perse.
   - Si verifica così: Con una copia di prova, rovinare sessions.json e riaprire il programma.
   - Visto in: `electron/main.cjs:483`, `electron/main.cjs:554`
-- **REQ-020** Oggi la copia del file cambiato da fuori si fa solo con le versioni automatiche accese. Se la copia non riesce, il salvataggio prosegue lo stesso.
-  - Si verifica così: Spegnere le versioni automatiche, salvare sopra un file cambiato da fuori e guardare la cronologia.
+- **REQ-020** La copia del file cambiato da fuori si fa sempre, anche con le versioni automatiche spente. Vale anche per un file già esistente scelto con «salva con nome» e per i file aperti nel lettore di testo.
+  - Si verifica così: Spegnere le versioni automatiche, cambiare un file da fuori e ritrovare il testo nella cronologia già prima di accettare o rifiutare le modifiche. Ripetere con la cronologia piena e controllare che il testo resti disponibile dopo il salvataggio.
   - Visto in: `electron/main.cjs:2869`, `electron/document-write.cjs:27`, `docs/guide/documents-and-editor.md:35`
 - **REQ-021** Note, segnalibri, memoria e impostazioni di progetto, se rovinati, fermano l'operazione con un messaggio invece di essere riscritti.
   - Si verifica così: Rovinare il file di una nota di prova e aprire il documento.
   - Visto in: `electron/notes-store.cjs:55`, `electron/project-file.cjs:96`
 - **REQ-022** Automated tests cover external merges, document writes, the 100-version limit, history moves and deletion, and protection against damaged history, note and bookmark files.
   - Run `node --test tests/project-annotations-history.test.cjs tests/document-write.test.cjs tests/external-changes.test.cjs`.
-  - Visto in: `tests/document-write.test.cjs:10`, `tests/external-changes.test.cjs:14`
+  - Visto in: `tests/document-write.test.cjs:10`, `tests/external-changes.test.cjs:14`, `tests/project-annotations-history.test.cjs:29`
 - **REQ-023** Il programma è disponibile in sei lingue: inglese, italiano, francese, spagnolo, tedesco e portoghese.
   - Si verifica così: Cambiare lingua nelle impostazioni.
   - Visto in: `README.md:85`
