@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: done
     rounds: 0
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -19,6 +19,13 @@ stages:
     branch: feedndev/d2032brg-implement
     base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
     commit: 12b80f7f40b2ff7a6b2bb4f5ffc82b082ac699e5
+    approval:
+      commit: 12b80f7f40b2ff7a6b2bb4f5ffc82b082ac699e5
+      by: achilleterzo/desktop-t0vidmr/2
+      party: achilleterzo
+      instance: achilleterzo/desktop-t0vidmr/2
+      session: 01MAKRRD7CQM6Z76Y75MGEMVNF
+      model: anthropic/claude-sonnet-5-6
     delivery:
       in-short: I controlli automatici ora verificano ogni proposta e il ramo
         principale prima della pubblicazione.
@@ -86,13 +93,6 @@ stages:
           Ho solo letto il codice, senza eseguirlo.
         findings: []
         blocking: []
-    approval:
-      commit: 12b80f7f40b2ff7a6b2bb4f5ffc82b082ac699e5
-      by: achilleterzo/desktop-t0vidmr/2
-      party: achilleterzo
-      instance: achilleterzo/desktop-t0vidmr/2
-      session: 01MAKRRD7CQM6Z76Y75MGEMVNF
-      model: anthropic/claude-sonnet-5-6
 areas:
   - area: tests
     source: paths
