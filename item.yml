@@ -10,8 +10,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 2
+    state: todo
+    rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKKR8ETXGB7N2CFF773NNF0
@@ -267,6 +267,28 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
+    returned: changes
+    findings: >-
+      tests/project-annotations-history.test.cjs: three test titles ('mantiene
+      100 versioni...', 'cancella una versione...', 'sposta cronologia...') and
+      fixture values ('manuale', 'Punto importante', 'prima', 'seconda',
+      'testo', 'Controllare', 'inizio') are Italian; the practices require code
+      in English (.feedndev/practices/OpenWriter.md), so translate them.
+
+      tests/project-annotations-history.test.cjs: the test 'keeps the external
+      text...' re-creates the old save handler by hand; origin/main now saves
+      through saveMarkdown in electron/document-save.cjs (task K36C6FVA), so
+      bring main in and drive the test through it, otherwise it keeps passing if
+      the real save path loses the outside text.
+
+      Delivery note: the 'not-done' and 'in-short' claims that the outside text
+      is still lost (versions off, 99 or 100 manual versions, failed copy)
+      describe the old base; origin/main already preserves it with a required,
+      non-automatic copy, so re-check on top of main and update the note.
+
+      docs/SPEC.md (REQ-022, minor): add
+      tests/project-annotations-history.test.cjs to its 'Visto in' list, since
+      the requirement now describes what that file covers.
 areas:
   - area: tests
     source: paths
