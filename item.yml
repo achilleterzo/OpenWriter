@@ -109,9 +109,34 @@ stages:
         way extension-italic and extension-paragraph are already imported. The
         Markdown library registers editor tokenizers on the shared marked
         instance, so the test renders with its own Marked instance.
+    classified:
+      commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
+      areas:
+        - security
+        - performance
+        - code
+        - tests
+        - dependencies
+        - personal-data
+      reasons: "security: src/lib/rawMarkdownExtensions.js, safeWriteExtensions.js and
+        documentSchema.js change how untrusted file content (HTML, entities,
+        links, code, definitions) is parsed, kept and rendered in the editor
+        page"
+      by: achilleterzo/desktop-t0vidmr/1
+      model: anthropic/claude-sonnet-5-6
 areas:
   - area: tests
     source: paths
+  - area: security
+    source: classifier
+  - area: performance
+    source: classifier
+  - area: code
+    source: classifier
+  - area: dependencies
+    source: classifier
+  - area: personal-data
+    source: classifier
 links: []
 questions: []
 decisions:
