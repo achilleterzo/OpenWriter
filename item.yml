@@ -9,22 +9,58 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 0
-    workers: []
-areas: []
+    workers:
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKQ03MWYR3K0RFV8MZZ254V
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
+    delivery:
+      in-short: Le release Linux ora includono sia AppImage sia DEB, come già promesso
+        agli utenti. La scelta rende coerenti build locali, workflow pubblico e
+        documentazione; va verificata nella prossima release.
+      done: "Il workflow GitHub Actions costruisce, raccoglie e pubblica i pacchetti
+        Linux AppImage e DEB. docs/README.md e CONTRIBUTING.md descrivono
+        entrambi i formati; README.md e package.json erano già coerenti. Ho
+        aggiunto test che verificano configurazione, workflow e documentazione.
+        La scelta di pubblicare il DEB è registrata con \feedndev decided;
+        PROTOCOL.md 8.8 (domande, dipendenze e decisioni) disciplina questa
+        scelta e PROTOCOL.md 10.4 (memoria del progetto) descrive dove
+        conservare ciò che il lavoro insegna."
+      verify: >-
+        Eseguire 
+
+        ode --test tests/release-config.test.cjs, 
+
+        pm run lint e 
+
+        pm test; tutti passano, con 349 test superati e 2 saltati, oltre alla
+        build Vite riuscita. git diff --check passa.
+      note: The DEB was already declared as a Linux electron-builder target, so the
+        implementation aligned the release workflow and English release guidance
+        with that existing contract. No approved sketch was present or needed
+        for this documentation and CI-only change.
+    branch: feedndev/sd08w1h5-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: fbcab31e9235de99b92da61675c696be92148e6a
+areas:
+  - area: tests
+    source: paths
+  - area: integrity
+    source: paths
 links: []
 questions: []
-createdBy: achilleterzo
-board: []
-level: task
 decisions:
   - id: 01MAKQK9S74AZJP8M2AHBV1N6N
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/3
     choice: Pubblicare anche il pacchetto DEB nelle release Linux.
     why: Il progetto dichiara già il DEB come formato Linux e electron-builder lo
       produce; escluderlo soltanto dal workflow rende incoerenti build locali,
       README e release pubbliche.
     instead: Rimuovere il DEB dalla configurazione e dai testi avrebbe ridotto il
       supporto Linux già dichiarato.
-    stage: implement
-    by: achilleterzo/desktop-t0vidmr/3
+createdBy: achilleterzo
+board: []
+level: task
