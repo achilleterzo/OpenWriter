@@ -16,6 +16,9 @@ stages:
         session: 01MAKJH66GAND7GJDP5E0TC2TS
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
+    branch: feedndev/4mck1gvx-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
     delivery:
       in-short: >-
         Questo programma è un editor di documenti di testo: abbiamo controllato
@@ -106,9 +109,6 @@ stages:
         way extension-italic and extension-paragraph are already imported. The
         Markdown library registers editor tokenizers on the shared marked
         instance, so the test renders with its own Marked instance.
-    branch: feedndev/4mck1gvx-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
 areas:
   - area: tests
     source: paths
