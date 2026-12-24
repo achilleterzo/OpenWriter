@@ -17,9 +17,8 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 2
-    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJSESSE8E6DB5ZH62QC12V
@@ -29,65 +28,39 @@ stages:
         session: 01MAKM8SZ6R3V7YE295KY84D76
         party: achilleterzo
         model: openai/gpt-5.6-luna
-    branch: feedndev/k36c6fva-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: dffaf042aca3272a3a315f8af2feae9ea9d2990a
-    findings: >-
-      Se la copia fallisce al salvataggio, l'avviso previsto non compare mai
-      (high), src/App.jsx:947: L'interfaccia riconosce l'errore dal suo codice
-      (`error?.code === 'EXTERNAL_BACKUP_FAILED'`), ma Electron, nel passaggio
-      tra processo principale e interfaccia, **trasmette solo il messaggio**: il
-      codice si perde e quella riga non si esegue mai.
-
-
-      Resta solo «Errore durante l'operazione», contro REQ-011 della specifica
-      (se la copia non riesce, la persona viene avvisata). Chi aggiunge un altro
-      salvataggio copierà un controllo che sembra funzionare.
-
-
-      Anche `saveDocument` (poco sopra, salvataggio senza gestione dell'errore)
-      non avvisa. Fix: Return an explicit result from document:save-markdown and
-      text:save (e.g. { backupFailed: true }), as already done for { conflict:
-      true }, or match on a stable marker in error.message. Handle it in one
-      helper used by saveTab, saveDocument and saveTextTab.
-
-      La regola «prima copia, poi sovrascrivi» è scritta due volte e dà risposte
-      diverse (high), electron/text-file.cjs:95: La regola sta sia in
-      `writeDocument` (documenti Markdown) sia in `writeTextFile` (lettore di
-      testo), e l'errore relativo è ricreato in quattro punti.
-
-
-      Le due versioni già non coincidono. Quando non si conosce l'ultimo testo
-      letto, il lettore di testo **fa sempre la copia**; il Markdown, con le
-      versioni automatiche spente, **non la fa**.
-
-
-      La prossima modifica alla regola andrà ripetuta in entrambe, e
-      dimenticarne una può far perdere testo. Fix: Extract one function, e.g.
-      preserveBeforeReplace({ previous, next, expected, force, keep }) with a
-      single backupFailure(), used by both writers and by
-      addRequiredHistoryVersion in main.cjs; decide once what an unknown
-      expected text means.
+      - instance: achilleterzo/desktop-t0vidmr/4
+        session: 01MAKQ3K4P77HE4GFV7ZVPRVV2
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
     delivery:
-      in-short: Le modifiche fatte fuori da OpenWriter vengono conservate subito,
-        anche con le versioni automatiche disattivate, così un successivo
-        salvataggio non può cancellarle senza copia.
-      done: Il watcher conserva il testo esterno prima della fusione o del
-        mantenimento delle modifiche locali; la risoluzione di un conflitto al
-        salvataggio fa lo stesso prima di aggiornare la base. Se la copia non è
-        possibile, la base non avanza, il file non viene sostituito e compare un
-        avviso. Salva con nome su file esistente e lettore testuale usano la
-        stessa protezione; senza un progetto principale il salvataggio si ferma
-        invece di perdere il testo. Le prove coprono versioni automatiche
-        spente, copia fallita, Salva con nome e il lettore testuale; la guida e
-        la decisione tecnica erano già aggiornate nell’implementazione
-        precedente.
-      verify: npm test (463 prove superate, 2 saltate; build completata); npm run lint
-        (ESLint e TypeScript superati); git diff --check.
-      note: The preservation request is handled by the main process so renderer
-        detection and save-conflict resolution share the same history boundary.
-        Existing automatic-version failures remain non-blocking, while mandatory
-        outside-version preservation failures are blocking.
+      in-short: La protezione dei salvataggi conserva il testo esterno prima di
+        sostituirlo, anche senza versioni automatiche. Se la copia non riesce,
+        il file resta intatto e la persona vede un avviso chiaro in ogni
+        percorso di salvataggio.
+      done: Centralizzata in un'unica regola la copia preventiva del testo esterno per
+        documenti Markdown, lettore di testo e cronologia obbligatoria; la base
+        sconosciuta e Salva con nome su un file esistente sono trattate come
+        contenuto esterno. Il processo principale restituisce un esito esplicito
+        quando la copia fallisce e l'interfaccia usa un avviso uniforme per il
+        salvataggio normale, il salvataggio dei documenti dell'assistente e il
+        lettore di testo. Aggiornati la guida dei documenti e la decisione ADR
+        0009 (decisione architetturale sulla conservazione della versione
+        esterna). Le prove in tests/document-write.test.cjs e
+        tests/text-file.test.cjs coprono copia con versioni spente, fallimento
+        senza sovrascrittura e Salva con nome; PROTOCOL.md 8.11 (livelli e
+        traguardi) è rispettato.
+      verify: >-
+        Eseguire 
+
+        pm test per la suite completa e la build, quindi 
+
+        pm run lint per ESLint e controllo TypeScript. Risultato verificato: 464
+        prove riuscite, 2 saltate condizionatamente, build riuscita e
+        lint/typecheck riusciti.
+      note: The implementation centralizes the preservation rule and keeps the
+        original file untouched when mandatory history creation fails. The
+        renderer receives an explicit backup-failed result across the IPC
+        boundary, so all save entry points show the warning consistently.
     classified:
       commit: dffaf042aca3272a3a315f8af2feae9ea9d2990a
       areas:
@@ -383,8 +356,9 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
-    handover: Regola di conservazione centralizzata, risultati IPC espliciti e
-      avvisi uniformi completati; suite, build e lint passano.
+    branch: feedndev/k36c6fva-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 7bf5c031587ecb1daefe6995923d528ed761614a
 areas:
   - area: tests
     source: paths
