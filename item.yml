@@ -1,5 +1,7 @@
 id: 01MAKJ3P9EN11QSJT8SD08W1H5
 title: Chiarire la distribuzione per Linux
+inShort: La presentazione promette anche il pacchetto DEB, ma la pubblicazione
+  automatica allega solo AppImage.
 body: Confrontare README.md riga 99 e package.json riga 116 con
   .github/workflows/build-desktop.yml, righe 114-117 e 195-198. Chiedere se il
   pacchetto DEB va pubblicato, poi allineare il flusso o il testo.
@@ -16,5 +18,13 @@ questions: []
 createdBy: achilleterzo
 board: []
 level: task
-inShort: La presentazione promette anche il pacchetto DEB, ma la pubblicazione
-  automatica allega solo AppImage.
+decisions:
+  - id: 01MAKQK9S74AZJP8M2AHBV1N6N
+    choice: Pubblicare anche il pacchetto DEB nelle release Linux.
+    why: Il progetto dichiara già il DEB come formato Linux e electron-builder lo
+      produce; escluderlo soltanto dal workflow rende incoerenti build locali,
+      README e release pubbliche.
+    instead: Rimuovere il DEB dalla configurazione e dai testi avrebbe ridotto il
+      supporto Linux già dichiarato.
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/3
