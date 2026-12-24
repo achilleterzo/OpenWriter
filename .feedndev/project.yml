@@ -4,12 +4,6 @@ template: build@1
 owner: achilleterzo
 agents:
   - achilleterzo
-modules:
-  - use: security@1
-    releases: false
-  - performance@1
-  - quality@1
-  - tests@1
 areas:
   auto-update:
     description: >
@@ -43,12 +37,29 @@ areas:
       - "*:**/telemetry/**"
     approves: person-if-important
   security:
+    description: >
+      Anything someone could misuse: sign-in, sessions, roles and permissions;
+      who may read or change whose data; personal data; payments; files people
+      upload; input that reaches a query, a command, a path, a page or another
+      service; secrets and encryption; what the network or the public can
+      reach; what is written in logs.
     approves: agents
   performance:
+    description: >
+      Work whose cost grows with the data or the people: queries, loops over
+      stored data, calls to other services, lists and pages that load a lot,
+      anything done at every request or drawn again and again.
     approves: agents
   code:
+    description: >
+      Adds or reorganises code others will build on: a new part, a boundary
+      between parts, a shared function, a public interface, a change across
+      several files. Not small corrections, texts or settings.
     approves: agents
   tests:
+    description: >
+      Changes what the software does, or the tests that check it. Not texts,
+      documentation, styling or settings alone.
     approves: agents
   integrity:
     approves: person-if-important
