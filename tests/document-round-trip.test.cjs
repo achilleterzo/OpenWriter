@@ -68,7 +68,9 @@ for (const name of fs.readdirSync(folder).filter((file) => file.endsWith('.md'))
 // One case for each way text was lost or changed: what is written must be exactly this.
 const exact = {
   'a pipe in a table cell stays in the cell': ['| a |\n|---|\n| x \\| y `p\\|q` |', '| x \\| y `p\\|q` |'],
+  'a pipe in inline code is kept as part of the raw table': ['| a |\n|---|\n| `x|y` |', '| a |\n|---|\n| `x|y` |'],
   'a table row with extra cells is kept as written': ['| a |\n|---|\n| 1 | 2 |\n\nafter', '| a |\n|---|\n| 1 | 2 |\n\nafter'],
+  'a later overflowing row after a plain row is kept as written': ['| a |\n|---|\nplain\n| 1 | 2 |\nafter', '| a |\n|---|\nplain\n| 1 | 2 |\nafter'],
   'a code block that contains a fence gets a longer one': ['````md\n```js\nx\n```\n````', '````md\n```js\nx\n```\n````'],
   'inline code with backticks keeps them': ['``a ` b`` and `` ` ``', '``a ` b`` and `` ` ``'],
   'text that looks like a title or a list stays text': ['\\# a\n\n\\- b\n\n1998\\. c\n\n\\+ d', '\\# a\n\n\\- b\n\n1998\\. c\n\n\\+ d'],
@@ -99,7 +101,8 @@ for (const [title, [input, expected]] of Object.entries(exact)) {
 test('overflowingTable ignores protected pipes and stops at following blocks', async () => {
   const [, , , { overflowingTable }] = await load()
   assert.equal(overflowingTable('| a |\n|---|\n| a\\|b |'), null)
-  assert.equal(overflowingTable('| a |\n|---|\n| `a|b` |'), null)
+  assert.equal(overflowingTable('| a |\n|---|\n| `a|b` |'), '| a |\n|---|\n| `a|b` |')
   assert.equal(overflowingTable('| a |\n|---|\n| 1 | 2 |\n> quote | x |'), '| a |\n|---|\n| 1 | 2 |')
   assert.equal(overflowingTable('| a |\n|---|\n| 1 | 2 |\n# title | x |'), '| a |\n|---|\n| 1 | 2 |')
+  assert.equal(overflowingTable('| a |\n|---|\nplain\n| 1 | 2 |'), '| a |\n|---|\nplain\n| 1 | 2 |')
 })

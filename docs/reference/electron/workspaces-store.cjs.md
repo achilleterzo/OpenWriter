@@ -14,7 +14,7 @@ Two files in the application data (`directory()`):
 
 The state is not kept in memory: every call reads the files, so the MCP server (another process) sees at once a change made in the app.
 
-- **Definitions:** `list`, `get`, `find` (by id or by name, ignoring case and spaces), `create`, `rename`, `setMembers`, `addProject`, `removeProject`, `remove` (if it was active, back to All). Corrupt files give empty defaults; invalid entries, the reserved `all` and duplicate ids are discarded.
+- **Definitions:** `list`, `get`, `find` (by id or by name, ignoring case and spaces), `create`, `rename`, `setMembers`, `addProject`, `removeProject`, `remove` (if it was active, back to All). Corrupt or wrongly shaped JSON files are copied to a `.corrupt` file and reported, then give empty defaults; invalid entries, the reserved `all` and duplicate ids are discarded.
 - **Active workspace:** `active()` (an existing id, otherwise `all`), `setActive(id)` (clears the temporary members), `members()` (null for All).
 - **A workspace chosen by the caller:** `membersFor(spec)`: not given = the active one; `false` or `"all"` = every project (null, no filter); a name or id = that workspace; an unknown name is an error that lists the available ones. This is the `workspace` argument of `search_knowledge`.
 - **Projects that change:** `removeEverywhere(project)` (removed from the list: out of every workspace and of the temporary members), `replacePath(from, to)` (a moved project keeps its place).

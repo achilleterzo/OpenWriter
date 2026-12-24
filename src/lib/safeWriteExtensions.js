@@ -7,6 +7,7 @@ import Code from '@tiptap/extension-code'
 import CodeBlock from '@tiptap/extension-code-block'
 import { Markdown } from '@tiptap/markdown'
 import { Table } from '@tiptap/extension-table'
+import { Lexer } from 'marked'
 
 // Un BOM in testa al file, lasciato nel testo, faceva leggere il front matter come un titolo: si toglie prima di interpretare.
 export const DocumentMarkdown = Markdown.extend({
@@ -72,18 +73,26 @@ export const SafeTable = Table.extend({
   },
 })
 
-// Celle di una riga di tabella: le `|` protette con `\` o dentro il codice in linea non dividono.
-const cellCount = (line) => line.trim().replace(/\\./g, '').replace(/(`+)[\s\S]*?\1/g, '').replace(/^\||\|$/g, '').split('|').length
+// Let marked split a line, including pipes in code spans, instead of copying its GFM rules here.
+const markedCellCount = (line) => {
+  if (!line.includes('|')) return 1
+  for (let count = 1; count <= line.length + 1; count += 1) {
+    const delimiter = `|${Array.from({ length: count }, () => '---').join('|')}|`
+    const token = new Lexer({ gfm: true }).lex(`${line}\n${delimiter}\nx\n`)[0]
+    if (token?.type === 'table') return token.header.length
+  }
+  return 1
+}
 const DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
 
-// La tabella all'inizio di `src` se una sua riga ha più celle dell'intestazione: le celle in più non entrano nell'editor.
+// Keep a table raw when marked would truncate one of its rows to the header width.
 export function overflowingTable(src) {
-  const lines = src.split('\n')
-  if (lines.length < 3 || !lines[0].includes('|') || !DELIMITER_ROW.test(lines[1]) || cellCount(lines[0]) !== cellCount(lines[1])) return null
-  let end = 2
-  while (end < lines.length && lines[end].includes('|') && !/^ {0,3}(>|#{1,6}\s|```|~~~)/.test(lines[end])) end += 1
-  if (!lines.slice(2, end).some((line) => cellCount(line) > cellCount(lines[0]))) return null
-  return lines.slice(0, end).join('\n')
+  const table = new Lexer({ gfm: true }).lex(src)[0]
+  if (table?.type !== 'table') return null
+  const headerCount = table.header.length
+  const lines = table.raw.replace(/\n+$/, '').split('\n')
+  if (!lines.slice(2).some((line) => markedCellCount(line) > headerCount)) return null
+  return lines.join('\n')
 }
 
 // Una tabella così resta testo, riscritto identico.
