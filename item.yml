@@ -121,47 +121,44 @@ stages:
               successful save, and tell the user the recovery file exists.
         blocking: []
       performance:
-        commit: 7602fa550af1ea85cdb23f81b6c4cd1b9748da92
-        by: achilleterzo/desktop-t0vidmr/1
+        commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
+        by: achilleterzo/desktop-t0vidmr/2
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
         inShort: >-
-          Ho contato quanto spesso si salva: la sessione mezzo secondo dopo
-          l’ultima modifica, le preferenze dopo 0,2 secondi, la cronologia del
-          browser a ogni pagina visitata.
+          Ho guardato quanto costa ogni salvataggio e cosa si accumula nel
+          tempo.
 
 
-          La forzatura su disco aggiunge **una sola operazione per
-          salvataggio**: a queste frequenze non mi aspetto un rallentamento che
-          si noti. **Non l’ho misurata**: l’esecuzione dello script di prova
-          richiedeva un’approvazione che non avevo.
+          - **Copie rimaste:** quando il salvataggio fallisce più volte crescono
+          senza limite; è l'unico problema segnalato.
 
+          - **Scrittura forzata su disco:** ora c'è un'attesa in più a ogni
+          salvataggio, compreso quello della sessione dopo ogni pausa di
+          scrittura. Non l'ho segnalata perché **non ho potuto misurarla**: lo
+          script di prova richiedeva un'approvazione.
 
-          Ho trovato un solo problema, medio: quando la sostituzione del file
-          resta bloccata, le copie provvisorie si accumulano senza limite.
+          - **Importazione di una configurazione:** forza un file alla volta, ma
+          sono i file di istruzioni e le skill, pochi per quanto si può
+          prevedere dal codice.
         findings:
           - severity: medium
-            title: Se la sostituzione del file resta bloccata, ogni salvataggio lascia una
-              nuova copia intera che nessuno cancella
-            where: electron/atomic-write.cjs:66
-            exploit: >-
-              Succede quando un altro programma (o l’attributo di sola lettura
-              su Windows) impedisce a lungo di sostituire il file. La sessione
-              si salva mezzo secondo dopo ogni pausa nella scrittura: con bozze
-              di 2 MB, 100 salvataggi lasciano circa **200 MB** di copie, senza
-              alcun limite.
-
-
-              Prima il nome era fisso (`file.tmp`), quindi restava al massimo
-              una copia per file. Il caso è raro, ma le copie possono finire
-              anche in `.ow` dentro il progetto, dove la persona le vede e la
-              sincronizzazione le carica. Stima dal codice, non misurata.
-            fix: "Bound the recovery copies per destination: after writing and flushing a
-              new temporary file, remove older ones matching this module's own
-              pattern for the same file (.<name>.<pid>-<24 hex>.tmp), keeping
-              only the newest; also clear them after a later successful rename.
-              Be careful not to remove temporaries another live process is still
-              writing."
+            title: Se il salvataggio continua a fallire, ogni tentativo lascia una copia
+              intera in più e nessuno le cancella
+            where: electron/atomic-write.cjs:35
+            exploit: "Succede quando la destinazione resta bloccata (file di sola lettura su
+              Windows, o tenuto aperto da un altro programma) o il disco è
+              pieno. La sessione si salva mezzo secondo dopo ogni pausa di
+              scrittura (`src/App.jsx:53`): con una sessione da 2 MB e 500
+              tentativi falliti restano 500 file, circa **1 GB**, nella cartella
+              dei dati. Per un documento le copie nascoste si accumulano nella
+              cartella del progetto. Prima restava un solo `file.tmp`, riscritto
+              ogni volta. È un calcolo dal codice, non una misura."
+            fix: "Bound the leftovers: keep at most one recovery copy per destination (after
+              a new one is flushed, remove older ones matching this module's
+              exact name pattern for that file), and remove the partial
+              temporary when writing it fails (e.g. ENOSPC). Keep not touching a
+              user's file.tmp; add a test with repeated failing saves."
         blocking: []
       quality:
         commit: 7602fa550af1ea85cdb23f81b6c4cd1b9748da92
