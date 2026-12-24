@@ -18,3 +18,16 @@ questions: []
 createdBy: achilleterzo
 board: []
 level: task
+decisions:
+  - id: 01MAKKGK798JQT3DHH2KNHM0MR
+    choice: A damaged sessions file is renamed next to the original as
+      sessions.damaged-<date>.json, the app starts with empty tabs and shows a
+      warning with a button that reveals the copy; an unreadable file is never
+      overwritten, so tabs and drafts are not saved until it can be read.
+    why: The text must never be lost, and the person must know where it is. Guessing
+      at a partial reconstruction of broken JSON could show wrong or mixed
+      drafts.
+    instead: Reopen drafts automatically from the damaged file; extract each draft
+      into a separate Markdown file; block startup until the person decides.
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/2
