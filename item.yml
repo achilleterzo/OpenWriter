@@ -81,19 +81,25 @@ stages:
         writeDocument and the real project history store with automatic versions
         enabled.
     classified:
-      commit: 22b27b4ad011c033d336f930666fa3fd8c944d68
+      commit: 1fe50d417f4f79e79e4ad69691bd04e3d58203d7
       areas:
-        - personal-data
-        - system-access
+        - code
         - tests
-      reasons: "personal-data: electron/project-file.cjs, notes-store.cjs and
-        bookmarks-store.cjs change how the user's stored version history, notes
-        and bookmarks are read; a file holding valid JSON that is not a list now
-        raises an error instead of counting as empty, which protects it from
-        being overwritten"
+        - personal-data
+      reasons: "code: electron/project-file.cjs, electron/notes-store.cjs and
+        electron/bookmarks-store.cjs now reject non-array JSON stores with an
+        error instead of treating them as empty, changing the persistence
+        behavior across several modules. tests:
+        tests/project-annotations-history.test.cjs adds coverage for the
+        100-version limit, deletion, history moves, external edits and damaged
+        stores, while docs/SPEC.md updates REQ-022 to record that coverage.
+        personal-data: electron/notes-store.cjs, electron/bookmarks-store.cjs
+        and electron/project-file.cjs change how locally stored notes, bookmarks
+        and version history are handled when damaged so existing user data is
+        preserved instead of being replaced by empty collections."
       important: false
-      by: achilleterzo/desktop-t0vidmr/1
-      model: anthropic/claude-sonnet-5-6
+      by: achilleterzo/desktop-t0vidmr/3
+      model: ollama/deepseek-v4.1-flash:1214-cloud
     checks:
       security:
         commit: 198d9d8cca45f40c07a3ca21008a72ded75de351
@@ -269,6 +275,8 @@ areas:
   - area: system-access
     source: classifier
   - area: security
+    source: classifier
+  - area: code
     source: classifier
 links: []
 questions: []
