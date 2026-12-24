@@ -32,6 +32,9 @@ stages:
         session: 01MAKSXN7RREPVXBT1DD35R7SP
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
+    branch: feedndev/vgdmq03x-implement
+    base: ad777f30e8d0237b596b8f49326fd16fcd6e2bf1
+    commit: b34d1ce319488c0d49153a01eae9cbe2183dfcda
     delivery:
       in-short: Il programma salva in un unico file le schede aperte e le bozze non
         ancora salvate. Se quel file si rovina, ora viene messo da parte e la
@@ -342,9 +345,6 @@ stages:
           un'approvazione.
         findings: []
         blocking: []
-    branch: feedndev/vgdmq03x-implement
-    base: ad777f30e8d0237b596b8f49326fd16fcd6e2bf1
-    commit: b34d1ce319488c0d49153a01eae9cbe2183dfcda
 areas:
   - area: tests
     source: paths
