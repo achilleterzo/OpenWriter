@@ -100,111 +100,104 @@ stages:
       model: anthropic/claude-sonnet-5-6
     checks:
       security:
-        commit: 6c447598cdc3b7b9ee2413f574d220f821779577
-        by: achilleterzo/desktop-t0vidmr/2
+        commit: dffaf042aca3272a3a315f8af2feae9ea9d2990a
+        by: achilleterzo/desktop-t0vidmr/1
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
         inShort: >-
-          Ho cercato modi per **far perdere testo** o abusare delle copie.
+          Cercati modi di perdere testo o abusare delle nuove copie.
 
 
-          - Tre problemi: testo esterno perso se rilevato prima del salvataggio
-          (grave), copia scartata dal limite di versioni, avviso che non
-          compare.
-
-          - L’interfaccia non ottiene accesso a file nuovi.
-
-          - Ora anche un .env aperto nel lettore di testo può finire in chiaro
-          nella cartella .ow del progetto: lo chiede la specifica, ma attenzione
-          a condividerla.
+          **Quattro casi** senza copia; il peggiore: primo salvataggio di un
+          documento senza nome sopra un file esistente.
 
 
-          Solo lettura del codice: la prova non è stata eseguita.
+          Il nuovo canale `document:preserve-external` scrive solo nella
+          cronologia `.ow`.
+
+
+          Per la qualità (letto, non provato): l'interfaccia probabilmente non
+          riceve `error.code`, quindi l'avviso di copia fallita al salvataggio
+          non compare; se la copia fallisce in rilettura, `synced` resta
+          vecchio.
         findings:
-          - severity: high
-            title: Il testo scritto da un altro programma si perde ancora senza copia, se la
-              modifica esterna viene rilevata prima del salvataggio (OWASP A10)
-            where: src/App.jsx:656
-            exploit: >-
-              Con le **versioni automatiche spente**:
-
-
-              - Apri un documento e scrivi qualcosa senza salvare.
-
-              - Un altro programma (un agente, una sincronizzazione) cambia lo
-              stesso file.
-
-              - OpenWriter se ne accorge, unisce le due versioni e da quel
-              momento considera nota quella del disco. Nessuna copia viene
-              fatta.
-
-              - Rifiuti le modifiche arrivate da fuori e salvi.
-
-
-              Il file viene sovrascritto e **il testo esterno non si trova più
-              da nessuna parte**. Succede anche se il conflitto emerge al
-              salvataggio e restano modifiche da rivedere.
-
-
-              Stesso esito per una bozza ripresa senza il testo di partenza: il
-              programma dice che salvando la versione esterna resterà nella
-              cronologia, ma con le versioni spente non è vero.
-            fix: "Make the copy where the outside change is detected, not on a later save:
-              in the watcher path (src/App.jsx 650-662, including the kept
-              branch), in resolveSaveConflict when it returns stop (894-908), or
-              in main when diskConflict finds a conflict (electron/main.cjs
-              2869-2872). Store the disk text in history regardless of
-              autoVersions; if that fails, do not advance synced and warn. For
-              tabs with no base, treat any differing disk content as outside
-              (mustKeepPrevious). Add a test: versions off, detect, reject,
-              save, outside text is in history."
           - severity: medium
-            title: La copia obbligatoria del testo esterno può essere scartata subito dal
-              limite di 100 versioni (OWASP A10)
+            title: Il primo salvataggio di un documento senza nome sopra un file esistente
+              non ne conserva la copia (OWASP A06)
+            where: electron/main.cjs:2888
+            exploit: >-
+              Il caso si presenta con un documento nuovo, o importato da Word o
+              PDF, e il normale **Salva** (Ctrl+S) invece di «Salva con nome».
+
+
+              - Si apre la finestra di scelta del file e la persona sceglie un
+              file Markdown che esiste già, confermando la sostituzione.
+
+              - Il programma considera `saveAs` falso, quindi la copia non è
+              obbligatoria; non c'è nemmeno un testo di confronto.
+
+              - Con le versioni automatiche spente il vecchio file viene
+              **sovrascritto senza alcuna copia**. Con le versioni accese, se la
+              copia fallisce il file viene sovrascritto lo stesso, senza avviso.
+
+
+              È proprio il caso che i requisiti REQ-011 e REQ-020 di
+              `docs/SPEC.md` (copia obbligatoria) vogliono coprire. Verificato
+              leggendo il codice.
+            fix: "Require the copy whenever the path came from the save dialog, not only
+              when saveAs is true: e.g. mustKeepPrevious = preserveExternal ||
+              ((saveAs || !filePath) && existsSync(markdownPath)). Add a test
+              for an untitled document saved over an existing file."
+          - severity: low
+            title: Con 100 versioni salvate a mano, la copia del testo esterno viene creata
+              e subito cancellata (OWASP A10)
             where: electron/project-file.cjs:379
             exploit: >-
-              Serve un numero insolito di versioni **con un nome**, create a
-              mano: 100, oppure 99 con le versioni automatiche accese. Poi:
+              Un documento ha già 100 versioni **salvate a mano** e un altro
+              programma cambia il file. La persona salva.
 
 
-              - Un altro programma cambia il file e tu salvi sopra.
+              La copia viene aggiunta come «automatica»; oltre il limite di 100
+              il programma scarta la più vecchia automatica, che è **l'unica:
+              quella appena creata**. Nessun errore: il file viene sovrascritto
+              e il testo esterno è perso.
 
-              - La copia del testo esterno è segnata come automatica, quindi è
-              la prima a essere scartata per fare posto: subito con 100
-              versioni, oppure appena il salvataggio aggiunge la sua con 99.
 
-
-              Il salvataggio riesce e **il testo esterno è perso**, senza
-              avvisi.
-            fix: "In addVersion, mark outside-version copies (e.g. outside: true), never
-              prune the entry just added and do not pick outside copies first;
-              or fail the save if the copy cannot be retained. Add a test with
-              100 labelled versions."
+              Verificato leggendo il codice, non eseguito.
+            fix: Never evict the version just added when trimming; if it cannot be kept,
+              throw EXTERNAL_BACKUP_FAILED. Add a test with 100 manual versions.
           - severity: low
-            title: Se la copia di un documento Markdown fallisce, l’avviso previsto non
-              compare mai (OWASP A10)
-            where: src/App.jsx:927
+            title: Un programma che riscrive spesso un file aperto cancella le versioni
+              automatiche precedenti (OWASP A06)
+            where: src/App.jsx:661
             exploit: >-
-              La cronologia non si può scrivere (disco pieno, permessi, indice
-              rovinato) e il file è stato cambiato da fuori.
+              Il documento è aperto, anche con le versioni automatiche spente, e
+              un altro programma (script, agente, cartella sincronizzata) lo
+              riscrive circa 100 volte.
 
 
-              - Salvi: il file resta giustamente intatto.
+              Ogni cambiamento rilevato aggiunge una versione alla cronologia,
+              che ne tiene al massimo 100: le versioni automatiche precedenti,
+              cioè il testo di prima della persona, **vengono eliminate** senza
+              avviso.
+            fix: Give outside copies their own bounded quota so they cannot evict the
+              person's earlier versions.
+          - severity: low
+            title: Dopo un riavvio, una bozza molto grande può sovrascrivere un file
+              cambiato da fuori senza copia (OWASP A10)
+            where: src/App.jsx:352
+            exploit: >-
+              Per una bozza oltre 2 milioni di caratteri il testo di confronto
+              (`synced`) non viene salvato nella sessione.
 
-              - L’avviso non compare, perché Electron non trasmette il campo
-              code dell’errore dal processo principale all’interfaccia.
 
-
-              Vedi solo il generico messaggio di operazione non riuscita,
-              **senza sapere perché**. Il testo dell’avviso inoltre non è
-              tradotto.
-            fix: "Return a result object from document:save-markdown (e.g. { backupFailed:
-              true }) or match on error.message in src/App.jsx:927, and add the
-              string to the translations."
-        blocking:
-          - Il testo scritto da un altro programma si perde ancora senza copia,
-            se la modifica esterna viene rilevata prima del salvataggio (OWASP
-            A10)
+              Il programma viene chiuso, un altro programma cambia il file, poi
+              la persona riapre e salva: il cambiamento non viene riconosciuto e
+              la copia non è obbligatoria. Con le versioni automatiche spente il
+              testo esterno è **perso**.
+            fix: "When a tab has a file path but no synced base, require the copy
+              (preserveExternal: true), or persist a hash of the base."
+        blocking: []
 areas:
   - area: tests
     source: paths
