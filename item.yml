@@ -83,29 +83,28 @@ stages:
       model: anthropic/claude-sonnet-5-6
     checks:
       security:
-        commit: b9f0b9b5faaf5c1832bfffa93b113667e3208f2a
+        commit: 2c16312bd4454bbb25a38998f0c377e42bad5937
         by: achilleterzo/desktop-t0vidmr/1
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
         inShort: >-
-          **Nessun problema di sicurezza trovato** nel modo in cui l'app mette
-          da parte il file delle schede e bozze rovinato e avvisa la persona.
+          Ho cercato modi di abusare di questa modifica sul file delle sessioni
+          (schede e bozze) rovinato: **nessun problema di sicurezza**.
 
 
-          - Il nome della copia lo decide il programma: le bozze non ne cambiano
-          il percorso.
+          - Non apre ingressi dalla rete. I percorsi mostrati e aperti
+          dall'avviso li crea il programma: per alterarli bisogna già poter
+          scrivere nei dati dell'utente.
 
-          - La copia resta nella cartella dati; il diario errori registra il
-          percorso, non il testo.
+          - Il registro `crash.log` riceve il percorso, non il testo delle
+          bozze.
 
-          - L'avviso mostra il file nella cartella, senza eseguirlo.
-
-          - Non ho trovato come un documento o un agente possa rovinare il file
-          o riempire il disco.
+          - Il contenuto rovinato viene solo conservato, mai eseguito. Nessuna
+          libreria nuova.
 
 
-          Controllo fatto leggendo il codice, senza eseguire test né avviare
-          l'app.
+          Ho letto il codice; **le prove automatiche non le ho eseguite**
+          (serviva un'approvazione).
         findings: []
         blocking: []
       quality:
