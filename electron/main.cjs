@@ -35,6 +35,7 @@ const { planImageMove, applyImageMove } = require('./document-images.cjs')
 const { findImages, rewriteImageDestinations } = require('./markdown-images.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
 const { writeDocument, diskConflict } = require('./document-write.cjs')
+const { readJsonFile } = require('./json-file.cjs')
 const { createFontsStore } = require('./fonts.cjs')
 const { parsePdf, MARKER } = require('./pdf-import.cjs')
 const textFiles = require('./text-file.cjs')
@@ -3272,12 +3273,8 @@ let preferencesTimer = null
 
 function loadPreferences() {
   if (preferences) return preferences
-  try {
-    const parsed = JSON.parse(fsSync.readFileSync(preferencesPath(), 'utf8'))
-    preferences = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
-  } catch {
-    preferences = {}
-  }
+  const parsed = readJsonFile(preferencesPath(), {}, { label: 'interface preferences', isValid: (value) => value && typeof value === 'object' && !Array.isArray(value) })
+  preferences = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
   return preferences
 }
 

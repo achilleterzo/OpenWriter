@@ -113,8 +113,10 @@ jobs:
             artifact_path: release/*Setup*.exe
           - os: ubuntu-latest
             artifact_name: openwriter-linux
-            build_args: --linux AppImage
-            artifact_path: release/*.AppImage
+            build_args: --linux AppImage deb
+            artifact_path: |
+              release/*.AppImage
+              release/*.deb
           - os: macos-latest
             artifact_name: openwriter-macos
             build_args: --mac dmg
@@ -195,4 +197,5 @@ jobs:
           files: |
             release-assets/windows/*.exe
             release-assets/linux/*.AppImage
+            release-assets/linux/*.deb
             release-assets/macos/*.dmg
