@@ -1,5 +1,7 @@
 id: 01MAKJ0T4547Z2T4KPK36C6FVA
 title: Conservare sempre una copia dei file cambiati da fuori
+inShort: La versione scritta da un altro programma non deve andare persa. Se non
+  si riesce a copiarla, il file non va sovrascritto.
 body: 'Guardare document:save-markdown in electron/main.cjs, righe 2852-2876, e
   writeDocument in electron/document-write.cjs. Oggi la copia dipende dalle
   versioni automatiche e un suo errore non ferma il salvataggio: la prova in
@@ -24,5 +26,3 @@ questions: []
 createdBy: achilleterzo
 board: []
 level: task
-inShort: La versione scritta da un altro programma non deve andare persa. Se non
-  si riesce a copiarla, il file non va sovrascritto.
