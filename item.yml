@@ -33,6 +33,9 @@ stages:
         session: 01MAM0W0KG03NNNCE3SSCXNPXS
         party: achilleterzo
         model: ollama/deepseek-v4.1-flash:1214-cloud
+    branch: feedndev/9kcfytzg-implement
+    base: 17dc699d92581dfc8221d822292645acd57b2921
+    commit: 93f4d4c714e2bd441ae5c126cd7862ed808b3d29
     delivery:
       in-short: Il salvataggio dei documenti ora completa e verifica una copia su
         disco prima di sostituire il file, così un'interruzione di corrente non
@@ -328,9 +331,6 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
-    branch: feedndev/9kcfytzg-implement
-    base: 17dc699d92581dfc8221d822292645acd57b2921
-    commit: 93f4d4c714e2bd441ae5c126cd7862ed808b3d29
 areas:
   - area: tests
     source: paths
