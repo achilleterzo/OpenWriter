@@ -17,6 +17,9 @@ import ChangeMarkers from './ChangeMarkers.jsx'
 import SourceEditor from './SourceEditor.jsx'
 import { displaySource, isInside, dirname, resolveDocumentLink, sourceForImage } from '../lib/imagePaths.js'
 import { t } from '../i18n/index.js'
+import { rejectedEdits, rejectionKey } from '../lib/rejectedStore.js'
+import { Placeholder } from '@tiptap/extensions'
+import 'katex/dist/katex.min.css'
 
 const electronAPI = window.electronAPI
 const IMAGE_PATTERN = /\.(png|jpe?g|gif|webp|bmp)$/i
@@ -29,7 +32,7 @@ const toBase64 = (file) => new Promise((resolve, reject) => {
 })
 
 // Ogni scheda monta il proprio editor: così cronologia di annullamento e scroll restano per documento.
-function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onExtractImages, findRequest, onReady, onDirty, onClean, onInteract, onCheckAi, onPendingRestored, onPendingChange, onNoteSelect, onBookmarkSelect, onStatus, onOpenLink, onSave, onDiscuss }) {
+function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onExtractImages, onConvert, onViewPdf, findRequest, onReady, onDirty, onClean, onDismissNotice, onInteract, onCheckAi, onPendingRestored, onPendingChange, onNoteSelect, onBookmarkSelect, onStatus, onOpenLink, onSave, onDiscuss }) {
   // Vista sorgente: il Markdown grezzo del documento in un campo di testo. È solo un modo di lavorare o copiare il testo:
   // note, assistente e ricerca restano sull'editor visuale, che si aggiorna man mano che si scrive.
   const [sourceOpen, setSourceOpen] = useState(false)
@@ -71,6 +74,9 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
   // Barra fluttuante dei collegamenti: `linkRequest` cambia a ogni richiesta di inserire o modificare un collegamento (Ctrl+K o pulsante).
   const [linkRequest, setLinkRequest] = useState(0)
   const editorArea = useRef(null)
+  // L'ultima scheda: il rifiuto di una modifica si ricorda per il suo documento (vedi rejectedEdits.js).
+  const tabRef = useRef(tab)
+  tabRef.current = tab
 
   const editor = useEditor({
     editorProps: {
@@ -115,12 +121,14 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
         resolveSource: (src) => displaySource(src, context.current.documentPath),
         linkTitle: (href) => t('{target} — Ctrl+click to open', { target: href }),
       }),
+      // Suggerimento nel documento vuoto: è solo grafico (CSS), non entra mai nel testo.
+      Placeholder.configure({ placeholder: () => t('Start writing…') }),
       SmartDashes,
       Annotations.configure({ onSelect: (id) => onNoteSelect?.(id) }),
       Bookmarks.configure({ onSelect: (id) => onBookmarkSelect?.(id) }),
       Search,
       KeepSelection,
-      PendingChanges.configure({ labels: { caption: t('Edited by the assistant'), accept: t('Accept'), reject: t('Reject') } }),
+      PendingChanges.configure({ labels: { caption: t('Edited by the assistant'), externalCaption: t('Changed outside OpenWriter'), accept: t('Accept'), reject: t('Reject') }, onReject: (edit) => rejectedEdits.add(rejectionKey(tabRef.current), edit) }),
     ],
     content: tab.content,
     contentType: tab.contentType,
@@ -153,6 +161,10 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
   useEffect(() => {
     if (editor && !tab.dirty) savedMarkdown.current = editor.state.doc
   }, [editor, tab.dirty, tab.filePath, tab.content])
+  // Salvato mentre si scriveva: il testo di riferimento è quello finito nel file, non quello che c'è ora nell'editor.
+  useEffect(() => {
+    if (tab.savedDoc) savedMarkdown.current = tab.savedDoc
+  }, [tab.savedDoc])
 
   function applySource(text) {
     const current = editorRef.current
@@ -258,13 +270,21 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
 
   if (!editor) return null
 
+  // Originale DOCX/PDF in sola lettura: niente barra di modifica, solo i pulsanti di conversione.
+  const isOriginal = tab.readOnly && !tab.heldElsewhere && !tab.largeFile && /\.(docx|pdf)$/i.test(tab.sourcePath || '')
   return (
     <div className={active ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-      <DocumentToolbar editor={editor} onSave={onSave} dirty={tab.dirty} sourceOpen={sourceOpen} onToggleSource={toggleSource} aiScore={tab.aiScore} onCheckAi={onCheckAi} onCopySource={() => navigator.clipboard.writeText(sourceLatest.current)} onImage={pickImage} onLink={() => { editor.commands.focus(); setLinkRequest((value) => value + 1) }} onFind={() => { if (findOpen) closeFind(); else { setFindOpen(true); setFocusToken((value) => value + 1) } }} findOpen={findOpen} />
+      {!isOriginal && <DocumentToolbar editor={editor} onSave={onSave} dirty={tab.dirty} sourceOpen={sourceOpen} onToggleSource={toggleSource} aiScore={tab.aiScore} onCheckAi={onCheckAi} onCopySource={() => navigator.clipboard.writeText(sourceLatest.current)} onImage={pickImage} onLink={() => { editor.commands.focus(); setLinkRequest((value) => value + 1) }} onFind={() => { if (findOpen) closeFind(); else { setFindOpen(true); setFocusToken((value) => value + 1) } }} findOpen={findOpen} />}
       {tab.heldElsewhere && (
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-800 bg-amber-400/10 px-4 py-2 text-xs text-slate-200">
           <span>{t('This document is being edited in another window: here it is read-only and follows what is saved.')}</span>
           {onFocusOwner && <button type="button" className="rounded border border-amber-400/50 bg-amber-400/15 px-2 py-1 font-medium text-amber-300 transition hover:bg-amber-400/30" onClick={onFocusOwner}>{t('Bring that window to the front')}</button>}
+        </div>
+      )}
+      {isOriginal && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-800 bg-slate-800/60 px-4 py-2 text-xs text-slate-300">
+          {onConvert && <button type="button" className="rounded bg-accent-600 px-2 py-1 font-medium text-white transition hover:bg-accent-500" onClick={onConvert}>{t('Convert to Markdown')}</button>}
+          {onViewPdf && /\.pdf$/i.test(tab.sourcePath) && <button type="button" className="rounded border border-slate-600 px-2 py-1 font-medium text-slate-200 transition hover:bg-slate-700" onClick={onViewPdf}>{t('View the PDF')}</button>}
         </div>
       )}
       {tab.largeFile && (
@@ -272,6 +292,16 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
           <span>{t('This file is very large ({size} MB): only the beginning is shown, read-only, so that the application stays responsive.', { size: (tab.largeFile.chars / 1048576).toFixed(1) })}</span>
           {onOpenFull && <button type="button" className="rounded border border-amber-400/50 bg-amber-400/15 px-2 py-1 font-medium text-amber-300 transition hover:bg-amber-400/30" onClick={onOpenFull}>{t('Open the whole file in the editor')}</button>}
           {onExtractImages && <button type="button" className="rounded border border-amber-400/50 bg-amber-400/15 px-2 py-1 font-medium text-amber-300 transition hover:bg-amber-400/30" onClick={onExtractImages}>{t('Extract the images into files…')}</button>}
+        </div>
+      )}
+      {tab.externalNotice && (
+        <div role="status" className={`flex flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-2 text-xs text-slate-200 ${tab.externalNotice.kind === 'failed' ? 'bg-rose-400/10' : 'bg-sky-400/10'}`}>
+          <span>{{
+            merged: tab.externalNotice.conflicts ? t('Changed outside OpenWriter. Changes merged and marked for review: {count} (in conflict with your edits: {conflicts}).', { count: tab.externalNotice.count, conflicts: tab.externalNotice.conflicts }) : t('Changed outside OpenWriter. Changes merged and marked for review: {count}.', { count: tab.externalNotice.count }),
+            kept: t('Changed outside OpenWriter. Your unsaved edits were kept: saving keeps the outside version in the history.'),
+            failed: t('Changed outside OpenWriter, but it could not be re-read: {error}', { error: tab.externalNotice.error }),
+          }[tab.externalNotice.kind]}</span>
+          <button type="button" className="rounded bg-slate-700/60 px-2 py-1 font-medium text-slate-200 transition hover:bg-slate-600/70" onClick={() => onDismissNotice?.()}>{t('Dismiss')}</button>
         </div>
       )}
       {pendingCount > 0 && !sourceOpen && (

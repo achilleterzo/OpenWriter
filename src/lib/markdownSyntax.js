@@ -16,7 +16,6 @@ const balancedParentheses = (value) => {
 // Destinazione semplice se non ha nulla di speciale (spazi, `<`, `>`, `\`, parentesi non bilanciate), altrimenti tra `<…>` con l'escape di `\`, `<` e `>`.
 export function markdownDestination(value) {
   const text = String(value ?? '').replace(/[\r\n]+/g, '')
-  // eslint-disable-next-line no-control-regex
   if (text !== '' && /^[^\s<>\\\u0000-\u001f]+$/.test(text) && balancedParentheses(text)) return text
   return `<${text.replace(/[\\<>]/g, '\\$&')}>`
 }

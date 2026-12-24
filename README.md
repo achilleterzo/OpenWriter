@@ -1,49 +1,84 @@
 # OpenWriter
 
+**Write. Connect. Create.**
+
 **English** · [Italiano](README.it.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português](README.pt.md)
 
 [![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/achilleterzo/badge.svg)](https://hub.xerj.org/contributors/achilleterzo)
 
-OpenWriter is a local-first writing workspace for Markdown. Your documents, notes, and the knowledge that builds up in your projects stay on your computer, and two kinds of agents can work on them together: the assistant built into the app and the external agents you already use, connected through a built-in MCP server.
+**A local-first, document-driven workspace for AI-assisted creation.**
 
-It is made for any long piece of work that has to stay coherent as it grows: a book, a guide, a manual, a thesis, a body of documentation, or a software project and the ideas around it.
+Write a story, run a blog, redesign a website, or plan a physical product. OpenWriter keeps your research, drafts, and decisions together in plain Markdown on your computer. Connect an AI assistant and the tools you use to turn those documents into published work, editable designs, or working prototypes.
 
-Built with Electron, React, Vite, Tailwind CSS, and Tiptap.
+[Download OpenWriter](https://github.com/achilleterzo/OpenWriter/releases) · [Run from source](#getting-started) · [Documentation](#documentation)
 
-## The idea: documents, knowledge, agents
+## Write
 
-Writing something large is mostly remembering: what you decided, where you already said it, what another piece of work already contains. OpenWriter treats that as part of the tool.
+A project often starts with a few lines about what you have in mind. As you work, those lines grow into a collection of sources, drafts, specifications, and decisions. OpenWriter lets you edit them visually or work directly in Markdown.
 
-1. **Write down what you decide.** A project is a folder of plain Markdown documents, with its notes, bookmarks, memory, skills, and instructions beside them. Nothing is locked away: it is all readable text.
-2. **Make it findable.** Every project can keep a local index of its documents, searched by words and, with a model that runs on your computer, by meaning. Whoever works on the project asks for the passages they need instead of reading whole files: a smaller context, a lighter load on the model, and a more precise use of what you wrote.
-3. **Let the agents share it.** The built-in assistant and the external agents read the same project and the same knowledge. They can also look into the projects you choose to share, even if those are not open.
+Keep the reasoning alongside the result. If you drop a chapter, change a layout, or revise a specification, a short note explaining why can save you from revisiting the same question months later. You can pick up the work in another session, with another model, or in any editor that reads Markdown.
 
-### Two agents in parallel
+## Connect
 
-OpenWriter contains a Model Context Protocol (MCP) server. It is the standard through which the agents you already use — Claude Code, Codex, OpenCode, the clients built into editors and IDEs — can work on a folder of files. You paste a configuration snippet into the client (Settings → Agents (MCP)). From then on, that agent can read the project, its knowledge, its notes, and its saved pages, and change its documents. It is the agent you already pay for and trust, put to work on your Markdown.
+Find a passage by its wording or its meaning. You decide which projects share their knowledge, so an article can draw on a research archive and a sequel can refer to an earlier volume.
 
-That agent and the built-in assistant do not compete: they split the work. While Claude Code writes the code or develops an idea, it can hand the documentation of it over to the assistant with a single call, `ask_agent`. The assistant starts a chat in the app and works on it in parallel, with the instructions, skills, and memory of the project. The agent does not have to write that text with its own context. It then follows what it wrote by reading that chat: `list_chats` finds it, and `read_chat` returns its last messages. The request is signed with the agent's name, so it is told apart from your own. What either of them changes in the open documents reaches you as an edit to accept or reject. Both look things up with `search_knowledge` as they need, so neither has to carry the whole project around.
+Give the assistant a role through project instructions. For an editorial project, you might write this in your context file.
 
-### Some ways to use it
+> Act as my editor. Check factual claims against the sources in this project. Flag anything you cannot verify. Keep direct quotations intact and suggest cuts where I repeat myself.
 
-- **Software and its documentation.** Ideas and code are written in one place while the documentation follows. Asked to implement something that already exists in another project, an agent finds the right files through the shared knowledge, without that project being open.
-- **A book or a series.** Chapters are documents; search by meaning finds where a character or a theme was already treated, and each volume can be a project that shares its knowledge to keep names, places, and rules consistent.
-- **A guide or a manual.** The guide draws on the projects it describes, read-only, and an agent checks what it says against what the source actually does.
-- **Research and theses.** One project per source or chapter, and the Projects Home shows how the subjects get close to each other.
+You can also connect applications through the Model Context Protocol (MCP). The tools and permissions a connection provides determine what the assistant can do outside OpenWriter.
 
-## What it does
+## Create
+
+### Run a blog, from research to publication
+
+Keep an editorial calendar, a style guide, and a folder of sources alongside your drafts. Save web pages for offline research, then ask the assistant to check a new article against your notes and find related posts worth linking.
+
+With a compatible MCP connection to your publishing platform, you can send the article to your CMS as a draft, review the preview, and publish it directly from OpenWriter. The next time you revisit the subject, the sources and editorial decisions are still in your project.
+
+### Turn a portfolio into a design brief and editable layouts
+
+In a portfolio redesign we worked on, the artist sold paintings by quotation. We asked the assistant to explore the existing site, read the artist's biography, and document how visitors discovered a work and requested a quote. The browser tools can capture an entire page or a single element for visual reference.
+
+We kept the findings in one Markdown file and the design direction in another. With OpenPencil connected through MCP, the assistant produced editable desktop and mobile layouts, including a catalogue and an artwork page. Whether to display prices remained an open question for the artist.
+
+An early layout repeated the year and dimensions of each painting in three places. We kept them in a single table and recorded the reason in the design notes. Whoever builds the site can now see why that table is there.
+
+### Coordinate a device, its interface, and its firmware
+
+Imagine designing an ESP32 device with a touchscreen. The display specification gives the designer a canvas size, the electronics engineer a connector and pin assignment to check, and the firmware developer a resolution and color format to support.
+
+With suitable integrations, you could use OpenPencil for the interface, a PCB design tool for the electronics, and a coding agent for the LVGL implementation. If the display changes from 320 × 240 to 480 × 320, ask the assistant to trace the impact across the documents and prepare a review checklist for each discipline.
+
+## How agents work together
+
+OpenWriter can act as both an MCP client and an MCP server.
+
+| Connection | What it lets you do |
+| --- | --- |
+| OpenWriter connects to an external MCP server | Give the built-in assistant tools from another application, such as OpenPencil, to work on a design. |
+| An external agent connects to OpenWriter's MCP server | Let Claude Code, Codex, OpenCode, or an IDE client search project knowledge, edit documents, and delegate work to the built-in assistant. |
+
+To connect an external agent, copy the configuration from **Settings → Agents (MCP)** into the client.
+
+For example, while a coding agent implements a feature, it can call `ask_agent` to have OpenWriter draft the corresponding guide in parallel. The request opens a chat attributed to the calling agent and uses the project's instructions, skills, and memory. The caller can find that conversation with `list_chats` and check its latest messages with `read_chat`.
+
+Both agents can use `search_knowledge` to retrieve relevant passages, including material from other projects you choose to share. A guide can draw on the source project's documentation even when that project is closed. You can review edits in the editor and accept or reject them.
+
+## Workspace features
+
 
 **Write.** Rich-text editing with Markdown as the native format, a source view, find and replace, notes and bookmarks, document history, DOCX and PDF import, export to DOCX, PDF, or a self-contained Markdown file, and a text reader for any other text file. → [Documents and the editor](docs/guide/documents-and-editor.md)
 
-**Delegate and review.** An assistant that proofreads, rewrites, summarizes, and edits, with quick actions, writing skills, project memory, and several AI providers (Ollama, Ollama Cloud, OpenRouter, Codex, Claude, Gemini). Messages written while it works wait in a queue or are injected into the work in progress. Quick actions are yours to edit, and a project can have its own, imported in one go from another project. Every edit is applied in place and marked for you to accept or reject — or, for a project where you choose so, accepted and saved at the end of the work. The writing temperature and how much the assistant may do are set per project, and an interrupted turn can be resumed from its last step. → [The assistant](docs/guide/assistant.md)
+**Delegate and review.** An assistant that proofreads, rewrites, summarizes, and edits, with quick actions, writing skills, project memory, and several AI providers (Ollama, Ollama Cloud, OpenRouter, Codex, Claude, Gemini). Messages written while it works wait in a queue or are injected into the work in progress. Quick actions are yours to edit, and a project can have its own, imported in one go from another project. Every edit is applied in place and marked for you to accept or reject. You can also enable automatic acceptance and saving per project. The writing temperature and how much the assistant may do are set per project, and an interrupted turn can be resumed from its last step. → [The assistant](docs/guide/assistant.md)
 
-**Find.** Search by words and by meaning, in a project or across all of them, with a model that runs on your computer and is downloaded only if you ask for it; a whole-words switch turns it into an exact search when you want a name, an expression, or a quotation as it stands. When the computer has more than one graphics card, you choose which one the search by meaning uses. Pages from the web can be saved into a project and searched offline. → [Knowledge](docs/guide/knowledge.md)
+**Find.** Search by words and by meaning, in a project or across all of them, with a model that runs on your computer and is downloaded only if you ask for it. A whole-words switch turns it into an exact search when you want a name, an expression, or a quotation as it stands. When the computer has more than one graphics card, you choose which one the search by meaning uses. Pages from the web can be saved into a project and searched offline. → [Knowledge](docs/guide/knowledge.md)
 
 **See everything at once.** The Projects Home is a network of all your projects, linked when their contents are close in meaning, with a search that works like an agent's and bubbles that light up in traffic-light colours by relevance. → [Projects Home](docs/guide/projects-home.md)
 
-**Organize.** Projects with a file explorer, sub-projects, linked documents, and their own icon; workspaces that filter which projects you, the assistant, and the agents see. → [Projects](docs/guide/projects.md) · [Workspaces](docs/guide/workspaces.md)
+**Organize.** Projects with a file explorer, sub-projects, linked documents, and their own icon. Workspaces filter which projects you, the assistant, and the agents see. → [Projects](docs/guide/projects.md) · [Workspaces](docs/guide/workspaces.md)
 
-**Connect.** Each project decides whether it is indexed and whether its passages are visible to the others. External agents work on the project through the built-in MCP server, and what they change reaches you as edits to accept or reject. → [External agents (MCP)](docs/guide/external-agents.md)
+**Share knowledge selectively.** Choose which projects to index and which can share passages with other projects. → [External agents (MCP)](docs/guide/external-agents.md)
 
 **Integrate.** File associations and the folder entry of the file manager, a built-in browser with a reader view, several windows on different projects, updates on your schedule. → [The application and the system](docs/guide/system.md)
 
@@ -51,9 +86,15 @@ The interface is available in English, Italian, French, Spanish, German, and Por
 
 ## Privacy
 
-No account and no configuration are needed to start: the editor, the projects, the notes and the search by words work on their own, and document text reaches an AI provider only when you set one up and submit a request — with a local Ollama model it never leaves your machine. The search index and its vectors live on your computer; the only downloads are the local model packs, and only when you click the button. The meaning model runs on the CPU or, if you prefer, on a graphics card you pick among the ones the computer has. External agents are opt-in, reach only the documents of the project, and listen only on `127.0.0.1` with a token. The details are in [Privacy](docs/guide/privacy.md).
+You can write, organize projects, take notes, and search by keyword without an account or an AI provider. Semantic search runs locally on your CPU or a GPU you select. The model pack downloads on request, and the index and vectors stay on your computer.
+
+Choose a local Ollama model for local inference. When you use a remote model, an external agent, or a connected tool, the content included in its requests can leave your computer. Consider what a screenshot or document excerpt contains before sharing it.
+
+The built-in MCP server is optional, listens on `127.0.0.1`, and requires a token. See the [privacy guide](docs/guide/privacy.md) for details.
 
 ## Getting started
+
+Built with Electron, React, Vite, Tailwind CSS, and Tiptap.
 
 OpenWriter runs on Windows (installer), macOS (DMG), and Linux (AppImage, DEB). Ready-made builds are on the [releases page](https://github.com/achilleterzo/OpenWriter/releases); building it yourself takes the steps below.
 
@@ -64,9 +105,9 @@ npm install
 npm run dev
 ```
 
-The development command starts Vite and opens the Electron application. Changes in `src/` reload automatically; changes in `electron/` require restarting the development command. The file associations and the folder entry are not registered in the development version: install a build to try them.
+The development command starts Vite and opens the Electron application. Changes in `src/` reload automatically. Changes in `electron/` require restarting the development command. The file associations and the folder entry are not registered in the development version. Install a build to try them.
 
-Unit tests run with `npm run test:unit`; `npm test` also runs the production build. A few of the semantic tests run against the real model and are skipped unless `OW_SEMANTIC_PACK` points to an installed pack folder.
+Unit tests run with `npm run test:unit`. The command `npm test` also runs the production build. A few of the semantic tests run against the real model and are skipped unless `OW_SEMANTIC_PACK` points to an installed pack folder.
 
 To create and run a production build locally:
 
@@ -95,7 +136,7 @@ Pushing a `v*` tag, or starting the `Build Desktop App` workflow by hand, lints,
 
 ## Contributing
 
-Issues and pull requests are welcome. The general guidelines — project layout, code conventions, documentation duties, and how to report a bug — are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the project layout, code conventions, documentation requirements, and bug reporting guidelines.
 
 Before opening a pull request, please run:
 

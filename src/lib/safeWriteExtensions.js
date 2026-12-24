@@ -28,9 +28,9 @@ export const SafeCode = Code.extend({
   },
   parseMarkdown: (token, helpers) => {
     const raw = String(token.raw || '')
-    const fence = /^(\`+)/.exec(raw)?.[1] || '`'
+    const fence = /^(`+)/.exec(raw)?.[1] || '`'
     const inner = raw.startsWith(fence) && raw.endsWith(fence) ? raw.slice(fence.length, -fence.length) : String(token.text || '')
-    const padded = /^  [\s\S]*  $/.test(inner) && inner.trim()
+    const padded = /^ {2}[\s\S]* {2}$/.test(inner) && inner.trim()
     const text = padded ? inner.trim() : (token.text || '')
     return helpers.applyMark('code', [{ type: 'text', text }], { fence, pad: padded ? '  ' : '' })
   },

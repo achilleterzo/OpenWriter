@@ -31,7 +31,8 @@ npm run lint
 npm test
 ```
 
-- `npm run lint` runs `node --check` on every main-process module: it catches syntax errors, not style problems. There is no ESLint/Prettier configuration in the repository, so match the style of the file you are editing (2-space indentation, no semicolons, single quotes, one export per concern).
+- `npm run lint` runs ESLint on the whole project ([eslint.config.js](eslint.config.js)): syntax errors, names that do not exist or are never used, and the rules of React hooks. It is not a formatter, so match the style of the file you are editing (2-space indentation, no semicolons, single quotes, one export per concern). It allows no warnings (`--max-warnings 0`). Where a missing hook dependency is deliberate (a ref, a stable setter, an effect that must run only once), add `// eslint-disable-next-line react-hooks/exhaustive-deps -- <reason>` on the line above the dependency array.
+- `npm run lint` also type-checks the files listed in [tsconfig.json](tsconfig.json) (JSDoc types, strict). Keep those files annotated; to add one, put `// @ts-check` at the top and list it under `include`.
 - `npm test` builds the renderer bundle, so a change that breaks the build fails here.
 
 Please also start the application and try the path you changed: most of the code only makes sense inside the running app (menus, dialogs, editor, assistant).
@@ -76,7 +77,7 @@ The documentation in `docs/` is part of the change, not an afterthought, and it 
 
 ## Releases
 
-Releases are automated: pushing a `v*` tag (or running the `Build Desktop App` workflow manually, choosing a patch, minor or major bump) updates the version, runs linting and tests, builds the Windows NSIS installer, the Linux AppImage and the macOS DMG packages, and publishes them on GitHub. Do not bump the version in `package.json` by hand in a pull request.
+Releases are automated: pushing a `v*` tag (or running the `Build Desktop App` workflow manually, choosing a patch, minor or major bump) updates the version, runs linting and tests, builds the Windows NSIS installer, the Linux AppImage and DEB packages, and the macOS DMG, and publishes them on GitHub. Do not bump the version in `package.json` by hand in a pull request.
 
 ## Reporting bugs
 

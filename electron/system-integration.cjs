@@ -35,7 +35,6 @@ function createSystemIntegration({ platform = process.platform, exePath, package
     const value = line ? line.replace(/^\s+\S+\s+REG_\w+\s*/, '').trim() : ''
     return value === '(value not set)' ? '' : value
   }
-  const registryKeyExists = async (key) => (await reg(['query', key]).catch(() => ({ code: 1 }))).code === 0
 
   const unsupported = (reason) => ({ supported: false, reason })
   const environment = () => (packaged ? null : 'development')

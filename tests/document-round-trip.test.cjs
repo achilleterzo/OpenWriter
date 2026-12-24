@@ -67,6 +67,10 @@ for (const name of fs.readdirSync(folder).filter((file) => file.endsWith('.md'))
 
 // One case for each way text was lost or changed: what is written must be exactly this.
 const exact = {
+  'inline and block formulas keep their source even when rendering fails': [
+    'An $x_i$ and $\\unknown{a_b}$.\n\n$$\na_1 * b_2\n$$',
+    'An $x_i$ and $\\unknown{a_b}$.\n\n$$\na_1 * b_2\n$$',
+  ],
   'a pipe in a table cell stays in the cell': ['| a |\n|---|\n| x \\| y `p\\|q` |', '| x \\| y `p\\|q` |'],
   'a pipe in inline code is kept as part of the raw table': ['| a |\n|---|\n| `x|y` |', '| a |\n|---|\n| `x|y` |'],
   'a table row with extra cells is kept as written': ['| a |\n|---|\n| 1 | 2 |\n\nafter', '| a |\n|---|\n| 1 | 2 |\n\nafter'],

@@ -55,7 +55,7 @@ function createReferencesStore({ getProjectPath }) {
     return readReferences(project()).map((item) => {
       let missing = true
       try { missing = !fs.statSync(item.path).isDirectory() } catch { /* cartella mancante */ }
-      return { name: item.name, path: item.path, missing }
+      return { name: item.name, path: item.path, missing, ...(item.provisional ? { provisional: true } : {}) }
     })
   }
 
@@ -65,14 +65,35 @@ function createReferencesStore({ getProjectPath }) {
     return name
   }
 
-  function add(directory) {
+  // `provisional`: approvato in via provvisoria (l'assistente ha incontrato un percorso fuori dal progetto e l'utente ha detto di sì):
+  // vale finché il progetto resta aperto, poi sparisce da sé, a meno che l'utente non lo tenga (`keep`).
+  function add(directory, { provisional = false } = {}) {
     const absolute = checked(directory)
     const current = readReferences(project())
     if (current.some((item) => samePath(item.path, absolute))) return list()
     if (current.length >= MAX_REFERENCES) throw new Error(t('Too many reference folders (max {count})', { count: MAX_REFERENCES }))
-    current.push({ name: uniqueName(cleanName(path.basename(absolute)), current), path: absolute, addedAt: new Date().toISOString() })
+    current.push({ name: uniqueName(cleanName(path.basename(absolute)), current), path: absolute, addedAt: new Date().toISOString(), ...(provisional ? { provisional: true } : {}) })
     writeReferences(project(), current)
     return list()
+  }
+
+  // Un riferimento provvisorio diventa definitivo.
+  function keep(name) {
+    const current = readReferences(project())
+    const index = current.findIndex((item) => item.name === name)
+    if (index === -1) throw new Error(t('Reference not found'))
+    const { provisional, ...rest } = current[index]
+    current[index] = rest
+    writeReferences(project(), current)
+    return list()
+  }
+
+  // Toglie i riferimenti provvisori (alla chiusura del progetto): risponde con quelli tolti, per ripulirne l'indice.
+  function clearProvisional() {
+    const current = readReferences(project())
+    const removed = current.filter((item) => item.provisional)
+    if (removed.length) writeReferences(project(), current.filter((item) => !item.provisional))
+    return removed
   }
 
   // Il riferimento punta a un'altra cartella (quella originale è stata spostata o rinominata): la sigla resta la stessa.
@@ -105,7 +126,7 @@ function createReferencesStore({ getProjectPath }) {
 
   const get = (name) => readReferences(project()).find((item) => item.name === name) || null
 
-  return { list, add, update, remove, resolve, get }
+  return { list, add, keep, clearProvisional, update, remove, resolve, get }
 }
 
 module.exports = { createReferencesStore, cleanName }

@@ -65,7 +65,13 @@ export function formatBytes(value) {
 }
 
 // Somma dei token di tutte le risposte di una conversazione.
-export const totalUsage = (messages) => messages.reduce((sum, message) => ({
-  input: sum.input + (message.usage?.input || 0),
-  output: sum.output + (message.usage?.output || 0),
-}), { input: 0, output: 0 })
+// `cached` (i token letti dalla cache del prompt) c'è solo se almeno un provider l'ha riportato: assente vuol dire «non si sa», non zero.
+const isKnown = (value) => Number.isFinite(value)
+export const addUsage = (total, usage) => ({
+  input: total.input + (usage?.input || 0),
+  output: total.output + (usage?.output || 0),
+  ...(isKnown(total.cached) || isKnown(usage?.cached) ? { cached: (isKnown(total.cached) ? total.cached : 0) + (isKnown(usage?.cached) ? usage.cached : 0) } : {}),
+})
+export const totalUsage = (messages) => messages.reduce((sum, message) => addUsage(sum, message.usage), { input: 0, output: 0 })
+// Quota dell'ingresso letta dalla cache, in percentuale intera; null se il provider non la riporta o non c'è ingresso.
+export const cachedShare = (usage) => (isKnown(usage?.cached) && usage.input > 0 ? Math.min(100, Math.round((usage.cached / usage.input) * 100)) : null)

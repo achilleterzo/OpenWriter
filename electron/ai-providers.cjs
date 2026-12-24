@@ -191,43 +191,6 @@ function runCliStream(provider, args, { cwd, input = '', timeout = CLI_TIMEOUT_M
   })
 }
 
-function runCli(provider, args, { cwd, input = '', timeout = CLI_TIMEOUT_MS } = {}) {
-  return new Promise((resolve, reject) => {
-    const invocation = cliInvocation(provider, args)
-    const child = spawn(invocation.command, invocation.args, { cwd: cwd || undefined, env: cliEnvironment(provider), windowsHide: true, shell: invocation.shell, stdio: ['pipe', 'pipe', 'pipe'] })
-    let stdout = ''
-    let stderr = ''
-    let settled = false
-    const timer = setTimeout(() => {
-      if (settled) return
-      settled = true
-      try { child.kill() } catch {}
-      reject(new Error(t('{value} did not answer within {round} seconds', { value: LABELS[provider], round: Math.round(timeout / 1000) })))
-    }, timeout)
-    child.stdout.setEncoding('utf8')
-    child.stderr.setEncoding('utf8')
-    child.stdout.on('data', (chunk) => { stdout += chunk })
-    child.stderr.on('data', (chunk) => { stderr += chunk })
-    child.once('error', (error) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      reject(error.code === 'ENOENT' ? new Error(t('{value} client not found. Install it and try again.', { value: LABELS[provider] })) : error)
-    })
-    child.once('close', (code) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      if (code !== 0) return reject(new Error(stderr.trim() || t('{value} exited with code {code}', { value: LABELS[provider], code })))
-      resolve(stdout)
-    })
-    // Se il client esce subito (non autenticato, errore all'avvio) la pipe è già chiusa e scriverci dà "write EOF".
-    // L'errore vero è nell'uscita del processo (stderr e codice), che 'close' riporta: qui si ignora.
-    child.stdin.on('error', () => {})
-    child.stdin.end(input)
-  })
-}
-
 // La CLI è installata? Si controlla il percorso, non il testo dell'errore del sistema (che cambia con la lingua).
 function cliInstalled(provider) {
   const command = cliCommand(provider)
@@ -248,20 +211,6 @@ function runCliStatus(provider, args) {
       resolve({ ok: !error, missing: error?.code === 'ENOENT' || error?.code === 9009, output })
     })
   })
-}
-
-function extractCliText(raw) {
-  const text = String(raw || '').trim()
-  const candidates = []
-  for (const line of text.split(/\r?\n/).map((value) => value.trim()).filter(Boolean)) {
-    try {
-      const value = JSON.parse(line)
-      for (const candidate of [value.result, value.output, value.item?.text, value.item?.content, value.message?.content, value.content]) {
-        if (typeof candidate === 'string') candidates.push(candidate)
-      }
-    } catch {}
-  }
-  return String(candidates.at(-1) || text).trim()
 }
 
 // Dettaglio leggibile da un corpo di errore: Ollama usa { error: "..." }, le API OpenAI-compatibili { error: { message } }.
@@ -480,6 +429,8 @@ function normalizeSettings(settings = {}) {
     // Al limite di passaggi, continuare da soli dopo un conto alla rovescia (utile se ci si assenta).
     autoContinue: settings.autoContinue === true,
     autoContinueSeconds: Math.min(300, Math.max(5, Math.round(Number(settings.autoContinueSeconds)) || 20)),
+    // Canali di notifica (toast) accendibili per il debug; spenti, i fatti restano solo nel terminale. mcpErrors: chiamate a servizi MCP fallite; mcpCalls: ogni chiamata.
+    noticeChannels: { mcpErrors: settings.noticeChannels?.mcpErrors === true, mcpCalls: settings.noticeChannels?.mcpCalls === true },
     maxToolSteps: Math.min(50, Math.max(1, Math.round(Number(settings.maxToolSteps)) || 30)),
     // Assistente di ricerca: un secondo modello che l'assistente principale chiama come strumento (research) per esplorare i file e raccogliere contesto.
     // Solo provider con chiamate native agli strumenti.
@@ -651,14 +602,6 @@ function createAiProviders({ app, safeStorage, descriptors = OPENAI_DESCRIPTORS,
     return { think: reasoning === 'instant' ? false : reasoning }
   }
 
-  async function ollamaChat(endpoint, body, provider, options = {}) {
-    const send = (extra) => requestJson(`${endpoint}/api/chat`, { ...options, method: 'POST' }, { ...body, ...extra })
-    try { return await send(thinkingPayload(provider)) } catch (error) {
-      if (providerConfig(provider).reasoning === 'instant') throw error
-      return send({ think: true })
-    }
-  }
-
   // `provider` e `model` indicano un modello diverso da quello attivo (l'assistente di ricerca).
   function assertConfigured(provider = activeProvider(), model = '') {
     const config = { ...providerConfig(provider), ...(model ? { model } : {}) }
@@ -732,7 +675,8 @@ function createAiProviders({ app, safeStorage, descriptors = OPENAI_DESCRIPTORS,
           }
           if (event.type === 'turn.completed' && event.usage) {
             // `input_tokens` comprende già quelli letti dalla cache.
-            onEvent({ type: 'usage', input: Number(event.usage.input_tokens) || 0, output: Number(event.usage.output_tokens) || 0 })
+            // `cached`: la parte letta dalla cache, quando il provider la riporta (assente = non si sa, che è diverso da 0).
+            onEvent({ type: 'usage', input: Number(event.usage.input_tokens) || 0, output: Number(event.usage.output_tokens) || 0, ...(event.usage.cached_input_tokens != null ? { cached: Number(event.usage.cached_input_tokens) || 0 } : {}) })
           }
           if (event.type === 'item.completed' && item) {
             if (item.type === 'reasoning' && item.text) onEvent({ type: 'thinking', delta: `${item.text}\n` })
@@ -793,7 +737,8 @@ function createAiProviders({ app, safeStorage, descriptors = OPENAI_DESCRIPTORS,
           const usage = event.usage
           if (usage) {
             const input = (Number(usage.input_tokens) || 0) + (Number(usage.cache_creation_input_tokens) || 0) + (Number(usage.cache_read_input_tokens) || 0)
-            onEvent({ type: 'usage', input, output: Number(usage.output_tokens) || 0 })
+            // `input` comprende le tre parti (nuovi, scritti in cache, letti dalla cache); `cached` è quella letta dalla cache.
+            onEvent({ type: 'usage', input, output: Number(usage.output_tokens) || 0, ...(usage.cache_read_input_tokens != null ? { cached: Number(usage.cache_read_input_tokens) || 0 } : {}) })
           }
         }
       },

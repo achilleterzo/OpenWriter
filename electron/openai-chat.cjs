@@ -89,7 +89,11 @@ function createStreamParser({ onEvent, onError = () => {} }) {
         throw Object.assign(new Error(`${String(chunk.error.message || chunk.error)}${upstream}`), { fatal: true, streamError: true })
       }
       // L'ultimo blocco (spesso senza `choices`) riporta i token consumati.
-      if (chunk.usage) onEvent({ type: 'usage', input: Number(chunk.usage.prompt_tokens) || 0, output: Number(chunk.usage.completion_tokens) || 0 })
+      if (chunk.usage) {
+        // Token letti dalla cache del prompt: `prompt_tokens_details.cached_tokens` (OpenAI e compatibili) o `prompt_cache_hit_tokens` (DeepSeek). Assenti = non si sa.
+        const reported = chunk.usage.prompt_tokens_details?.cached_tokens ?? chunk.usage.prompt_cache_hit_tokens
+        onEvent({ type: 'usage', input: Number(chunk.usage.prompt_tokens) || 0, output: Number(chunk.usage.completion_tokens) || 0, ...(reported != null ? { cached: Number(reported) || 0 } : {}) })
+      }
       const delta = chunk.choices?.[0]?.delta
       if (!delta) return
       if (delta.reasoning) { emitted = true; onEvent({ type: 'thinking', delta: delta.reasoning }) }

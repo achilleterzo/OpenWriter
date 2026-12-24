@@ -20,7 +20,7 @@ test('canResumeMessages: riprendibile in tutti i casi di turno incompleto, e sol
 })
 
 test('prepareResume: riparte dall\'ultimo passo, scarta il parziale e non rifà il lavoro', async () => {
-  const { prepareResume, INTERRUPTED_RESULT } = await load()
+  const { prepareResume } = await load()
   // Stop mentre scriveva dopo un risultato: il testo parziale cade, si riparte dal risultato.
   const afterResult = prepareResume([user, call, result, { role: 'assistant', content: 'parz', interrupted: true }])
   assert.deepEqual(afterResult.messages, [user, call, result])
