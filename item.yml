@@ -17,7 +17,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: done
     rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -47,6 +47,14 @@ stages:
     branch: feedndev/k36c6fva-implement
     base: 7ecc42102edf42011fbf9f76a711afaa3d40a6af
     commit: bfb195df2261e17e269f5dc7933551f8dd756b9d
+    approval:
+      commit: bfb195df2261e17e269f5dc7933551f8dd756b9d
+      by: achilleterzo
+      party: person
+    decided:
+      by: achilleterzo
+      commit: bfb195df2261e17e269f5dc7933551f8dd756b9d
+      base: 7ecc42102edf42011fbf9f76a711afaa3d40a6af
     delivery:
       in-short: Quando un altro programma cambia un documento, il testo esterno si
         ritrova nella cronologia anche con le versioni automatiche spente. Se la
@@ -372,14 +380,6 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
-    approval:
-      commit: bfb195df2261e17e269f5dc7933551f8dd756b9d
-      by: achilleterzo
-      party: person
-    decided:
-      by: achilleterzo
-      commit: bfb195df2261e17e269f5dc7933551f8dd756b9d
-      base: 7ecc42102edf42011fbf9f76a711afaa3d40a6af
 areas:
   - area: tests
     source: paths
