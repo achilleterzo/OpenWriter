@@ -198,6 +198,30 @@ stages:
             fix: "When a tab has a file path but no synced base, require the copy
               (preserveExternal: true), or persist a hash of the base."
         blocking: []
+      performance:
+        commit: dffaf042aca3272a3a315f8af2feae9ea9d2990a
+        by: achilleterzo/desktop-t0vidmr/1
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho cercato cosa rallenta con file grandi o molti cambiamenti: **nessun
+          problema di velocità**.
+
+
+          - Salvare aggiunge al più la lettura del file da sostituire e una
+          copia nella cronologia.
+
+          - Un file cambiato da fuori viene copiato solo se il documento è
+          aperto e il testo è diverso.
+
+          - Le copie restano anche con le versioni spente, ma al massimo 100 per
+          documento (circa 20 MB con documenti di 200 KB).
+
+
+          Ho contato leggendo il codice, **senza misurare i tempi**: lo script
+          di prova richiedeva un’approvazione che non avevo.
+        findings: []
+        blocking: []
 areas:
   - area: tests
     source: paths
