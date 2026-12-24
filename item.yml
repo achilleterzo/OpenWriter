@@ -17,7 +17,7 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -32,38 +32,38 @@ stages:
         session: 01MAKQ3K4P77HE4GFV7ZVPRVV2
         party: achilleterzo
         model: openai/gpt-5.6-luna
-    branch: feedndev/k36c6fva-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 7bf5c031587ecb1daefe6995923d528ed761614a
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKRTQ8JA40V8PTGX84ADHTB
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
     delivery:
-      in-short: La protezione dei salvataggi conserva il testo esterno prima di
-        sostituirlo, anche senza versioni automatiche. Se la copia non riesce,
-        il file resta intatto e la persona vede un avviso chiaro in ogni
-        percorso di salvataggio.
-      done: Centralizzata in un'unica regola la copia preventiva del testo esterno per
-        documenti Markdown, lettore di testo e cronologia obbligatoria; la base
-        sconosciuta e Salva con nome su un file esistente sono trattate come
-        contenuto esterno. Il processo principale restituisce un esito esplicito
-        quando la copia fallisce e l'interfaccia usa un avviso uniforme per il
-        salvataggio normale, il salvataggio dei documenti dell'assistente e il
-        lettore di testo. Aggiornati la guida dei documenti e la decisione ADR
-        0009 (decisione architetturale sulla conservazione della versione
-        esterna). Le prove in tests/document-write.test.cjs e
-        tests/text-file.test.cjs coprono copia con versioni spente, fallimento
-        senza sovrascrittura e Salva con nome; PROTOCOL.md 8.11 (livelli e
-        traguardi) è rispettato.
-      verify: >-
-        Eseguire 
-
-        pm test per la suite completa e la build, quindi 
-
-        pm run lint per ESLint e controllo TypeScript. Risultato verificato: 464
-        prove riuscite, 2 saltate condizionatamente, build riuscita e
-        lint/typecheck riusciti.
-      note: The implementation centralizes the preservation rule and keeps the
-        original file untouched when mandatory history creation fails. The
-        renderer receives an explicit backup-failed result across the IPC
-        boundary, so all save entry points show the warning consistently.
+      in-short: Il salvataggio conserva sempre il testo cambiato fuori dall'app prima
+        di sostituirlo. Se quella copia non riesce, il file resta intatto e la
+        persona riceve un avviso, anche con versioni automatiche spente, con
+        salva con nome e nel lettore di testo.
+      done: La copia obbligatoria delle modifiche esterne è applicata ai documenti
+        Markdown e ai file del lettore, compresi i file già esistenti scelti con
+        salva con nome e i documenti senza progetto principale. Dopo un
+        conflitto la versione esterna viene conservata prima della fusione; un
+        errore restituisce un risultato esplicito, non sovrascrive il file e
+        mostra l'avviso. Le prove in tests/document-write.test.cjs e
+        tests/text-file.test.cjs coprono versioni spente, base sconosciuta,
+        salva con nome e file intatto; docs/SPEC.md, docs/README.md,
+        docs/guide/documents-and-editor.md,
+        docs/reference/electron/document-write.cjs.md,
+        docs/reference/electron/text-file.cjs.md e
+        docs/adr/0009-preserve-outside-file-before-replacement.md descrivono il
+        comportamento. I conflitti introdotti dalla fusione con main in
+        electron/main.cjs e docs/reference/electron/main.cjs.md sono stati
+        risolti mantenendo entrambe le funzionalità.
+      verify: Eseguire npm run test:unit, npm run build e npm run lint. In questa
+        sessione npm run test:unit ha dato 469 prove superate e 2 saltate per il
+        modello semantico opzionale non configurato; build, ESLint e TypeScript
+        passano.
+      note: The preservation path is shared by Markdown and text-file writes, so a
+        failed required history write happens before the atomic replacement. The
+        merge conflict kept both the external-file safeguards and main's JSON
+        preference reader; no package manifest was changed.
     classified:
       commit: 7bf5c031587ecb1daefe6995923d528ed761614a
       areas:
@@ -370,9 +370,9 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
-    returned: merge
-    findings: "the change conflicts with main: docs/reference/electron/main.cjs.md,
-      electron/main.cjs; update it on the current base"
+    branch: feedndev/k36c6fva-implement
+    base: d00ef54f8299bf3834023a5e3fcd0f0300683e32
+    commit: 01bcc03966042172dc519fce3902ce949aee41db
 areas:
   - area: tests
     source: paths
