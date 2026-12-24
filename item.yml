@@ -1,0 +1,21 @@
+id: 01MAKJ2E77SXRERH8KXK4VQBBV
+title: Provare cronologia delle versioni, note e segnalibri
+body: Guardare addVersion, deleteVersion e moveHistory in
+  electron/project-file.cjs, poi notes-store.cjs e bookmarks-store.cjs. Coprire
+  il limite di 100 versioni, lo spostamento dei file e i file rovinati.
+  Controllare che le copie dei file cambiati da fuori non vengano scartate
+  troppo presto.
+path:
+  - implement
+stages:
+  implement:
+    state: todo
+    rounds: 0
+    workers: []
+areas: []
+links: []
+questions: []
+createdBy: achilleterzo
+board: []
+level: task
+inShort: Sono le reti di sicurezza del lavoro e non ho trovato prove mirate.
