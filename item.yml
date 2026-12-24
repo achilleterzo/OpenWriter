@@ -24,6 +24,9 @@ stages:
         session: 01MAKP3FYZS08P7825AB4EX1E4
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/vgdmq03x-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 2c16312bd4454bbb25a38998f0c377e42bad5937
     delivery:
       in-short: Quando il file che ricorda schede e bozze si rovina, OpenWriter lo
         mette da parte e avvisa la persona così il testo resta recuperabile.
@@ -322,9 +325,6 @@ stages:
               or the text itself). If renameSync and rmSync both failed and the
               same content is read again, do not copy or report again.
         blocking: []
-    branch: feedndev/vgdmq03x-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 2c16312bd4454bbb25a38998f0c377e42bad5937
 areas:
   - area: tests
     source: paths
