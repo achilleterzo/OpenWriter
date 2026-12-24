@@ -17,8 +17,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 2
+    state: todo
+    rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJSESSE8E6DB5ZH62QC12V
@@ -358,6 +358,37 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
+    returned: changes
+    findings: >-
+      electron/main.cjs:2901: with mustKeepPrevious false, keep calls
+      projectFile.addVersion, which returns null without throwing when there is
+      no main project; an unknown-base overwrite (first Save onto an existing
+      file, draft without synced, conversion) loses the outside text silently.
+
+      electron/document-write.cjs:36: a non-ENOENT read error (EBUSY, EACCES) is
+      only logged and the file is overwritten even with mustKeepPrevious;
+      'required &&' is dead code.
+
+      src/components/BrowserPane.jsx:259: { backupFailed } makes saved.split
+      throw; no backup warning.
+
+      src/App.jsx:1576: conversion save ignores backupFailed and calls markSaved
+      with an undefined path.
+
+      src/App.jsx:664: on a clean tab a failed preserve still replaces the
+      editor content but keeps old content/synced.
+
+      src/App.jsx:654: documents held by another window (onSaved) get its
+      ordinary saves stored as outside versions, and may warn 'file was not
+      changed' with no save.
+
+      electron/text-file.cjs:100: an existing non-UTF-8 file makes Save/Save As
+      fail with NOT_TEXT instead of the backup warning.
+
+      tests/: no test uses the real history; add ones with autoVersions off
+      (text found in history), no main project, read failure, and the
+      backupFailed result reaching the caller (main.cjs/App.jsx wiring is
+      untested).
 areas:
   - area: tests
     source: paths
