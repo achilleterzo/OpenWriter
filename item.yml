@@ -70,7 +70,7 @@ stages:
         production build pass. The sandbox prevented staging the resolved file
         in Git, so the client must stage it before committing.
     classified:
-      commit: 3b839be476216691c07e6982ab699fdb11e0b660
+      commit: 93f4d4c714e2bd441ae5c126cd7862ed808b3d29
       areas:
         - system-access
         - personal-data
@@ -78,9 +78,26 @@ stages:
         - performance
         - code
         - tests
-      reasons: "system-access: electron/atomic-write.cjs changes how files are written
-        (exclusive creation, flush to disk, rename, removal of temporary files,
-        no more writing in place)"
+      reasons: "system-access: electron/atomic-write.cjs changes how files are
+        created, flushed to disk, renamed and removed (fsync, exclusive open, no
+        more in-place write). personal-data: electron/atomic-write.cjs changes
+        how users' documents and data are stored, and keeps a recovery copy next
+        to the original when replacement stays blocked. security:
+        electron/atomic-write.cjs builds temporary paths with random names and
+        exclusive creation, handles permissions of secret files, leaves a copy
+        of the content on disk on failure and puts its path in the error
+        message. performance: electron/atomic-write.cjs adds a synchronous flush
+        to disk to every save, including frequently repeated saves of sessions
+        and preferences. code: electron/atomic-write.cjs changes the failure
+        behaviour of the shared save function used by many modules, with docs
+        and tests across several files. tests: tests/atomic-write.test.cjs is
+        new and checks the changed saving behaviour. Important: no. None of the
+        four cases holds: no money moves, no new collection or sending of data
+        about people (the recovery copy is the person's own file, kept locally
+        in the same folder), nothing kept is deleted or converted with no way
+        back, and nothing is published or released. docs/SPEC.md records the
+        decision the item asked for, and the change can be undone by another
+        change."
       important: false
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
