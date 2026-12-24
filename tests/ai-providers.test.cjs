@@ -79,3 +79,42 @@ test('ai-providers: la chiave si salva solo per provider noti', () => {
   const { ai } = makeProviders()
   assert.throws(() => ai.saveApiKey('k', '../evil'), /Unknown provider/)
 })
+
+test('ai-providers: impostazioni JSON rovinate conservano il file e vengono segnalate', () => {
+  const { ai, userData } = makeProviders()
+  const file = path.join(userData, 'ai-settings.json')
+  fs.writeFileSync(file, '{non è json')
+  const errors = []
+  const originalError = console.error
+  console.error = (message) => errors.push(String(message))
+  try {
+    assert.equal(ai.getSettings().provider, 'ollama')
+    assert.equal(fs.readFileSync(`${file}.corrupt`, 'utf8'), '{non è json')
+    assert.ok(errors.some((message) => message.includes('AI settings') && message.includes('ai-settings.json')))
+  } finally { console.error = originalError }
+})
+
+test('ai-providers: impostazioni e chiavi usano scritture atomiche', () => {
+  const { ai, userData } = makeProviders()
+  ai.saveSettings({ aiEnabled: true })
+  ai.saveApiKey('segreto', 'ollama')
+  assert.equal(fs.existsSync(path.join(userData, 'ai-settings.json.tmp')), false)
+  assert.equal(fs.existsSync(path.join(userData, 'ollama-key.bin.tmp')), false)
+  assert.equal(fs.readFileSync(path.join(userData, 'ollama-key.bin'), 'utf8'), 'c2VncmV0bw==')
+})
+
+test('ai-providers: una chiave illeggibile si conserva e viene segnalata', () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-ai-'))
+  const app = { getPath: () => userData, getVersion: () => '0.0.0' }
+  const safeStorage = { isEncryptionAvailable: () => true, decryptString: () => { throw new Error('bad credential') } }
+  fs.writeFileSync(path.join(userData, 'ollama-key.bin'), 'rovinata')
+  const errors = []
+  const originalError = console.error
+  console.error = (message) => errors.push(String(message))
+  try {
+    const ai = createAiProviders({ app, safeStorage })
+    assert.equal(ai.hasApiKey('ollama'), false)
+    assert.equal(fs.readFileSync(path.join(userData, 'ollama-key.bin.corrupt'), 'utf8'), 'rovinata')
+    assert.ok(errors.some((message) => message.includes('AI credential') && message.includes('ollama-key.bin')))
+  } finally { console.error = originalError; fs.rmSync(userData, { recursive: true, force: true }) }
+})

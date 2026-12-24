@@ -4,6 +4,7 @@ const path = require('node:path')
 const { writeFileAtomic } = require('./atomic-write.cjs')
 const { samePath } = require('./path-compare.cjs')
 const { limitToMembers } = require('./shared-knowledge.cjs')
+const { readJsonFile } = require('./json-file.cjs')
 
 /**
  * Gli spazi di lavoro (workspace): un insieme con nome di progetti che fa da FILTRO. L'elenco dei progetti, la Home e la conoscenza che l'assistente e gli agenti esterni
@@ -28,10 +29,8 @@ function createWorkspacesStore({ directory }) {
   const stateFile = () => path.join(directory(), 'workspace.json')
 
   const readJson = (file) => {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
-    } catch { return {} }
+    const parsed = readJsonFile(file, {}, { label: 'workspace data', isValid: (value) => value && typeof value === 'object' && !Array.isArray(value) })
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
   }
   const write = (file, value) => {
     fs.mkdirSync(path.dirname(file), { recursive: true })
