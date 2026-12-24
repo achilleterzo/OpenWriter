@@ -52,35 +52,37 @@ stages:
         resolved by retaining both the session recovery imports and the shared
         JSON reader import. No commit or push was performed.
     classified:
-      commit: 2c16312bd4454bbb25a38998f0c377e42bad5937
+      commit: 33b007bf84f742f7c8d3aa94e908f72e6ad8119a
       areas:
+        - integrity
+        - system-access
+        - personal-data
         - security
         - performance
         - code
         - tests
-        - integrity
-        - system-access
-        - personal-data
-      reasons: "security: electron/sessions-store.cjs keeps extra copies of files
-        holding people's drafts, and electron/sessions-warning.cjs writes file
-        paths to the crash log and reveals files in the file manager.
-        performance: electron/sessions-store.cjs and main.cjs rework the session
-        load and save path, which runs repeatedly and reads and rewrites the
-        whole sessions file, growing with drafts. code: new modules
-        electron/sessions-store.cjs and electron/sessions-warning.cjs with their
-        own interfaces, wired into electron/main.cjs. tests: behaviour on
-        damaged or unreadable session files changes, with new
-        tests/sessions-store.test.cjs and tests/sessions-warning.test.cjs.
-        integrity: package.json changes the lint check command, adding the two
-        new files; nothing is removed or weakened. system-access:
-        electron/sessions-store.cjs reads, renames, copies and removes files,
-        and electron/sessions-warning.cjs opens native dialogs and the file
-        manager. personal-data: electron/sessions-store.cjs changes how unsaved
-        drafts are stored, keeping set-aside copies of damaged files in the user
-        data folder. Ordinary: nothing is charged, sent out or published, and
-        nothing is lost for good (a damaged file is removed only after it has
-        been copied); the copies of drafts stay on the person's own computer, as
-        the item asked, and can be undone by another change."
+      reasons: "integrity: package.json changes the lint check command, adding
+        electron/sessions-store.cjs and sessions-warning.cjs to the files
+        checked (nothing removed). system-access: electron/sessions-store.cjs
+        reads, renames, copies, writes and deletes files; sessions-warning.cjs
+        opens a native dialog and reveals the file in the file manager.
+        personal-data: electron/sessions-store.cjs stores open tabs and unsaved
+        drafts and now keeps set-aside copies of them on disk. security:
+        electron/sessions-store.cjs handles a file holding the person's drafts
+        and decides when it is overwritten or copied; sessions-warning.cjs
+        writes the file path into the crash log and shows it on screen.
+        performance: electron/sessions-store.cjs reads and parses the whole
+        sessions file, which grows with drafts and projects, on every load and
+        save (moved from main.cjs). code: new modules
+        electron/sessions-store.cjs and sessions-warning.cjs with their own
+        interfaces, wired into electron/main.cjs. tests: electron/main.cjs
+        behaviour for damaged or unreadable session files changes; new
+        tests/sessions-store.test.cjs and sessions-warning.test.cjs check it.
+        Ordinary, none of the important cases: no money, nothing sent off the
+        machine or published; the only new data kept is a local copy of the
+        person's own damaged sessions file, which the item asked to set aside;
+        no data is lost without a copy, and the change can be undone by another
+        change."
       important: false
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
