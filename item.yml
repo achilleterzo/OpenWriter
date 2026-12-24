@@ -19,6 +19,7 @@ stages:
   implement:
     state: todo
     rounds: 3
+    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJSESSE8E6DB5ZH62QC12V
@@ -43,6 +44,36 @@ stages:
     branch: feedndev/k36c6fva-implement
     base: ad777f30e8d0237b596b8f49326fd16fcd6e2bf1
     commit: 9f319359adff7d2d205a7d486214c01848adca2e
+    findings: >-
+      electron/main.cjs:2901: with mustKeepPrevious false, keep calls
+      projectFile.addVersion, which returns null without throwing when there is
+      no main project; an unknown-base overwrite (first Save onto an existing
+      file, draft without synced, conversion) loses the outside text silently.
+
+      electron/document-write.cjs:36: a non-ENOENT read error (EBUSY, EACCES) is
+      only logged and the file is overwritten even with mustKeepPrevious;
+      'required &&' is dead code.
+
+      src/components/BrowserPane.jsx:259: { backupFailed } makes saved.split
+      throw; no backup warning.
+
+      src/App.jsx:1576: conversion save ignores backupFailed and calls markSaved
+      with an undefined path.
+
+      src/App.jsx:664: on a clean tab a failed preserve still replaces the
+      editor content but keeps old content/synced.
+
+      src/App.jsx:654: documents held by another window (onSaved) get its
+      ordinary saves stored as outside versions, and may warn 'file was not
+      changed' with no save.
+
+      electron/text-file.cjs:100: an existing non-UTF-8 file makes Save/Save As
+      fail with NOT_TEXT instead of the backup warning.
+
+      tests/: no test uses the real history; add ones with autoVersions off
+      (text found in history), no main project, read failure, and the
+      backupFailed result reaching the caller (main.cjs/App.jsx wiring is
+      untested).
     delivery:
       in-short: Quando un altro programma modifica un documento aperto nell'app, la
         sua versione viene sempre messa da parte prima di sovrascriverla, anche
@@ -358,37 +389,6 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
-    returned: changes
-    findings: >-
-      electron/main.cjs:2901: with mustKeepPrevious false, keep calls
-      projectFile.addVersion, which returns null without throwing when there is
-      no main project; an unknown-base overwrite (first Save onto an existing
-      file, draft without synced, conversion) loses the outside text silently.
-
-      electron/document-write.cjs:36: a non-ENOENT read error (EBUSY, EACCES) is
-      only logged and the file is overwritten even with mustKeepPrevious;
-      'required &&' is dead code.
-
-      src/components/BrowserPane.jsx:259: { backupFailed } makes saved.split
-      throw; no backup warning.
-
-      src/App.jsx:1576: conversion save ignores backupFailed and calls markSaved
-      with an undefined path.
-
-      src/App.jsx:664: on a clean tab a failed preserve still replaces the
-      editor content but keeps old content/synced.
-
-      src/App.jsx:654: documents held by another window (onSaved) get its
-      ordinary saves stored as outside versions, and may warn 'file was not
-      changed' with no save.
-
-      electron/text-file.cjs:100: an existing non-UTF-8 file makes Save/Save As
-      fail with NOT_TEXT instead of the backup warning.
-
-      tests/: no test uses the real history; add ones with autoVersions off
-      (text found in history), no main project, read failure, and the
-      backupFailed result reaching the caller (main.cjs/App.jsx wiring is
-      untested).
 areas:
   - area: tests
     source: paths
@@ -447,3 +447,13 @@ questions:
 createdBy: achilleterzo
 board: []
 level: task
+decisions:
+  - id: 01MAKW2D964Z9D9PVS88TVT0B7
+    choice: La copia di una modifica esterna ha la stessa priorità delle versioni
+      manuali. Per un file fuori dal progetto aperto serve la cronologia del
+      progetto principale oppure un nome nuovo.
+    why: Con la cronologia piena una copia automatica poteva sparire al salvataggio
+      successivo. Usare la cronologia del progetto evita di spargere altre copie
+      dei testi personali in cartelle diverse.
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/2
