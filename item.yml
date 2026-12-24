@@ -44,6 +44,9 @@ stages:
         session: 01MAKV87BA71A0JXGBCHT1SCT1
         party: achilleterzo
         model: openai/default
+    branch: feedndev/k36c6fva-implement
+    base: 7ecc42102edf42011fbf9f76a711afaa3d40a6af
+    commit: bfb195df2261e17e269f5dc7933551f8dd756b9d
     delivery:
       in-short: Quando un altro programma cambia un documento, il testo esterno si
         ritrova nella cronologia anche con le versioni automatiche spente. Se la
@@ -370,9 +373,6 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
-    branch: feedndev/k36c6fva-implement
-    base: 7ecc42102edf42011fbf9f76a711afaa3d40a6af
-    commit: bfb195df2261e17e269f5dc7933551f8dd756b9d
 areas:
   - area: tests
     source: paths
