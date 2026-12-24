@@ -49,7 +49,7 @@ stages:
         the notice across restarts until dismissed. Documentation and lint
         coverage now include sessions-warning.cjs.
     classified:
-      commit: b9f0b9b5faaf5c1832bfffa93b113667e3208f2a
+      commit: 2c16312bd4454bbb25a38998f0c377e42bad5937
       areas:
         - security
         - performance
@@ -58,12 +58,28 @@ stages:
         - integrity
         - system-access
         - personal-data
-      reasons: "security: electron/sessions-warning.cjs writes file paths to the crash
-        log, shows them in a dialog and passes to showItemInFolder a path that
-        sessions-store.cjs reads back from sessions.json.notice;
-        sessions-store.cjs also keeps extra copies of draft text on disk"
+      reasons: "security: electron/sessions-store.cjs keeps extra copies of files
+        holding people's drafts, and electron/sessions-warning.cjs writes file
+        paths to the crash log and reveals files in the file manager.
+        performance: electron/sessions-store.cjs and main.cjs rework the session
+        load and save path, which runs repeatedly and reads and rewrites the
+        whole sessions file, growing with drafts. code: new modules
+        electron/sessions-store.cjs and electron/sessions-warning.cjs with their
+        own interfaces, wired into electron/main.cjs. tests: behaviour on
+        damaged or unreadable session files changes, with new
+        tests/sessions-store.test.cjs and tests/sessions-warning.test.cjs.
+        integrity: package.json changes the lint check command, adding the two
+        new files; nothing is removed or weakened. system-access:
+        electron/sessions-store.cjs reads, renames, copies and removes files,
+        and electron/sessions-warning.cjs opens native dialogs and the file
+        manager. personal-data: electron/sessions-store.cjs changes how unsaved
+        drafts are stored, keeping set-aside copies of damaged files in the user
+        data folder. Ordinary: nothing is charged, sent out or published, and
+        nothing is lost for good (a damaged file is removed only after it has
+        been copied); the copies of drafts stay on the person's own computer, as
+        the item asked, and can be undone by another change."
       important: false
-      by: achilleterzo/desktop-t0vidmr/2
+      by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
     checks:
       security:
