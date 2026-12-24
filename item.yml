@@ -56,18 +56,17 @@ stages:
         the rename retries leaves a separate recovery copy in the destination
         directory.
     classified:
-      commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
+      commit: 3b839be476216691c07e6982ab699fdb11e0b660
       areas:
+        - system-access
+        - personal-data
         - security
         - performance
         - code
         - tests
-        - system-access
-        - personal-data
-      reasons: "security: electron/atomic-write.cjs changes how temporary files are
-        named and created (unique random name, exclusive create) for all writes,
-        including 0o600 secret files, and now leaves the temporary copy on disk
-        if the rename stays blocked"
+      reasons: "system-access: electron/atomic-write.cjs changes how files are written
+        (exclusive creation, flush to disk, rename, removal of temporary files,
+        no more writing in place)"
       important: false
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
