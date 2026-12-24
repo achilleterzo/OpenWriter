@@ -10,7 +10,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: done
     rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -40,6 +40,14 @@ stages:
     branch: feedndev/9kcfytzg-implement
     base: 453b20935b6a51cf947eb2aaf9510c6fa96dd799
     commit: 880b9dbd2ba245ea4abd64532d5c452d59dd5613
+    approval:
+      commit: 880b9dbd2ba245ea4abd64532d5c452d59dd5613
+      by: achilleterzo
+      party: person
+    decided:
+      by: achilleterzo
+      commit: 880b9dbd2ba245ea4abd64532d5c452d59dd5613
+      base: 453b20935b6a51cf947eb2aaf9510c6fa96dd799
     delivery:
       in-short: Prima di sostituire un documento, il programma scrive su disco una
         copia completa. Una nuova prova rileva se il programma chiede al disco
@@ -348,14 +356,6 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
-    approval:
-      commit: 880b9dbd2ba245ea4abd64532d5c452d59dd5613
-      by: achilleterzo
-      party: person
-    decided:
-      by: achilleterzo
-      commit: 880b9dbd2ba245ea4abd64532d5c452d59dd5613
-      base: 453b20935b6a51cf947eb2aaf9510c6fa96dd799
 areas:
   - area: tests
     source: paths
