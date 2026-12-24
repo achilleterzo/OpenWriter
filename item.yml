@@ -9,9 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 5
-    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
         session: 01MAKJH66GAND7GJDP5E0TC2TS
@@ -37,87 +36,42 @@ stages:
         session: 01MAMAK1E10JZVDNWD3CPFZPT9
         party: achilleterzo
         model: ollama/deepseek-v4.1-flash:1214-cloud
-    branch: feedndev/4mck1gvx-implement
-    base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
-    commit: f1cc6a6156b5cd8a40c5d859ee87053e0a81636c
-    findings: >-
-      src/lib/safeWriteExtensions.js:17-23: any string content is preserved as
-      Markdown source, ignoring contentType. DOCX/PDF tabs load HTML
-      (electron/main.cjs:408,418), so getMarkdown() returns raw HTML and
-      Markdown conversion (src/App.jsx:1557-1559), export and history receive
-      it. Preserve only when contentType is 'markdown'; test with HTML content.
-
-      src/lib/safeWriteExtensions.js:39-43: StarterKit trailingNode appends an
-      empty paragraph on the first transaction when the document ends with a
-      table, list, code block or quote. DocumentPane focuses the active editor,
-      so such files (formulas-and-code.md, notes-and-links.md) are re-serialised
-      although unedited. Test with a selection transaction before reading the
-      Markdown.
-
-      src/lib/safeWriteExtensions.js:39-43,
-      src/components/DocumentPane.jsx:170-177: a source-view change that parses
-      to the same document (list marker, table padding, emphasis character,
-      blank lines) keeps doc.eq true: the old source is returned, the tab stays
-      clean and the edit is discarded. Same for a formatting-only assistant edit
-      (src/lib/aiTools.js:555). Update the preserved source on insertContentAt,
-      and test it.
-
-      tests/document-round-trip.test.cjs: roundTrip() calls getMarkdown() on a
-      freshly loaded editor, which now returns the input. Fixture 'keeps what it
-      says' and 'saving again' tests, most exact cases, table-cell and 200/400
-      table tests pass even if the serialiser loses text. Run them through
-      serializeMarkdown too, with every fixture compared by seen().
-
-      docs/reference/src/lib/safeWriteExtensions.js.md: document the preserved
-      source and the setContent override.
+      - instance: achilleterzo/desktop-t0vidmr/2
+        session: 01MAMDQAAZYW532EAMF5TGYW9N
+        party: achilleterzo
+        model: openai/default
     delivery:
-      in-short: Questa modifica fa sì che aprire e salvare un documento di testo senza
-        modificarlo restituisca esattamente lo stesso contenuto, compresi i
-        collegamenti tra tratti di codice, i caratteri speciali e le tabelle.
-        Anche documenti con centinaia di tabelle si aprono rapidamente e tutti i
-        comandi di modifica continuano a funzionare. Prima di approvare, va
-        considerato che la conservazione esatta carattere per carattere vale per
-        il documento non modificato; dopo una modifica il documento viene
-        salvato secondo la formattazione del programma.
-      done: >-
-        Sono stati corretti tutti i rilievi del revisore. Il primo salvataggio
-        di tutti e quattro i documenti di esempio ora coincide carattere per
-        carattere con il file aperto, come richiesto dalla specifica del
-        progetto in `docs/SPEC.md` REQ-007 (conservazione esatta del testo):
-        l'editor conserva il Markdown originale finché il documento non viene
-        modificato e lo aggiorna anche quando si sostituisce il contenuto con il
-        comando dedicato.
-
-
-        I tratti di codice in linea adiacenti con collegamenti diversi non
-        vengono più fusi, preservando entrambi i collegamenti cliccabili. La
-        gestione degli spazi nel codice in linea accetta ora qualsiasi carattere
-        privato Unicode da U+E000 a U+F8FF senza errori, quindi il documento
-        resta salvabile. Il riconoscimento delle tabelle esamina soltanto la
-        tabella corrente invece dell'intero documento, e ogni editor usa un
-        proprio lettore Markdown: 200 e 400 tabelle ripetute si aprono e si
-        salvano in pochi millisecondi, senza rallentamenti anomali.
-
-
-        I comandi di inserimento di contenuto Markdown restano disponibili
-        grazie alla conservazione dei comandi ereditati. Commenti, testi dei
-        documenti di esempio e nomi descrittivi sono stati tradotti in inglese
-        formale.
-      verify: Eseguire `node --test tests/document-round-trip.test.cjs` per i 52 test
-        dedicati al giro di apertura e salvataggio, quindi `npm test` per
-        l'intera suite di test unitari e la build, e infine `npm run lint` per
-        il controllo statico. I test verificano il primo salvataggio esatto
-        delle quattro fixture, la stabilità al secondo salvataggio, i confini
-        tra tratti di codice con collegamenti adiacenti, tutti i caratteri
-        privati da U+E000 a U+F8FF, 200 e 400 tabelle ripetute entro 1500 ms, e
-        la presenza dei comandi di inserimento Markdown.
-      not-done: Nessuna parte richiesta è rimasta esclusa.
-      note: Exact source preservation applies only while the document remains
-        unedited; after any change, the Markdown serializer writes the text
-        back. The two trailing spaces in the HTML fixture are an intentional
-        Markdown hard break, so `git diff --check` reports them. The staged
-        changes from the main merge are pre-existing and were not modified by
-        this work.
+      in-short: Aprire un documento, spostare il cursore e salvare conserva il testo
+        originale nei quattro esempi. Anche i ritocchi ai soli segni di
+        formattazione si possono salvare e annullare. Dopo una modifica visiva
+        alcuni segni possono cambiare forma, per esempio i trattini degli
+        elenchi.
+      done: Il documento conserva il testo Markdown insieme alle modifiche e lo
+        recupera con Annulla. La vista sorgente e l’assistente usano lo stesso
+        comando. Le importazioni da Word e PDF passano per la conversione in
+        Markdown. Il cursore non aggiunge più un paragrafo finale. Ho corretto
+        anche gli spazi del codice e le righe aggiunte fra tabelle. Le 60 prove
+        dedicate controllano sia il salvataggio senza modifiche sia la
+        riscrittura effettiva, con esempi di tabelle, note, formule, titoli e
+        HTML. Per ciascuno dei quattro esempi verificano anche aggiunta di
+        testo, riapertura e annullamento.
+      verify: Eseguire node --test tests/document-round-trip.test.cjs per le 60 prove
+        sui documenti, npm test per tutte le prove e la compilazione, npm run
+        lint per i controlli del codice. Su Windows sono passate 578 prove su
+        580, senza errori. Per un controllo a video aprire un esempio, fare clic
+        e salvare, poi cambiare solo un asterisco di elenco in un trattino nella
+        vista sorgente e verificare il file dopo il salvataggio.
+      not-done: Le due prove della ricerca semantica richiedono il modello facoltativo
+        indicato da OW_SEMANTIC_PACK, assente in questo ambiente. Le prove
+        dell’editor sono automatiche e senza finestra. Per Word e PDF coprono il
+        passaggio dal testo HTML importato al Markdown con un esempio simulato.
+        La conversione completa di file reali nell’app resta da verificare a
+        mano.
+      note: The document now carries its Markdown source as a non-rendered attribute.
+        This replaces the private document creation hook and makes source-only
+        changes visible to the existing save comparison and undo history. Visual
+        edits invalidate the source and use the serialiser. The build reported a
+        bundle size warning.
     classified:
       commit: f1cc6a6156b5cd8a40c5d859ee87053e0a81636c
       areas:
@@ -426,6 +380,9 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
+    branch: feedndev/4mck1gvx-implement
+    base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
+    commit: 66835bed0582ee7d501f6105eb0b533c576ff9b3
 areas:
   - area: tests
     source: paths
