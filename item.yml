@@ -9,8 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 1
+    state: todo
+    rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
         session: 01MAKJH66GAND7GJDP5E0TC2TS
@@ -180,73 +180,79 @@ stages:
               the whole remainder."
         blocking: []
       quality:
-        commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
+        commit: dfeda480037e3da25bbfb6f61ea817322b920342
         by: achilleterzo/desktop-t0vidmr/2
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
         inShort: >-
-          Ho confrontato la modifica con le regole di CONTRIBUTING.md e con le
-          altre estensioni dell editor.
+          Confrontata con le regole di `CONTRIBUTING.md` e con le estensioni già
+          presenti. Un unico elenco di estensioni per editor e prova è una buona
+          scelta; i test unitari passano (371 riusciti, 2 saltati).
 
 
-          L elenco delle estensioni che decidono come si legge e scrive un file
-          ora è in un solo posto, usato sia dall editor sia dalla prova: è una
-          buona separazione. I test automatici passano tutti (`npm run
-          test:unit`).
-
-
-          Restano **tre rifiniture di poco peso**: documentazione non del tutto
-          aggiornata, due blocchi messi in un file inatteso e un test che decide
-          il controllo in base al proprio titolo.
+          **Il problema che conta:** il nuovo controllo delle tabelle segue
+          regole diverse dalla libreria Markdown, e in certi casi il testo si
+          perde ancora. L'ho dedotto dal codice: lo script di prova richiedeva
+          un'approvazione. Resta qualche documento da aggiornare.
         findings:
-          - severity: low
-            title: La documentazione dice ancora che il collegamento dell'editor sta in
-              DocumentPane.jsx
-            where: docs/reference/src/lib/textAlignExtension.js.md:16
+          - severity: high
+            title: Il controllo delle tabelle conta le celle diversamente dalla libreria
+              Markdown, e del testo si può ancora perdere
+            where: src/lib/safeWriteExtensions.js:75
             exploit: >-
-              Chi deve cambiare come si scrivono i link cerca `DocumentLink` nel
-              componente e non lo trova: ora è in `src/lib/documentSchema.js`.
+              `overflowingTable` riscrive per conto suo le regole delle tabelle
+              di `marked` (la libreria che legge il Markdown), e le due versioni
+              non coincidono.
 
 
-              Lo dicono ancora le pagine di `textAlignExtension.js` e
-              `markdownSyntax.js`. Inoltre `docs/reference/coverage.md` (l
-              elenco di controllo che CONTRIBUTING.md chiede di aggiornare per
-              ogni modulo nuovo) non nomina `documentSchema` e
-              `safeWriteExtensions`.
-            fix: In textAlignExtension.js.md and markdownSyntax.js.md point DocumentLink to
-              documentSchema.js.md. Add documentSchema and safeWriteExtensions
-              to the src/lib list in coverage.md.
+              - `cellCount` ignora le `|` dentro il codice tra backtick.
+              `marked` invece divide la cella anche lì: conta come protetta solo
+              la `|` preceduta da `\`. Con intestazione di una colonna e riga `|
+              \`x|y\` |`, la tabella non viene tenuta come testo e la seconda
+              parte va **persa al salvataggio**.
+
+              - Il controllo si ferma alla prima riga senza `|`, mentre per
+              `marked` la tabella continua: una riga successiva con celle in più
+              non viene vista.
+
+
+              Il test `overflowingTable ignores protected pipes` dà per giusto
+              il primo caso, quindi chi lo corregge trova un test che difende la
+              regola sbagliata. L'ho verificato leggendo il codice di `marked`,
+              non eseguendolo.
+            fix: "Do not re-implement the GFM table rules: derive header/row cell counts
+              from what marked itself does (split on every unescaped pipe, code
+              spans included; same end-of-table rule), e.g. reuse its table
+              rule/splitting on the matched raw. Change the test expectation for
+              a pipe inside backticks and add round-trip cases for both inputs."
           - severity: low
-            title: Due nuovi blocchi di testo grezzo stanno in un file diverso da quello
-              degli altri
-            where: src/lib/safeWriteExtensions.js:81
+            title: Alcune pagine di documentazione e commenti non seguono lo spostamento e i
+              due file nuovi
+            where: docs/reference/coverage.md:9
             exploit: >-
-              `RawTable` e `LinkDefinition` sono blocchi che restano testo e si
-              riscrivono identici: è proprio lo scopo dichiarato di
-              `src/lib/rawMarkdownExtensions.js`.
+              Chi cerca dove cambiare il comportamento viene mandato nel posto
+              sbagliato o non trova i file nuovi.
 
 
-              Chi cambia il comportamento di questi blocchi li cerca lì e ne
-              salta due. Entrambi riscrivono a mano la funzione `rawText`, che
-              quel file ha già.
-            fix: Move RawTable (with overflowingTable and its helpers) and LinkDefinition
-              into rawMarkdownExtensions.js and use its rawText helper; update
-              the two reference pages.
-          - severity: low
-            title: Un test sceglie che cosa controllare leggendo l'inizio del proprio titolo
-            where: tests/document-round-trip.test.cjs:76
-            exploit: >-
-              Nella tabella dei casi esatti, quello il cui titolo comincia con
-              `a pipe` controlla solo che il testo sia **contenuto**; gli altri
-              che sia **uguale**.
+              - `coverage.md` (l'elenco di controllo tra codice e
+              documentazione) non nomina `documentSchema` e
+              `safeWriteExtensions`, anche se `CONTRIBUTING.md` chiede di
+              aggiornarlo. L'elenco era già incompleto prima, per questo la
+              gravità è bassa.
 
+              - `textAlignExtension.js.md` dice ancora che `DocumentLink` sta in
+              `DocumentPane.jsx`, e il commento in `editorInsert.js` rimanda a
+              `DocumentPane` per l'esclusione dei segni sul codice: ora sono in
+              `documentSchema.js`.
 
-              Chi rinomina quel caso, o ne aggiunge un altro sulle tabelle,
-              cambia il controllo senza volerlo o ottiene un fallimento
-              difficile da capire.
-            fix: Write the expected full table output for that case and always use
-              assert.equal, or move it to its own test with assert.ok.
-        blocking: []
+              - `styles.css.md` elenca i blocchi grezzi senza le tabelle grezze
+              e le definizioni dei link.
+            fix: Add both modules to coverage.md, point the DocumentLink link and the
+              editorInsert.js comment to documentSchema.js, and add raw tables
+              and link definitions to the ow-raw-block line of styles.css.md.
+        blocking:
+          - Il controllo delle tabelle conta le celle diversamente dalla
+            libreria Markdown, e del testo si può ancora perdere
       tests:
         commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
         by: achilleterzo/desktop-t0vidmr/2
@@ -333,6 +339,32 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
+    returned: changes
+    findings: >-
+      Il controllo delle tabelle conta le celle diversamente dalla libreria
+      Markdown, e del testo si può ancora perdere (high),
+      src/lib/safeWriteExtensions.js:75: `overflowingTable` riscrive per conto
+      suo le regole delle tabelle di `marked` (la libreria che legge il
+      Markdown), e le due versioni non coincidono.
+
+
+      - `cellCount` ignora le `|` dentro il codice tra backtick. `marked` invece
+      divide la cella anche lì: conta come protetta solo la `|` preceduta da
+      `\`. Con intestazione di una colonna e riga `| \`x|y\` |`, la tabella non
+      viene tenuta come testo e la seconda parte va **persa al salvataggio**.
+
+      - Il controllo si ferma alla prima riga senza `|`, mentre per `marked` la
+      tabella continua: una riga successiva con celle in più non viene vista.
+
+
+      Il test `overflowingTable ignores protected pipes` dà per giusto il primo
+      caso, quindi chi lo corregge trova un test che difende la regola
+      sbagliata. L'ho verificato leggendo il codice di `marked`, non
+      eseguendolo. Fix: Do not re-implement the GFM table rules: derive
+      header/row cell counts from what marked itself does (split on every
+      unescaped pipe, code spans included; same end-of-table rule), e.g. reuse
+      its table rule/splitting on the matched raw. Change the test expectation
+      for a pipe inside backticks and add round-trip cases for both inputs.
 areas:
   - area: tests
     source: paths
