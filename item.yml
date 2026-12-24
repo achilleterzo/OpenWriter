@@ -46,9 +46,33 @@ stages:
       note: "The implementation centralizes corrupt-file preservation and reporting in
         \electron/json-file.cjs; backups use .corrupt with numbered suffixes
         when needed. No dependency or commit was added."
+    classified:
+      commit: 3d493d6c9549487fec2e0a743fdff3444ffd1e1a
+      areas:
+        - security
+        - performance
+        - code
+        - tests
+        - system-access
+        - personal-data
+      reasons: "personal-data: electron/main.cjs, workspaces-store.cjs and
+        ai-providers.cjs change how user preferences, workspace data and AI
+        settings are stored, adding backup copies of them"
+      by: achilleterzo/desktop-t0vidmr/1
+      model: anthropic/claude-sonnet-5-6
 areas:
   - area: tests
     source: paths
+  - area: security
+    source: classifier
+  - area: performance
+    source: classifier
+  - area: code
+    source: classifier
+  - area: system-access
+    source: classifier
+  - area: personal-data
+    source: classifier
 links: []
 questions: []
 createdBy: achilleterzo
