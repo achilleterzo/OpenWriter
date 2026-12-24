@@ -22,7 +22,38 @@ stages:
     workers: []
 areas: []
 links: []
-questions: []
+questions:
+  - id: 01MAKJGQDZP4MFN4VJYMZ7ZJTB
+    stage: implement
+    from: achilleterzo/desktop-t0vidmr/1
+    to: achilleterzo
+    text: >-
+      Bisogna decidere **da quale versione del progetto partire**: questo lavoro
+      è scritto sul ramo di sviluppo `dev`, ma la copia che mi è stata preparata
+      parte dal ramo principale `main`, dove quel codice non c'è ancora.
+
+
+      In `main` mancano il salvataggio da correggere
+      (`electron/document-write.cjs`), la sua prova, la specifica, la cartella
+      delle decisioni `docs/adr` e anche la configurazione di feedndev. `dev` è
+      avanti di 81 commit; le righe citate nel lavoro corrispondono a `dev`.
+
+
+      Non ho modificato nulla. Scrivere la correzione su `main` vorrebbe dire
+      rifare da capo funzioni che in `dev` esistono già, con conflitti certi al
+      momento di unirle.
+
+      Options: 1) Far ripartire questo lavoro da `dev` e proporre le modifiche
+      verso `dev`: il lavoro si fa subito, senza portare nulla di nuovo in
+      `main`.
+
+      2) Prima portare `dev` in `main` (81 commit), poi far ripartire il lavoro
+      da `main`: tutto resta allineato, ma significa rilasciare in `main` anche
+      il resto di `dev`.
+
+      Proposal: La 1: imposta `dev` come ramo di partenza di questo lavoro (e
+      degli altri scritti su `dev`) e riassegnalo.
+    blocked: true
 createdBy: achilleterzo
 board: []
 level: task
