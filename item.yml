@@ -44,11 +44,32 @@ stages:
         implementation aligned the release workflow and English release guidance
         with that existing contract. No approved sketch was present or needed
         for this documentation and CI-only change.
+    classified:
+      commit: fbcab31e9235de99b92da61675c696be92148e6a
+      areas:
+        - integrity
+        - auto-update
+        - tests
+      reasons: "integrity: .github/workflows/build-desktop.yml changes CI, altering
+        what the release build produces and publishes
+        (tests/release-config.test.cjs is only added; no test is removed or
+        weakened). auto-update: .github/workflows/build-desktop.yml adds the
+        Linux DEB package to the published release, a new way for code to reach
+        users' machines. tests: the release flow changes behaviour and
+        tests/release-config.test.cjs is a new test checking it. Important,
+        release case: from the next release on, a new DEB installer is published
+        to people outside the project; the item asked to check whether it should
+        be published, and the material lists no approval by a person."
+      important: true
+      by: achilleterzo/desktop-t0vidmr/2
+      model: anthropic/claude-sonnet-5-6
 areas:
   - area: tests
     source: paths
   - area: integrity
     source: paths
+  - area: auto-update
+    source: classifier
 links: []
 questions: []
 decisions:
