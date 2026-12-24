@@ -1,0 +1,20 @@
+id: 01MAKJ178K41MQW8CXVGDMQ03X
+title: Non perdere le bozze se il file delle sessioni è rovinato
+body: Guardare readSessions e saveSession in electron/main.cjs, righe 482-560.
+  Il file rovinato va messo da parte e la persona avvisata. È fatto quando una
+  prova mostra che il testo resta recuperabile.
+path:
+  - implement
+stages:
+  implement:
+    state: todo
+    rounds: 0
+    workers: []
+areas: []
+links: []
+questions: []
+createdBy: achilleterzo
+board: []
+level: task
+inShort: Se il file che conserva il lavoro non salvato è illeggibile, oggi
+  rischia di essere sostituito da uno vuoto.
