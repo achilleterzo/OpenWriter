@@ -1,0 +1,21 @@
+id: 01MAKJ1MAYS94AM8MY9KCFYTZG
+title: Rendere il salvataggio sicuro anche in caso di blackout
+body: Guardare electron/atomic-write.cjs. Valutare la forzatura su disco prima
+  della rinomina. Controllare anche il ripiego che scrive direttamente sul file
+  e il nome provvisorio "file.tmp", che potrebbe coincidere con un file della
+  persona. È fatto quando questi casi hanno una prova o una decisione scritta.
+path:
+  - implement
+stages:
+  implement:
+    state: todo
+    rounds: 0
+    workers: []
+areas: []
+links: []
+questions: []
+createdBy: achilleterzo
+board: []
+level: task
+inShort: Il salvataggio protegge dalle interruzioni del programma, ma non forza
+  la scrittura sul disco.
