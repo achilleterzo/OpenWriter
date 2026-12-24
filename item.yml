@@ -65,49 +65,60 @@ stages:
         renderer receives an explicit backup-failed result across the IPC
         boundary, so all save entry points show the warning consistently.
     classified:
-      commit: dffaf042aca3272a3a315f8af2feae9ea9d2990a
+      commit: 7bf5c031587ecb1daefe6995923d528ed761614a
       areas:
+        - integrity
+        - dependencies
+        - auto-update
+        - system-access
+        - personal-data
         - security
         - performance
         - code
         - tests
-        - integrity
-        - dependencies
-        - system-access
-        - personal-data
       reasons: >-
-        The whole diff shown is classified; it also has earlier dev commits
-        besides the item's two (6c44759, dffaf04).
+        integrity: .feedndev/project.yml e .feedndev/practices/OpenWriter.md
+        configurano feedndev, package.json cambia il comando di lint, e
+        tests/document-write.test.cjs inverte il risultato atteso quando la
+        copia fallisce.
 
-        security: main.cjs adds a command that writes a given file's content to
-        history; earlier commits change agent, web and service permissions.
+        dependencies: package.json e package-lock.json aggiungono pacchetti (MCP
+        SDK, katex, mathjax-full, eslint, typescript).
 
-        performance: document-write.cjs and text-file.cjs read the old file at
-        each save; earlier commits add search and indexing work.
+        auto-update: .github/workflows/build-desktop.yml cambia come si prepara
+        il numero di versione al rilascio, e package.json passa a 1.22.0.
 
-        code: new options, errors and interface command in document-write.cjs,
-        text-file.cjs, preload.cjs; many earlier modules.
+        system-access: electron/document-write.cjs, electron/text-file.cjs e
+        electron/main.cjs leggono, copiano e sovrascrivono file;
+        electron/preload.cjs espone nuovi canali.
 
-        tests: document-write and text-file tests check the new save behaviour.
+        personal-data: electron/main.cjs ora conserva nella cronologia il testo
+        cambiato da fuori anche con le versioni spente; nel resto del ramo
+        electron/browser-passwords.cjs e electron/global-memory.cjs conservano
+        nuovi dati.
 
-        integrity: document-write.test.cjs reverses expectations; adds .feedndev
-        config; lint command changed in package.json.
+        security: il nuovo canale document:preserve-external in
+        electron/main.cjs riceve percorso e testo dalla finestra;
+        electron/mcp-oauth.cjs e electron/browser-passwords.cjs gestiscono
+        accessi e password.
 
-        dependencies: earlier commits only: package.json and lock add katex,
-        mathjax-full, eslint, typescript.
+        performance: electron/document-write.cjs e electron/text-file.cjs
+        rileggono il file a ogni salvataggio, src/App.jsx copia a ogni modifica
+        esterna; il ramo cambia anche indice e ricerca.
 
-        system-access: main.cjs and the writers change how files are written and
-        when a save is refused.
+        code: nuovo modulo condiviso electron/preserve-before-replace.cjs e
+        molti nuovi moduli in electron/ e src/lib.
 
-        personal-data: outside versions of documents are kept even with versions
-        off; earlier commits add global memory and chat session state.
+        tests: cambiano il comportamento del salvataggio e le prove in
+        tests/document-write.test.cjs e tests/text-file.test.cjs, oltre a molte
+        altre nel ramo.
 
-        Important (personal data): the item's own two commits do what was asked
-        and alone would be ordinary. The wider diff also keeps or sends chat and
-        memory data in new ways (global memory, chat summaries by a model,
-        global services on by default), with no approval listed here, so a
-        person should look. If only the item's two commits are up for approval,
-        treat as ordinary.
+        Importante (dati personali e rilascio): il materiale mostrato comprende
+        tutto il ramo rispetto a main, che conserva dati sulle persone in modi
+        nuovi (per esempio password del browser) e cambia la procedura di
+        pubblicazione. I soli tre commit di questa attività, da soli, sarebbero
+        ordinari: fanno quello che la richiesta chiede, cioè tenere una copia
+        prima di sovrascrivere.
       important: true
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
