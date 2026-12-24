@@ -10,8 +10,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 1
+    state: todo
+    rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKKR8ETXGB7N2CFF773NNF0
@@ -229,6 +229,34 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
+    returned: changes
+    findings: >-
+      tests/project-annotations-history.test.cjs: the test named 'non scarta una
+      copia automatica se il testo è cambiato fuori dall’app' never changes any
+      file; it only passes a different string to addVersion, so it tests
+      deduplication, not external changes. The item's last requirement (copies
+      of externally changed files are not discarded too early) is therefore
+      neither tested nor answered.
+
+      electron/main.cjs (document:save-markdown) and src/App.jsx
+      (reloadChanged): from reading the code, a save writes over the file
+      without looking at what is on disk and versions only the new text, and a
+      dirty tab keeps the editor text after an external change, so the external
+      text seems to be lost at the next save. Check this, state the result in
+      the delivery note, and either keep a copy (with a test) or report it
+      explicitly as a problem left for a follow-up item.
+
+      Delivery note: it says the history behaviour already existed and no
+      production code changed, but this change modifies
+      electron/project-file.cjs, electron/notes-store.cjs and
+      electron/bookmarks-store.cjs (a non-array JSON file now raises instead of
+      reading as empty). The note must say so.
+
+      tests/project-annotations-history.test.cjs: damaged files are only tried
+      with '{}' and only through list calls. Add a truncated (unparsable) file,
+      and check that writes (addVersion, deleteVersion, notes.add,
+      bookmarks.add) also reject and leave the file unchanged, since overwriting
+      is the data loss at stake.
 areas:
   - area: tests
     source: paths
