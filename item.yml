@@ -250,6 +250,74 @@ stages:
               while the lines still belong to the table. Cost then depends on
               the table size, not on the rest of the document.
         blocking: []
+      quality:
+        commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
+        by: achilleterzo/desktop-t0vidmr/2
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho confrontato la modifica con le regole di CONTRIBUTING.md e con le
+          altre estensioni dell editor.
+
+
+          L elenco delle estensioni che decidono come si legge e scrive un file
+          ora è in un solo posto, usato sia dall editor sia dalla prova: è una
+          buona separazione. I test automatici passano tutti (`npm run
+          test:unit`).
+
+
+          Restano **tre rifiniture di poco peso**: documentazione non del tutto
+          aggiornata, due blocchi messi in un file inatteso e un test che decide
+          il controllo in base al proprio titolo.
+        findings:
+          - severity: low
+            title: La documentazione dice ancora che il collegamento dell'editor sta in
+              DocumentPane.jsx
+            where: docs/reference/src/lib/textAlignExtension.js.md:16
+            exploit: >-
+              Chi deve cambiare come si scrivono i link cerca `DocumentLink` nel
+              componente e non lo trova: ora è in `src/lib/documentSchema.js`.
+
+
+              Lo dicono ancora le pagine di `textAlignExtension.js` e
+              `markdownSyntax.js`. Inoltre `docs/reference/coverage.md` (l
+              elenco di controllo che CONTRIBUTING.md chiede di aggiornare per
+              ogni modulo nuovo) non nomina `documentSchema` e
+              `safeWriteExtensions`.
+            fix: In textAlignExtension.js.md and markdownSyntax.js.md point DocumentLink to
+              documentSchema.js.md. Add documentSchema and safeWriteExtensions
+              to the src/lib list in coverage.md.
+          - severity: low
+            title: Due nuovi blocchi di testo grezzo stanno in un file diverso da quello
+              degli altri
+            where: src/lib/safeWriteExtensions.js:81
+            exploit: >-
+              `RawTable` e `LinkDefinition` sono blocchi che restano testo e si
+              riscrivono identici: è proprio lo scopo dichiarato di
+              `src/lib/rawMarkdownExtensions.js`.
+
+
+              Chi cambia il comportamento di questi blocchi li cerca lì e ne
+              salta due. Entrambi riscrivono a mano la funzione `rawText`, che
+              quel file ha già.
+            fix: Move RawTable (with overflowingTable and its helpers) and LinkDefinition
+              into rawMarkdownExtensions.js and use its rawText helper; update
+              the two reference pages.
+          - severity: low
+            title: Un test sceglie che cosa controllare leggendo l'inizio del proprio titolo
+            where: tests/document-round-trip.test.cjs:76
+            exploit: >-
+              Nella tabella dei casi esatti, quello il cui titolo comincia con
+              `a pipe` controlla solo che il testo sia **contenuto**; gli altri
+              che sia **uguale**.
+
+
+              Chi rinomina quel caso, o ne aggiunge un altro sulle tabelle,
+              cambia il controllo senza volerlo o ottiene un fallimento
+              difficile da capire.
+            fix: Write the expected full table output for that case and always use
+              assert.equal, or move it to its own test with assert.ok.
+        blocking: []
 areas:
   - area: tests
     source: paths
