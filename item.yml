@@ -9,8 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 2
+    state: todo
+    rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/2
         session: 01MAKJCT4DTTDVB33QVDECY496
@@ -340,6 +340,37 @@ stages:
           un'approvazione.
         findings: []
         blocking: []
+    returned: changes
+    findings: >-
+      `electron/sessions-store.cjs:40` Decoding as UTF-8 silently replaces
+      invalid bytes inside draft strings with U+FFFD. Parsing succeeds and the
+      next save destroys the original bytes without a warning. Detect decoding
+      errors and test byte-for-byte recovery after a save.
+
+      `electron/sessions-store.cjs:47` Any JSON object passes validation. A
+      session with a draft under an object-valued `tabs` makes `src/App.jsx:140`
+      throw before startup completes. Validate the structure needed for
+      restoration and test that malformed sessions are preserved and reported.
+
+      `electron/sessions-store.cjs:91` The pending notice accepts arbitrary text
+      as a path. I reproduced an unrelated file reaching
+      `shell.showItemInFolder` through the warning. Restrict pending copies to
+      generated backup names in the sessions directory and test invalid paths.
+
+      `electron/sessions-warning.cjs:7` Logging the entire path through
+      `logCrash` records personal profile names and arbitrary notice contents in
+      the crash log. Log only the problem category and test that no path is
+      recorded.
+
+      `electron/sessions-store.cjs:97` Closing an earlier warning deletes the
+      pending notice for a newer copy. If the application exits before the
+      second warning is seen, the next startup omits it. Tie dismissal to the
+      displayed copy and test overlapping warnings.
+
+      `electron/sessions-store.cjs:6` The new module documentation and inline
+      comments are in Italian. Use formal English for repository comments,
+      including the new comments in `electron/main.cjs` and the changed
+      requirements in `docs/SPEC.md`.
 areas:
   - area: tests
     source: paths
