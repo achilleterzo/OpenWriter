@@ -21,6 +21,9 @@ stages:
         session: 01MAKM1Y2NHQXBH3SJRJ4KWDWA
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/9kcfytzg-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
     delivery:
       in-short: Il salvataggio dei documenti ora conserva i dati anche quando il
         computer si spegne durante la scrittura o un file è occupato. La
@@ -269,9 +272,6 @@ stages:
         blocking:
           - I commenti nuovi sono in inglese, ma il progetto chiede di scriverli
             in italiano
-    branch: feedndev/9kcfytzg-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
 areas:
   - area: tests
     source: paths
