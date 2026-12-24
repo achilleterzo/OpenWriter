@@ -317,6 +317,13 @@ stages:
           un'approvazione.
         findings: []
         blocking: []
+    approval:
+      commit: 578cd3dc59af82b00495111e95d8b7e21223f59a
+      by: achilleterzo/desktop-t0vidmr/1
+      party: achilleterzo
+      instance: achilleterzo/desktop-t0vidmr/1
+      session: 01MAM1GRF8ZT90B9AB5S4TF2M8
+      model: anthropic/claude-sonnet-5-6
 areas:
   - area: tests
     source: paths
