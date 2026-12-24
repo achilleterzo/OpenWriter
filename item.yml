@@ -33,6 +33,9 @@ stages:
         session: 01MAM1TKE0T5FX19YPT3E6B0WK
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
+    branch: feedndev/xk4vqbbv-implement
+    base: 453b20935b6a51cf947eb2aaf9510c6fa96dd799
+    commit: 80ac0485bc9da0f3d9aae964d8f3860218d95dcf
     delivery:
       in-short: Controlli automatici sulla cronologia delle versioni, sulle note e sui
         segnalibri, cioè sulle copie di sicurezza di ciò che si scrive. Se uno
@@ -262,9 +265,6 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
-    branch: feedndev/xk4vqbbv-implement
-    base: 453b20935b6a51cf947eb2aaf9510c6fa96dd799
-    commit: 80ac0485bc9da0f3d9aae964d8f3860218d95dcf
 areas:
   - area: tests
     source: paths
