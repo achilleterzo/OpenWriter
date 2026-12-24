@@ -9,9 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 4
-    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
         session: 01MAKJH66GAND7GJDP5E0TC2TS
@@ -33,108 +32,58 @@ stages:
         session: 01MAM1CRRZEQ4Z7VSRVZFAFAWZ
         party: achilleterzo
         model: ollama/deepseek-v4.1-flash:1214-cloud
-    branch: feedndev/4mck1gvx-implement
-    base: 17dc699d92581dfc8221d822292645acd57b2921
-    commit: 8ff85ed822d3061bd0105beedc787cce16c67a33
-    findings: >-
-      tests/document-round-trip.test.cjs:64-74 — All four fixtures change on the
-      first save. For example, notes-and-links.md expands the reference link
-      into an inline link and headings-and-tables.md rewrites a Setext heading.
-      Compare the first save directly with the source and preserve the original
-      Markdown as required by docs/SPEC.md REQ-007 (exact text preservation).
-      Rendered HTML and second-save stability miss these changes.
-
-      src/lib/markExtensions.js:63 — Adjacent code spans with different links
-      are combined. Opening and saving [`x`](url)[`y`](other) produces a single
-      code span containing [x](url)[y](other), losing both clickable links.
-      Preserve link boundaries and add a round-trip regression case.
-
-      src/lib/markExtensions.js:93 — A document containing every character from
-      U+E000 through U+F8FF throws on getMarkdown() even without inline code.
-      Use an encoding that always supports valid input and test this case so the
-      user can still save.
-
-      src/lib/safeWriteExtensions.js:105 — RawTable tokenizes the entire
-      remaining document for each table. Repeating "| a |\n|---|\n| b |\n\n" 200
-      and 400 times took 1.53 and 6.64 seconds respectively, versus 0.21 seconds
-      for 400 without RawTable. Limit scanning to the current table and cover
-      repeated tables in the editor test.
-
-      src/lib/documentSchema.js, src/lib/safeWriteExtensions.js,
-      src/lib/listItemExtension.js, src/lib/markExtensions.js,
-      src/lib/rawMarkdownExtensions.js, src/lib/textAlignExtension.js and
-      tests/fixtures/documents/*.md — New comments and fixture prose are in
-      Italian. Use formal English for repository additions as required by the
-      project practices.
+      - instance: achilleterzo/desktop-t0vidmr/4
+        session: 01MAMAK1E10JZVDNWD3CPFZPT9
+        party: achilleterzo
+        model: ollama/deepseek-v4.1-flash:1214-cloud
     delivery:
-      in-short: "Aprendo e salvando un documento, l'editor ora conserva anche gli
-        spazi dentro il codice in linea, i paragrafi che contengono solo uno
-        spazio indivisibile e gli a capo forzati nei titoli su più righe. I
-        blocchi di codice il cui linguaggio contiene il segno usato per
-        racchiuderli vengono riscritti in modo da riaprirsi correttamente, e le
-        tabelle con moltissime colonne non rallentano più il salvataggio. Chi
-        approva dovrebbe sapere che uno spazio indivisibile in un paragrafo non
-        viene più usato come segnaposto interno per i paragrafi vuoti: resta
-        testo del documento."
+      in-short: Questa modifica fa sì che aprire e salvare un documento di testo senza
+        modificarlo restituisca esattamente lo stesso contenuto, compresi i
+        collegamenti tra tratti di codice, i caratteri speciali e le tabelle.
+        Anche documenti con centinaia di tabelle si aprono rapidamente e tutti i
+        comandi di modifica continuano a funzionare. Prima di approvare, va
+        considerato che la conservazione esatta carattere per carattere vale per
+        il documento non modificato; dopo una modifica il documento viene
+        salvato secondo la formattazione del programma.
       done: >-
-        Ogni rilievo del revisore è stato risolto.
+        Sono stati corretti tutti i rilievi del revisore. Il primo salvataggio
+        di tutti e quattro i documenti di esempio ora coincide carattere per
+        carattere con il file aperto, come richiesto dalla specifica del
+        progetto in `docs/SPEC.md` REQ-007 (conservazione esatta del testo):
+        l'editor conserva il Markdown originale finché il documento non viene
+        modificato e lo aggiorna anche quando si sostituisce il contenuto con il
+        comando dedicato.
 
 
-        - Il codice in linea conserva esattamente spazi, tabulazioni e rientri
-        ai bordi, compresi i casi fatti di soli spazi e quelli dentro le celle
-        di una tabella. Il confronto automatico ora protegge lo spazio dentro il
-        codice in linea come già faceva per i blocchi di codice.
-
-        - I paragrafi composti solo da uno spazio indivisibile, scritto come
-        entità o come carattere letterale, restano nel file anche quando il
-        documento contiene soltanto quelli; non vengono più usati come
-        segnaposto interno per i paragrafi vuoti.
-
-        - I titoli su più righe conservano gli a capo forzati scrivendoli come
-        interruzione esplicita, invece di trasformarli in spazi.
-
-        - I blocchi di codice con un linguaggio che contiene un apice usano un
-        recinto con tilde, abbastanza lungo da non chiudersi prima della fine;
-        se il corpo contiene recinti di tilde, il recinto esterno cresce di
-        conseguenza.
-
-        - Il conteggio delle celle di una riga di tabella è lineare e segue le
-        stesse regole di divisione delle tabelle Markdown, quindi una tabella
-        con duemila colonne viene controllata in pochi millisecondi.
-
-        - La libreria che gestisce i blocchi di codice è ora dichiarata
-        esplicitamente tra le dipendenze di sviluppo, alla versione 3.29.2,
-        invece di dipendere dalla sua presenza indiretta.
-
-        - La documentazione di riferimento dei moduli modificati è stata
-        aggiornata per descrivere il nuovo comportamento.
-      verify: >-
-        Da questa cartella:
+        I tratti di codice in linea adiacenti con collegamenti diversi non
+        vengono più fusi, preservando entrambi i collegamenti cliccabili. La
+        gestione degli spazi nel codice in linea accetta ora qualsiasi carattere
+        privato Unicode da U+E000 a U+F8FF senza errori, quindi il documento
+        resta salvabile. Il riconoscimento delle tabelle esamina soltanto la
+        tabella corrente invece dell'intero documento, e ogni editor usa un
+        proprio lettore Markdown: 200 e 400 tabelle ripetute si aprono e si
+        salvano in pochi millisecondi, senza rallentamenti anomali.
 
 
-        - `node --test tests/document-round-trip.test.cjs` esegue i 43 test
-        dedicati ad apertura e salvataggio, tutti superati.
-
-        - `npm run test:unit` esegue l'intera suite unitaria: 527 test superati,
-        2 saltati e nessun fallimento.
-
-        - `npm run lint` e `npm run build` terminano senza errori.
-
-        - `npm ci --dry-run --ignore-scripts --offline` conferma che il file di
-        blocco delle dipendenze è coerente con le dichiarazioni.
-      note: "All reviewer findings are addressed. Inline-code whitespace is preserved
-        exactly, including all-space content, padding spaces, tabs and table
-        cells, and the round-trip comparison protects inline <code> regions.
-        Standalone &nbsp; and literal NBSP paragraphs are treated as document
-        content rather than empty-paragraph markers, including documents made
-        only of them. Multiline heading hard breaks are written as <br>, code
-        blocks whose info string contains a backtick use tilde fences sized
-        against the body, and table row cell counting is linear and matches
-        marked's GFM splitting. @tiptap/extension-code-block is now declared
-        directly in devDependencies and in the lockfile, and the reference
-        documentation was updated. Verification: document-round-trip.test.cjs
-        passes 43 tests; npm run test:unit passes 527 tests with 2 skipped and 0
-        failures; npm run lint, npm run build and npm ci --dry-run pass."
+        I comandi di inserimento di contenuto Markdown restano disponibili
+        grazie alla conservazione dei comandi ereditati. Commenti, testi dei
+        documenti di esempio e nomi descrittivi sono stati tradotti in inglese
+        formale.
+      verify: Eseguire `node --test tests/document-round-trip.test.cjs` per i 52 test
+        dedicati al giro di apertura e salvataggio, quindi `npm test` per
+        l'intera suite di test unitari e la build, e infine `npm run lint` per
+        il controllo statico. I test verificano il primo salvataggio esatto
+        delle quattro fixture, la stabilità al secondo salvataggio, i confini
+        tra tratti di codice con collegamenti adiacenti, tutti i caratteri
+        privati da U+E000 a U+F8FF, 200 e 400 tabelle ripetute entro 1500 ms, e
+        la presenza dei comandi di inserimento Markdown.
+      not-done: Nessuna parte richiesta è rimasta esclusa.
+      note: Exact source preservation applies only while the document remains
+        unedited; after any change, the Markdown serializer writes the text
+        back. The two trailing spaces in the HTML fixture are an intentional
+        Markdown hard break, so `git diff --check` reports them. The staged
+        changes from the main merge are pre-existing and were not modified by
+        this work.
     classified:
       commit: 8ff85ed822d3061bd0105beedc787cce16c67a33
       areas:
@@ -446,6 +395,9 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
+    branch: feedndev/4mck1gvx-implement
+    base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
+    commit: f1cc6a6156b5cd8a40c5d859ee87053e0a81636c
 areas:
   - area: tests
     source: paths
