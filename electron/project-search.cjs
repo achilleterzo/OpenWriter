@@ -122,6 +122,18 @@ function runSearch(options) {
     }
   }
 
+  // Cartelle escluse (assolute): si saltano. Chi chiama toglie da sé quelle che l'utente ha indicato espressamente (vedi project-tools.cjs).
+  const inside = (folder, target) => { const rest = path.relative(key(folder), key(target)); return rest === '' || (!rest.startsWith('..') && !path.isAbsolute(rest)) }
+  const excluded = Array.isArray(options.exclude) ? options.exclude : []
+  const excludedSeen = new Set()
+  // `only` (una ricerca per etichetta): si guardano solo queste cartelle, quelle dentro `start`; se `start` sta dentro una di esse, si guarda `start`.
+  const wanted = Array.isArray(options.only) ? [...new Set(options.only.flatMap((folder) => (inside(start, folder) ? [folder] : inside(folder, start) ? [start] : [])))] : [start]
+  const starts = wanted.filter((folder) => {
+    const out = excluded.find((item) => inside(item, folder))
+    if (out) excludedSeen.add(relative(out) || '.')
+    return !out
+  })
+
   const walk = (directory) => {
     let entries = []
     try { entries = fs.readdirSync(directory, { withFileTypes: true }) } catch { return }
@@ -130,18 +142,23 @@ function runSearch(options) {
       if (visited > MAX_VISITED_FILES) { truncated = true; return }
       if (SKIPPED_NAMES.has(entry.name) || entry.name.startsWith('.')) continue
       const full = path.join(directory, entry.name)
-      if (entry.isDirectory()) walk(full)
+      if (entry.isDirectory()) {
+        if (excluded.some((folder) => key(folder) === key(full))) excludedSeen.add(relative(full))
+        else walk(full)
+      }
       else if (accept(full, entry.name)) { visited += 1; searchFile(full) }
     }
   }
 
   if (regex && NESTED_QUANTIFIER.test(String(options.pattern)) && options.guardNested) throw new Error('This regular expression can take exponential time (a quantified group with a quantifier inside): simplify it')
-  let isFile = false
-  try { isFile = fs.statSync(start).isFile() } catch { /* cartella */ }
-  if (isFile) searchFile(start); else walk(start)
+  for (const from of starts) {
+    let isFile = false
+    try { isFile = fs.statSync(from).isFile() } catch { /* cartella */ }
+    if (isFile) searchFile(from); else walk(from)
+  }
   // Un testo letterale con i simboli di una regex senza risultati: probabilmente era un'espressione regolare.
   const hint = !regex && totalMatches === 0 && /[|()[\]\\^$*+?]/.test(String(options.pattern)) ? 'No literal matches. The pattern contains regular-expression symbols: if you meant a regular expression (for example a|b), pass regex=true.' : ''
-  return { pattern: String(options.pattern), regex: Boolean(regex), output: mode, filesSearched, filesMatched, totalMatches, ...(unsavedUsed ? { unsavedEditsIncluded: unsavedUsed } : {}), ...(mode === 'count' ? {} : { shown: results.length, results }), ...(hint ? { hint } : {}), ...(skipped.length ? { skipped: skipped.slice(0, 10), skippedCount: skipped.length } : {}), ...(truncated ? { truncated: true, note: 'The result was cut: narrow it with path, glob or a more specific pattern, or raise maxResults' } : {}) }
+  return { pattern: String(options.pattern), regex: Boolean(regex), output: mode, filesSearched, filesMatched, totalMatches, ...(unsavedUsed ? { unsavedEditsIncluded: unsavedUsed } : {}), ...(mode === 'count' ? {} : { shown: results.length, results }), ...(hint ? { hint } : {}), ...(skipped.length ? { skipped: skipped.slice(0, 10), skippedCount: skipped.length } : {}), ...(excludedSeen.size ? { excludedFolders: [...excludedSeen] } : {}), ...(truncated ? { truncated: true, note: 'The result was cut: narrow it with path, glob or a more specific pattern, or raise maxResults' } : {}) }
 }
 
 // Dentro un worker: si esegue la ricerca e si risponde al thread principale.
@@ -179,13 +196,15 @@ function formatSearch(result) {
   const head = `${result.totalMatches} matches in ${result.filesMatched} files (${result.filesSearched} files searched${result.unsavedEditsIncluded ? `, ${result.unsavedEditsIncluded} with unsaved edits from the editor` : ''}) for ${result.regex ? 'regex' : 'text'} “${result.pattern}”${result.autoRegex ? ' (read as a regular expression because it contains regex symbols; pass regex=false for the literal text)' : ''}`
   const skippedNote = result.skippedCount ? `
 NOT SEARCHED (${result.skippedCount}): ${result.skipped.map((item) => `${item.path} [${item.reason}]`).join(', ')}${result.skippedCount > result.skipped.length ? ', …' : ''}. The matches above say nothing about these files: read them with read_file startLine/endLine.` : ''
-  if (result.output === 'count') return `${head}${result.hint ? `. ${result.hint}` : ''}${skippedNote}`
-  if (!result.results.length) return `${head}.${result.hint ? ` ${result.hint}` : ''}${skippedNote}`
+  const excludedNote = result.excludedFolders ? `
+Folders the user excluded from search were skipped: ${result.excludedFolders.join(', ')}.` : ''
+  if (result.output === 'count') return `${head}${result.hint ? `. ${result.hint}` : ''}${skippedNote}${excludedNote}`
+  if (!result.results.length) return `${head}.${result.hint ? ` ${result.hint}` : ''}${skippedNote}${excludedNote}`
   const body = result.results.map((entry) => {
     if (result.output === 'files') return `${entry.path} (${entry.matches})`
     return [...(entry.before || []).map((line) => `  ${entry.path}-  ${line}`), `${entry.path}:${entry.line}: ${entry.text}`, ...(entry.after || []).map((line) => `  ${entry.path}-  ${line}`)].join('\n')
   })
-  return [head, ...body, result.truncated ? `… ${result.note}` : '', skippedNote.trim()].filter(Boolean).join('\n')
+  return [head, ...body, result.truncated ? `… ${result.note}` : '', skippedNote.trim(), excludedNote.trim()].filter(Boolean).join('\n')
 }
 
 module.exports = { searchFiles, formatSearch }

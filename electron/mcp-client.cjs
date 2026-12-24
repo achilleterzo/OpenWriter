@@ -111,34 +111,52 @@ function createMcpClient({ log = () => {}, loadSdkImpl = loadSdk } = {}) {
     }
   }
 
+  // Un server HTTP può dimenticare la sessione (inattività, riavvio): la richiesta dà «session not found» o 404. Si chiude il collegamento
+  // vecchio e si riprova una volta con uno nuovo. Una chiamata già eseguita dal server non si ripete: l'errore di sessione arriva prima.
+  const staleSession = (error) => /session not found|session.*(expired|invalid)|\b404\b|not connected/i.test(String(error?.message || ''))
+  async function withReconnect(entry, run) {
+    try {
+      return await run()
+    } catch (error) {
+      if (!staleSession(error)) { if (!/MCP error|timed out/i.test(error.message)) await closeConnection(entry.key); throw error }
+      await closeConnection(entry.key)
+      log(`mcp: sessione scaduta ${entry.key}, mi ricollego`)
+      return run()
+    }
+  }
+
   return {
-    /** Gli strumenti del server: { name, description, inputSchema, readOnly }. */
+    /** Gli strumenti del server: { name, description, inputSchema, readOnly }. Una connessione scaduta si riapre e si riprova una volta. */
     async listTools(entry) {
-      const { client } = await connect(entry)
-      const tools = []
-      let cursor
-      for (let page = 0; page < MAX_TOOL_PAGES; page += 1) {
-        const answer = await withTimeout(client.listTools(cursor ? { cursor } : undefined), CONNECT_TIMEOUT_MS, 'The server did not list its tools in time')
-        for (const tool of answer.tools || []) {
-          tools.push({ name: String(tool.name), description: String(tool.description || tool.title || ''), inputSchema: tool.inputSchema && typeof tool.inputSchema === 'object' ? tool.inputSchema : { type: 'object' }, readOnly: tool.annotations?.readOnlyHint === true })
+      return withReconnect(entry, async () => {
+        const { client } = await connect(entry)
+        const tools = []
+        let cursor
+        for (let page = 0; page < MAX_TOOL_PAGES; page += 1) {
+          const answer = await withTimeout(client.listTools(cursor ? { cursor } : undefined), CONNECT_TIMEOUT_MS, 'The server did not list its tools in time')
+          for (const tool of answer.tools || []) {
+            tools.push({ name: String(tool.name), description: String(tool.description || tool.title || ''), inputSchema: tool.inputSchema && typeof tool.inputSchema === 'object' ? tool.inputSchema : { type: 'object' }, readOnly: tool.annotations?.readOnlyHint === true })
+          }
+          cursor = answer.nextCursor
+          if (!cursor) break
         }
-        cursor = answer.nextCursor
-        if (!cursor) break
-      }
-      return tools
+        return tools
+      })
     },
 
     /** Chiama uno strumento: { text, isError }. Un server che si blocca dà un errore, non blocca la conversazione. */
     async callTool(entry, name, args = {}, { timeoutMs = CALL_TIMEOUT_MS, signal } = {}) {
-      const { client } = await connect(entry)
-      try {
-        const result = await client.callTool({ name, arguments: args && typeof args === 'object' ? args : {} }, undefined, { timeout: timeoutMs, ...(signal ? { signal } : {}) })
-        return { text: resultText(result), isError: result?.isError === true }
-      } catch (error) {
-        // Un collegamento che ha dato errore di trasporto si riapre alla prossima chiamata.
-        if (!/MCP error|timed out/i.test(error.message)) await closeConnection(entry.key)
-        throw error
-      }
+      return withReconnect(entry, async () => {
+        const { client } = await connect(entry)
+        try {
+          const result = await client.callTool({ name, arguments: args && typeof args === 'object' ? args : {} }, undefined, { timeout: timeoutMs, ...(signal ? { signal } : {}) })
+          return { text: resultText(result), isError: result?.isError === true }
+        } catch (error) {
+          // Un collegamento che ha dato errore di trasporto si riapre alla prossima chiamata.
+          if (!/MCP error|timed out/i.test(error.message)) await closeConnection(entry.key)
+          throw error
+        }
+      })
     },
 
     close: closeConnection,

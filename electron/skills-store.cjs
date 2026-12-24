@@ -67,7 +67,7 @@ function parseSkill(markdown) {
  * senza `name` nel front-matter il nome è il primo titolo `# …` (tolto dalle istruzioni) o, in mancanza, il nome del file.
  */
 function skillFromMarkdown(markdown, fileName = '') {
-  const text = String(markdown ?? '').replace(/^﻿/, '').replace(/\r\n?/g, '\n')
+  const text = String(markdown ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
   if (text.length > MAX_SKILL_CHARS) throw new Error(t('The file is too large to be a skill (max {count} characters)', { count: MAX_SKILL_CHARS }))
   const parsed = parseSkill(text)
   if (!parsed.name) {

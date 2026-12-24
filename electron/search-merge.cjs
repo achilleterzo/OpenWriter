@@ -1,6 +1,6 @@
 /**
  * Unisce i risultati di più ricerche dello stesso progetto-insieme: la domanda e i suoi sinonimi (vedi la Home, `projects:search`).
- * Un passaggio trovato da più termini compare una volta, con il termine che lo valorizza di più; i risultati si ordinano per pertinenza.
+ * Un passaggio trovato da più termini compare una volta, con il termine che lo valorizza di più; i risultati si ordinano per pertinenza, con le decisioni non più valide in fondo.
  *
  * `searches`: [{ term, original, results }] con la domanda per prima; ogni risultato ha `project`, `file`, `startLine` e, se c'è, `relevance` (0-1).
  * → [{ ...risultato, term }] (`term`: la parola cercata che ha portato il passaggio), al più `limit`.
@@ -23,7 +23,7 @@ function mergeSearches(searches, { limit = 30 } = {}) {
     }
   }
   return [...best.values()]
-    .sort((a, b) => (b.relevance ?? 0) - (a.relevance ?? 0) || Number(b.original) - Number(a.original) || a.order - b.order)
+    .sort((a, b) => Number(Boolean(a.outdated)) - Number(Boolean(b.outdated)) || (b.relevance ?? 0) - (a.relevance ?? 0) || Number(b.original) - Number(a.original) || a.order - b.order)
     .slice(0, limit)
     .map(({ original: _original, order: _order, ...result }) => result)
 }

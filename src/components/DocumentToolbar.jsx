@@ -23,6 +23,7 @@ import {
   Quote,
   Redo2,
   Save,
+  Sigma,
   Search,
   Strikethrough,
   Table2,
@@ -93,6 +94,11 @@ export default function DocumentToolbar({ editor, onImage, onFind, findOpen, onL
     // Sceglierne di nuovo il tipo attuale toglie l'elenco.
     toggleList[value]()
   }
+  const formulaItems = [
+    { value: 'inline', label: t('Inline formula'), icon: <Sigma size={17} /> },
+    { value: 'block', label: t('Formula block'), icon: <Sigma size={17} /> },
+  ]
+  const insertFormula = (value) => (value === 'block' ? editor.chain().focus().insertMathBlock().run() : editor.chain().focus().insertMathInline().run())
   const currentBlock = headingLevel ? `h${headingLevel}` : 'paragraph'
 
   const saveButton = (
@@ -164,6 +170,7 @@ export default function DocumentToolbar({ editor, onImage, onFind, findOpen, onL
         <ToolbarButton label={t('Code block')} active={active.codeBlock} onClick={() => editor.chain().focus().toggleCodeBlock().run()}><Code2 size={17} /></ToolbarButton>
         <ToolbarButton label={t('Horizontal rule')} onClick={() => editor.chain().focus().setHorizontalRule().run()}><Minus size={17} /></ToolbarButton>
         <ToolbarButton label={t('Insert anchor')} onClick={() => editor.chain().focus().insertAnchor().run()}><AnchorIcon size={17} /></ToolbarButton>
+        <ToolbarMenu label={t('Insert formula')} icon={<Sigma size={17} />} items={formulaItems} value="" onSelect={insertFormula} />
         <ToolbarButton label={t('Insert table')} active={active.table} onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table2 size={17} /></ToolbarButton>
       </ToolbarGroup>
       {active.table && (

@@ -2,6 +2,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { t } = require('./i18n.cjs')
 const { searchFiles } = require('./project-search.cjs')
+const { relationsOf, formatRelations } = require('./relations.cjs')
+const { excludedFolders, activeExclusions, searchLabel, labelledFolders } = require('./folder-marks.cjs')
 
 const EXCLUDED_NAMES = new Set(['.ow', '.git', 'node_modules'])
 const BINARY_DOCUMENT_EXTENSIONS = new Set(['.docx', '.pdf'])
@@ -168,11 +170,28 @@ function createProjectTools({ getProjectPath, readDocument }) {
 
   // Ricerca di testo o regex nei file (vedi project-search.cjs), dentro una cartella del progetto.
   async function search(options = {}) {
-    const { target } = resolveInside(options.path || '.')
-    return searchFiles({ ...options, root: getProjectPath(), start: target })
+    const { target, relative } = resolveInside(options.path || '.')
+    const root = getProjectPath()
+    const absolute = (folder) => path.join(root, folder)
+    const search = { ...options, root, start: target, exclude: activeExclusions(excludedFolders(root), relative).map(absolute) }
+    delete search.only
+    const label = searchLabel(options.label)
+    if (!label) return searchFiles(search)
+    const folders = labelledFolders(root, label)
+    if (!folders.length) throw new Error(`No folder of this project is marked "${label}": search without label`)
+    // Il codice non è tra i documenti cercati di norma: con "source" senza glob si guardano tutti i file (i binari restano fuori).
+    return searchFiles({ ...search, only: folders.map(absolute), ...(label === 'source' && !String(options.glob || '').trim() ? { glob: '*' } : {}) })
   }
 
-  return { listDirectory, readFile, readImage, createDirectory, createFile, resolvePath, search }
+  // Le relazioni esplicite di un file (vedi relations.cjs), senza le cartelle escluse, a meno che il file stesso ci stia dentro.
+  function related(relativePath, { memories = [] } = {}) {
+    if (!String(relativePath || '').trim()) throw new Error('Missing parameter "path"')
+    const { relative } = resolveInside(String(relativePath).trim())
+    const root = getProjectPath()
+    return formatRelations(relationsOf(root, relative, { memories, excluded: activeExclusions(excludedFolders(root), relative) }))
+  }
+
+  return { listDirectory, readFile, readImage, createDirectory, createFile, resolvePath, search, related }
 }
 
 module.exports = { createProjectTools }

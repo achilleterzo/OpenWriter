@@ -426,7 +426,7 @@ function textToMarkdown(text, options = {}) {
   const suffix = opts.hardBreaks === 'backslash' ? '\\' : '  '
   out.forEach((entry, position) => {
     const next = out[position + 1]
-    if ((entry.kind === 'paragraph' || entry.kind === 'quote') && next && next.kind === entry.kind && !/\\$|  $/.test(entry.text)) entry.text += suffix
+    if ((entry.kind === 'paragraph' || entry.kind === 'quote') && next && next.kind === entry.kind && !/\\$| {2}$/.test(entry.text)) entry.text += suffix
   })
   return { markdown: out.map((entry) => entry.text).join('\n'), lost: [...report.lost], kept: [...report.kept] }
 }
