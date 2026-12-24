@@ -16,6 +16,9 @@ stages:
         session: 01MAKMV3N08Z6J08308H4Z6NT2
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/d2032brg-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 12b80f7f40b2ff7a6b2bb4f5ffc82b082ac699e5
     delivery:
       in-short: I controlli automatici ora verificano ogni proposta e il ramo
         principale prima della pubblicazione.
@@ -34,9 +37,6 @@ stages:
         latest now use the versions already resolved in package-lock.json. The
         clean reinstall and full test/build verification passed; two optional
         semantic-model tests remain skipped when OW_SEMANTIC_PACK is unset.
-    branch: feedndev/d2032brg-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 12b80f7f40b2ff7a6b2bb4f5ffc82b082ac699e5
 areas:
   - area: tests
     source: paths
