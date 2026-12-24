@@ -71,4 +71,4 @@ steps:
   spec:
     approves: person-if-important
 language:
-  humans: en
+  humans: it
