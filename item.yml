@@ -1,5 +1,6 @@
 id: 01MAKJ2VNYAG7D401GD2032BRG
 title: Eseguire i controlli a ogni proposta di modifica
+inShort: Oggi le prove partono in automatico solo quando si pubblica una versione.
 body: In .github/workflows aggiungere lint e test per richieste di modifica e
   ramo principale. Valutare anche versioni fisse al posto di "latest" in
   package.json. È fatto quando una prova fallita si vede prima della
@@ -8,13 +9,43 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 0
-    workers: []
-areas: []
+    workers:
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKMV3N08Z6J08308H4Z6NT2
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
+    delivery:
+      in-short: I controlli automatici ora verificano ogni proposta e il ramo
+        principale prima della pubblicazione.
+      done: "Aggiunto un controllo CI su ogni richiesta di modifica e su ogni
+        aggiornamento di main, con installazione dal lockfile, lint e test.
+        Fissate le versioni delle dipendenze dirette che usavano latest e
+        aggiunte prove automatiche per trigger, controlli e versioni
+        riproducibili. Verifiche eseguite: npm test, lint, reinstallazione
+        pulita con npm ci e git diff --check."
+      verify: Eseguire npm ci, npm run lint e npm test. Le prove dedicate sono incluse
+        nella suite e controllano .github/workflows/ci.yml e package.json.
+      not-done: "Non è stato modificato il workflow di pubblicazione desktop: continua
+        a occuparsi solo dei tag e delle release manuali."
+      note: The CI workflow runs on pull requests and pushes to main, then installs
+        with npm ci and runs lint and tests. Direct dependencies that used
+        latest now use the versions already resolved in package-lock.json. The
+        clean reinstall and full test/build verification passed; two optional
+        semantic-model tests remain skipped when OW_SEMANTIC_PACK is unset.
+    branch: feedndev/d2032brg-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 12b80f7f40b2ff7a6b2bb4f5ffc82b082ac699e5
+areas:
+  - area: tests
+    source: paths
+  - area: integrity
+    source: paths
+  - area: dependencies
+    source: paths
 links: []
 questions: []
 createdBy: achilleterzo
 board: []
 level: task
-inShort: Oggi le prove partono in automatico solo quando si pubblica una versione.
