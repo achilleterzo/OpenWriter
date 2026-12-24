@@ -97,6 +97,32 @@ stages:
       important: false
       by: achilleterzo/desktop-t0vidmr/2
       model: anthropic/claude-sonnet-5-6
+    checks:
+      security:
+        commit: b02b4dfa2134b14db6fe61e0221fcad4f9ea0f35
+        by: achilleterzo/desktop-t0vidmr/2
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho cercato modi di abusare del nuovo salvataggio di schede e bozze:
+          **nessun problema di sicurezza**.
+
+
+          - Nome e percorso della copia messa da parte li decide il programma,
+          non un testo dall'esterno.
+
+          - Le copie restano nei dati dell'utente; non ho visto modi nuovi per
+          assistente o agenti di leggerle.
+
+          - L'avviso apre solo la cartella, senza eseguire nulla; le bozze non
+          finiscono nel diario errori.
+
+          - Un file illeggibile non viene sovrascritto.
+
+
+          Ho solo letto il codice: niente prove eseguite.
+        findings: []
+        blocking: []
 areas:
   - area: tests
     source: paths
