@@ -80,37 +80,32 @@ stages:
         since gained 6687427, which only changes .feedndev/project.yml (the
         branch still says humans: it), and this task did not edit that file."
     classified:
-      commit: 33b007bf84f742f7c8d3aa94e908f72e6ad8119a
+      commit: b34d1ce319488c0d49153a01eae9cbe2183dfcda
       areas:
-        - integrity
         - system-access
         - personal-data
         - security
         - performance
         - code
         - tests
-      reasons: "integrity: package.json changes the lint check command, adding
-        electron/sessions-store.cjs and sessions-warning.cjs to the files
-        checked (nothing removed). system-access: electron/sessions-store.cjs
-        reads, renames, copies, writes and deletes files; sessions-warning.cjs
-        opens a native dialog and reveals the file in the file manager.
-        personal-data: electron/sessions-store.cjs stores open tabs and unsaved
-        drafts and now keeps set-aside copies of them on disk. security:
-        electron/sessions-store.cjs handles a file holding the person's drafts
-        and decides when it is overwritten or copied; sessions-warning.cjs
-        writes the file path into the crash log and shows it on screen.
-        performance: electron/sessions-store.cjs reads and parses the whole
-        sessions file, which grows with drafts and projects, on every load and
-        save (moved from main.cjs). code: new modules
-        electron/sessions-store.cjs and sessions-warning.cjs with their own
-        interfaces, wired into electron/main.cjs. tests: electron/main.cjs
-        behaviour for damaged or unreadable session files changes; new
-        tests/sessions-store.test.cjs and sessions-warning.test.cjs check it.
-        Ordinary, none of the important cases: no money, nothing sent off the
-        machine or published; the only new data kept is a local copy of the
-        person's own damaged sessions file, which the item asked to set aside;
-        no data is lost without a copy, and the change can be undone by another
-        change."
+      reasons: "system-access: electron/sessions-store.cjs reads, renames, copies,
+        removes and writes files in the user data folder, and
+        electron/sessions-warning.cjs opens native dialogs and reveals files in
+        the file manager; personal-data: electron/sessions-store.cjs changes how
+        the drafts are stored, keeping set-aside copies of a damaged sessions
+        file that holds their text; security: electron/sessions-store.cjs keeps
+        extra copies of user documents on disk, and
+        electron/sessions-warning.cjs writes file paths to the crash log;
+        performance: electron/sessions-store.cjs and main.cjs rewrite the path
+        run at every session save, which reads, parses and rewrites all stored
+        drafts; code: new modules electron/sessions-store.cjs and
+        electron/sessions-warning.cjs with their own interfaces, wired into
+        electron/main.cjs; tests: the behaviour for damaged or unreadable
+        session files changes, with new tests/sessions-store.test.cjs and
+        tests/sessions-warning.test.cjs. Ordinary: no money, publishing or
+        irreversible deletion. The extra copy of the drafts stays on the same
+        computer, is sent to nobody, and was asked for by the item; it can be
+        undone by a later change."
       important: false
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
