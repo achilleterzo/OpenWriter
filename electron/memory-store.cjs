@@ -7,10 +7,18 @@ const { ownerRoot, findOwners, isInside } = require('./project-owner.cjs')
 
 const AUTHORS = ['ai', 'user']
 const MAX_ENTRIES = 300
+const MAX_PROPOSALS = 30
+const MAX_REJECTED = 100
+// Lo stesso testo scritto con altri spazi o maiuscole è la stessa informazione.
+const sameText = (value) => String(value ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
 
 /**
  * Memoria del progetto: informazioni importanti (decisioni, terminologia, scelte di stile…) salvate in `.ow/memory.json` come
- *   [ { id, title, text, files: ['percorso/relativo.md'], author: 'ai' | 'user', createdAt, updatedAt } ]
+ *   [ { id, title, text, files: ['percorso/relativo.md'], author: 'ai' | 'user', createdAt, updatedAt, status?, supersededAt?, supersededBy?, replaces?, source? } ]
+ * Senza `status` la voce è valida. `proposed`: suggerita e in attesa dell'utente, non orienta nessuno (`replaces`: la voce che sostituirebbe);
+ * `rejected`: scartata, resta solo perché non venga riproposta.
+ * Una voce non più valida non si cancella: `status: 'superseded'` la toglie da ciò che l'assistente e gli agenti tengono presente e la lascia
+ * nello storico, con quando è successo e, se c'è, la voce che la sostituisce.
  * Ogni voce porta con sé i file a cui si applica. Una voce sta nella `.ow` più vicina ai suoi file (vedi project-owner.cjs) e sul disco
  * i percorsi sono relativi a quella `.ow`; chi usa l'archivio vede invece percorsi relativi al progetto aperto e un campo `origin`
  * (percorso del progetto proprietario relativo al progetto aperto, '' per il progetto stesso).
@@ -80,17 +88,40 @@ function createMemoryStore({ getProjectPath }) {
     return null
   }
 
-  function add({ title, text: body, files, author } = {}) {
+  // `supersedes`: l'identificativo della voce che questa sostituisce.
+  function add({ title, text: body, files, author, supersedes, source, workspace } = {}, { proposed = false } = {}) {
     if (!text(body, 4000)) throw new Error(t('The memory text is empty'))
+    if (supersedes && !find(supersedes)) throw new Error(t('Memory entry not found'))
     const linked = cleanFiles(files)
     const base = ownerFor(linked)
     const entries = readAt(base)
-    if (entries.length >= MAX_ENTRIES) throw new Error(t('The memory is full: remove some entries first'))
+    // Il tetto vale per le voci valide: lo storico non toglie posto.
+    if (!proposed && entries.filter((item) => !item.status && item.id !== supersedes).length >= MAX_ENTRIES) throw new Error(t('The memory is full: remove some entries first'))
     const now = new Date().toISOString()
     const entry = { id: crypto.randomUUID(), title: text(title, 120), text: text(body, 4000), files: toOwner(base, linked), author: AUTHORS.includes(author) ? author : 'user', createdAt: now, updatedAt: now }
+    if (source) entry.source = text(source, 120)
+    // Solo la memoria globale (global-memory.cjs): lo spazio di lavoro in cui la voce vale; '' = ovunque.
+    if (workspace !== undefined) entry.workspace = text(workspace, 64)
+    if (proposed) { entry.status = 'proposed'; if (supersedes) entry.replaces = supersedes }
     entries.push(entry)
     writeAt(base, entries)
+    if (supersedes && !proposed) update(supersedes, { status: 'superseded', supersededBy: entry.id })
     return present(base, entry)
+  }
+
+  /**
+   * Propone una voce: l'utente la conferma o la scarta dal pannello. `source` identifica da dove viene (per esempio la voce dello stato di
+   * sessione). Non si ripropone ciò che c'è già, in qualunque stato: → { entry } oppure { duplicate: la voce esistente }.
+   */
+  function propose(proposal = {}) {
+    const all = list()
+    const source = text(proposal.source, 120)
+    // Nella memoria globale ciò che è stato detto o scartato in un altro spazio di lavoro non vale per questo.
+    const here = (item) => !item.workspace || !proposal.workspace || item.workspace === proposal.workspace
+    const duplicate = all.find((item) => here(item) && ((source && item.source === source) || sameText(item.text) === sameText(proposal.text)))
+    if (duplicate) return { duplicate }
+    if (all.filter((item) => item.status === 'proposed').length >= MAX_PROPOSALS) throw new Error(t('Too many memory proposals are waiting: confirm or discard some first'))
+    return { entry: add(proposal, { proposed: true }) }
   }
 
   function update(id, changes = {}) {
@@ -103,6 +134,19 @@ function createMemoryStore({ getProjectPath }) {
       next.text = text(changes.text, 4000)
       if (!next.text) throw new Error(t('The memory text is empty'))
     }
+    if (changes.status === 'superseded') {
+      next.status = 'superseded'
+      next.supersededAt = next.supersededAt || new Date().toISOString()
+      if (changes.supersededBy && changes.supersededBy !== id) next.supersededBy = String(changes.supersededBy)
+    } else if (changes.status === 'rejected') {
+      next.status = 'rejected'
+    } else if (changes.status === 'current') {
+      delete next.replaces
+      delete next.status
+      delete next.supersededAt
+      delete next.supersededBy
+    }
+    if (changes.workspace !== undefined) next.workspace = text(changes.workspace, 64)
     let target = base
     if (changes.files !== undefined) {
       const linked = cleanFiles(changes.files)
@@ -111,6 +155,8 @@ function createMemoryStore({ getProjectPath }) {
       next.files = toOwner(target, linked)
     }
     next.updatedAt = new Date().toISOString()
+    // Confermare una proposta che ne sostituisce un'altra: la vecchia diventa superata (dopo, per non riscrivere sopra lo stesso file).
+    const replaced = entries[index].status === 'proposed' && !next.status ? entries[index].replaces : null
     if (target === base) {
       entries[index] = next
       writeAt(base, entries)
@@ -119,7 +165,18 @@ function createMemoryStore({ getProjectPath }) {
       writeAt(base, entries)
       writeAt(target, [...readAt(target), next])
     }
+    if (next.status === 'rejected') prune(target)
+    if (replaced && find(replaced)) update(replaced, { status: 'superseded', supersededBy: id })
     return present(target, next)
+  }
+
+  // Delle voci scartate si tengono le più recenti.
+  function prune(base) {
+    const entries = readAt(base)
+    const rejected = entries.filter((item) => item.status === 'rejected').sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt)))
+    if (rejected.length <= MAX_REJECTED) return
+    const old = new Set(rejected.slice(0, rejected.length - MAX_REJECTED).map((item) => item.id))
+    writeAt(base, entries.filter((item) => !old.has(item.id)))
   }
 
   function remove(id) {
@@ -181,7 +238,7 @@ function createMemoryStore({ getProjectPath }) {
     }
   }
 
-  return { list, add, update, remove, relocate }
+  return { list, add, propose, update, remove, relocate }
 }
 
 module.exports = { createMemoryStore }

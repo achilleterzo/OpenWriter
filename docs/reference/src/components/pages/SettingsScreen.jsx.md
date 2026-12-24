@@ -7,7 +7,7 @@ The settings of the application, in the shared frame ([SettingsShell.jsx](Settin
 - **General**: [GeneralSettings.jsx](GeneralSettings.jsx.md).
 - **Appearance**: [AppearanceSettings.jsx](AppearanceSettings.jsx.md).
 - **AI**: [AiProviderSettings.jsx](AiProviderSettings.jsx.md).
-- **Tools**: [AssistantToolsSettings.jsx](AssistantToolsSettings.jsx.md), the assistant tools and their limits (general values; a project overrides some of them in its own Tools tab).
+- **Tools**, **Permissions** and **Advanced**: [AssistantToolsSettings.jsx](AssistantToolsSettings.jsx.md), the assistant tools (Tools), approval, Web isolation and limits (Permissions, after Services) and notifications (Advanced, before About); general values, a project overrides some of them in its own Tools and Permissions tabs.
 - **Quick actions**: [QuickActionsSettings.jsx](QuickActionsSettings.jsx.md) (the general ones only).
 - **Skills**: the global writing skill library, with an explanation and [SkillsManager.jsx](SkillsManager.jsx.md) in the `global` scope.
 - **Services**: [ServicesSettings.jsx](ServicesSettings.jsx.md), the external services (MCP servers) of the computer.

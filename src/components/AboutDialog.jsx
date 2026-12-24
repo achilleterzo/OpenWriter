@@ -20,6 +20,8 @@ export default function AboutDialog({ version, release, onCheck, onClose, checkO
     }
   }
 
+  // Solo all'apertura: la finestra si monta quando serve, e `checkOnOpen` non cambia mentre è aperta.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- controllo all'apertura
   useEffect(() => { if (checkOnOpen) check() }, [])
 
   useEffect(() => {

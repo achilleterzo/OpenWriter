@@ -1,0 +1,83 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { writeDocument, diskConflict } = require('../electron/document-write.cjs')
+
+const directory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ow-write-'))
+
+test('scrittura documento: un file nuovo si crea senza versione precedente e senza file temporanei', () => {
+  const dir = directory()
+  const file = path.join(dir, 'a.md')
+  const kept = []
+  writeDocument(file, 'ciao', { keepPrevious: (text) => kept.push(text) })
+  assert.equal(fs.readFileSync(file, 'utf8'), 'ciao')
+  assert.deepEqual(kept, [])
+  assert.deepEqual(fs.readdirSync(dir), ['a.md'])
+})
+
+test('scrittura documento: il contenuto diverso su disco (modifica esterna) passa a keepPrevious prima di essere sovrascritto', () => {
+  const dir = directory()
+  const file = path.join(dir, 'a.md')
+  fs.writeFileSync(file, 'modifica fatta da un agente')
+  const kept = []
+  writeDocument(file, 'testo dell\'editor', { keepPrevious: (text) => kept.push(text) })
+  assert.deepEqual(kept, ['modifica fatta da un agente'])
+  assert.equal(fs.readFileSync(file, 'utf8'), 'testo dell\'editor')
+})
+
+test('scrittura documento: se il file coincide con il testo da scrivere non c\'è nulla da conservare', () => {
+  const dir = directory()
+  const file = path.join(dir, 'a.md')
+  fs.writeFileSync(file, 'uguale')
+  const kept = []
+  writeDocument(file, 'uguale', { keepPrevious: (text) => kept.push(text) })
+  assert.deepEqual(kept, [])
+})
+
+test('scrittura documento: un errore di keepPrevious non impedisce il salvataggio', () => {
+  const dir = directory()
+  const file = path.join(dir, 'a.md')
+  fs.writeFileSync(file, 'vecchio')
+  const original = console.error
+  console.error = () => {}
+  try { writeDocument(file, 'nuovo', { keepPrevious: () => { throw new Error('cronologia rotta') } }) } finally { console.error = original }
+  assert.equal(fs.readFileSync(file, 'utf8'), 'nuovo')
+})
+
+test('scrittura documento: senza keepPrevious (versioni spente) sovrascrive e basta', () => {
+  const dir = directory()
+  const file = path.join(dir, 'a.md')
+  fs.writeFileSync(file, 'vecchio')
+  writeDocument(file, 'nuovo', { keepPrevious: null })
+  assert.equal(fs.readFileSync(file, 'utf8'), 'nuovo')
+})
+
+test('scrittura documento: un collegamento simbolico resta tale e si aggiorna il file vero', (context) => {
+  const dir = directory()
+  const real = path.join(dir, 'vero.md')
+  const link = path.join(dir, 'collegamento.md')
+  fs.writeFileSync(real, 'vecchio')
+  try { fs.symlinkSync(real, link) } catch { return context.skip('collegamenti simbolici non permessi qui') }
+  writeDocument(link, 'nuovo')
+  assert.ok(fs.lstatSync(link).isSymbolicLink())
+  assert.equal(fs.readFileSync(real, 'utf8'), 'nuovo')
+})
+
+test('conflitto sul disco: il file è come l\'app crede, o come ciò che si scrive, o non c\'è: nessun conflitto', () => {
+  const dir = directory()
+  const file = path.join(dir, 'a.md')
+  fs.writeFileSync(file, 'base')
+  assert.equal(diskConflict(file, 'base', 'nuovo'), null)
+  assert.equal(diskConflict(file, 'altra base', 'base'), null, 'il disco coincide già con ciò che si scrive')
+  assert.equal(diskConflict(path.join(dir, 'manca.md'), 'base', 'nuovo'), null)
+  assert.equal(diskConflict(file, undefined, 'nuovo'), null, 'senza base non si può confrontare')
+})
+
+test('conflitto sul disco: un file diverso dalla base e da ciò che si scrive torna al chiamante con il suo testo', () => {
+  const dir = directory()
+  const file = path.join(dir, 'a.md')
+  fs.writeFileSync(file, 'modifica di un agente')
+  assert.equal(diskConflict(file, 'base', 'testo dell\'editor'), 'modifica di un agente')
+})

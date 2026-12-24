@@ -18,11 +18,11 @@ const { AsyncLocalStorage } = require('node:async_hooks')
 const { createMcpServersStore } = require('./mcp-servers-store.cjs')
 const { createPasswordStore, originOf, parseCapture, fillScript, CAPTURE_SCRIPT } = require('./browser-passwords.cjs')
 const { createMcpClient } = require('./mcp-client.cjs')
-const { createMcpService } = require('./mcp-service.cjs')
+const { createMcpService, slugOf } = require('./mcp-service.cjs')
 const mcpOauth = require('./mcp-oauth.cjs')
 const { cleanTemperature } = require('./temperature.cjs')
 const { createProjectsStore } = require('./projects.cjs')
-const { execFile, spawn } = require('node:child_process')
+const { execFile } = require('node:child_process')
 const { createSystemIntegration } = require('./system-integration.cjs')
 const { createMcpBridge } = require('./mcp-bridge.cjs')
 const { createMcpHttp } = require('./mcp-http.cjs')
@@ -36,6 +36,7 @@ const { findImages, rewriteImageDestinations } = require('./markdown-images.cjs'
 const { writeFileAtomic } = require('./atomic-write.cjs')
 const { createSessionsStore } = require('./sessions-store.cjs')
 const { createSessionsWarning } = require('./sessions-warning.cjs')
+const { writeDocument, diskConflict } = require('./document-write.cjs')
 const { readJsonFile } = require('./json-file.cjs')
 const { createFontsStore } = require('./fonts.cjs')
 const { parsePdf, MARKER } = require('./pdf-import.cjs')
@@ -43,9 +44,12 @@ const textFiles = require('./text-file.cjs')
 const { createDialogFolders } = require('./dialog-folders.cjs')
 const unicodeText = require('./unicode-text.cjs')
 const { createReferencesStore } = require('./project-references.cjs')
+const { isTempFile } = require('./temp-files.cjs')
 const { webFolderOf } = require('./web-references.cjs')
 const projectPack = require('./project-pack.cjs')
 const { embedImages } = require('./markdown-embed.cjs')
+const { createDocumentExporter } = require('./export-documents.cjs')
+const { withMathMl, withMathImages, inlineBody, blockBody } = require('./math-render.cjs')
 const { extractImages } = require('./markdown-extract.cjs')
 const fileClipboard = require('./file-clipboard.cjs')
 const { checkedPaths, writeLinksTo } = require('./project-links.cjs')
@@ -58,6 +62,9 @@ const { createWorkspacesStore } = require('./workspaces-store.cjs')
 const { STOPWORDS, createStatsReader } = require('./knowledge-index.cjs')
 const { affinityEdges, uniformEdges, collectVectors, parentProjects } = require('./project-graph.cjs')
 const { findOwnersAsync } = require('./project-owner.cjs')
+const { createCombinedMemory, globalMemoryDirectory } = require('./global-memory.cjs')
+const { markOutdated } = require('./decision-status.cjs')
+const { createFolderMarksStore, excludedFolders, activeExclusions, isExcluded, searchLabel, labelledFolders, nothingLabelled, describeMarks, markFolder, LABELS } = require('./folder-marks.cjs')
 const { mergeLayout } = require('./layout-merge.cjs')
 const { mergeSearches, cleanTerms, markTerms } = require('./search-merge.cjs')
 // Un carattere UTF-8 occupa al massimo 4 byte: oltre, il file supera di sicuro il limite delle skill.
@@ -85,6 +92,8 @@ function forwardNotice(level, args) {
     const lines = require('node:util').format(...args).split('\n').map((line) => line.trim()).filter(Boolean)
     if (!lines.length || NOTICE_IGNORED.some((pattern) => pattern.test(lines[0]))) return
     const handler = /^Error occurred in handler for '([^']+)':\s*(?:Error:\s*)?(.*)$/.exec(lines[0])
+    // Le chiamate ai servizi MCP hanno un loro canale (impostazioni > Strumenti): il modello sbaglia e si corregge, non è un guasto da mostrare di default.
+    if (handler?.[1] === 'mcp:call-tool') return
     const message = (handler ? handler[2] || lines[0] : lines[0]).slice(0, 300)
     const detail = [handler ? `(${handler[1]})` : '', ...lines.slice(1, 7)].filter(Boolean).join('\n')
     events.broadcast('app:notice', { level, message, detail })
@@ -104,6 +113,8 @@ const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp']
 const projectsStore = createProjectsStore({ filePath: () => path.join(app.getPath('userData'), 'projects.json') })
 // Gli spazi di lavoro (workspace): un filtro sull'elenco dei progetti e sulla conoscenza che l'assistente e gli agenti raggiungono (workspaces-store.cjs).
 const workspacesStore = createWorkspacesStore({ directory: () => app.getPath('userData') })
+// I segni sulle cartelle (riferimento, escluse dalla ricerca) del progetto della finestra che chiede.
+const folderMarks = createFolderMarksStore({ getProjectPath: () => windowContext.project })
 // Progetto "main": una cartella con la sua `.ow` nei dati dell'app. Quando nessun progetto è aperto fa da progetto (chat, note, memoria,
 // contesto, skill) e tiene sempre cronologia e note dei documenti sparsi, cioè fuori dal progetto aperto.
 const mainDirectory = () => path.join(app.getPath('userData'), 'main')
@@ -126,9 +137,8 @@ const viaContext = (name) => new Proxy({}, {
     return typeof value === 'function' ? value.bind(store) : value
   },
 })
-const storePath = () => windowContext.storePath()
 const historyFor = (agent) => windowContext.historyFor(agent)
-const [projectFile, chatStore, memoryStore, browserHistory, agentBrowserHistory, notesStore, bookmarksStore, linksStore, referencesStore, webStore, projectTools] = ['projectFile', 'chatStore', 'memoryStore', 'browserHistory', 'agentBrowserHistory', 'notesStore', 'bookmarksStore', 'linksStore', 'referencesStore', 'webStore', 'projectTools'].map(viaContext)
+const [projectFile, chatStore, memoryStore, _browserHistory, _agentBrowserHistory, notesStore, bookmarksStore, linksStore, referencesStore, webStore, projectTools] = ['projectFile', 'chatStore', 'memoryStore', 'browserHistory', 'agentBrowserHistory', 'notesStore', 'bookmarksStore', 'linksStore', 'referencesStore', 'webStore', 'projectTools'].map(viaContext)
 // Ogni gestore IPC gira nel contesto della finestra che lo ha chiamato (anche dopo un await): è così che `windowContext` e gli archivi sono quelli giusti.
 // Le pagine incorporate (le schede del browser) contano come la finestra che le ospita; chi non è di nessuna finestra usa quella in primo piano.
 const entryOfSender = (sender) => events.windowFor(sender) || events.windowFor(sender?.hostWebContents)
@@ -188,6 +198,8 @@ function textToHtml(text) {
 const documentExtensions = ['.md', '.markdown', '.mdown', '.docx', '.pdf']
 // Quel che l'albero dei file mostra: i documenti e le immagini (che si aprono in una scheda di visualizzazione).
 const listedExtensions = [...documentExtensions, ...IMAGE_EXTENSIONS]
+// Un PDF locale si può vedere in una scheda del browser (il lettore PDF di Chromium); nessun altro file locale.
+const PDF_FILE_URL = /^file:\/\/\/[^?#]*\.pdf(?:#.*)?$/i
 const hiddenDirectories = new Set(['node_modules', 'dist', 'out'])
 // File di testo aperti nel lettore testuale fuori dal progetto: solo quelli che l'utente ha scelto con la finestra di apertura (o che erano nella sessione).
 const userTextPaths = new Set()
@@ -572,6 +584,8 @@ async function loadProject(requested = '') {
     }
   } catch {}
   windowContext.slot = freeSlot(windowContext.project)
+  // Alla partenza: i riferimenti provvisori di una sessione precedente non restano (la prima finestra, che non ne ha di altre da rispettare).
+  if (windowContext.first) dropProvisionalReferences()
   initializeProject()
   // Il progetto di un avvio precedente entra nell'elenco anche se è stato aperto prima che l'elenco esistesse.
   if (windowContext.project && !projectsStore.list().some((item) => samePath(item.path, windowContext.project))) projectsStore.touch(windowContext.project)
@@ -597,8 +611,20 @@ function initializeProject() {
 
 // `join`: un progetto nuovo per l'elenco entra nello spazio di lavoro attivo (se non è «Tutti»). Chi apre da fuori lo chiede all'utente prima e passa `join: false`;
 // un agente che apre un progetto non lo fa entrare: diventa un membro temporaneo (vedi mcpRequests.js).
+// I riferimenti approvati in via provvisoria (vedi approveOutsidePath) escono con la chiusura del progetto: si tolgono dall'elenco e dall'indice.
+// Si toglie solo se nessun'altra finestra mostra ancora quel progetto.
+function dropProvisionalReferences() {
+  if (!windowContext.project) return
+  const shared = events.list().some((entry) => entry.context !== windowContext && entry.context.project && samePath(entry.context.project, windowContext.project))
+  if (shared) return
+  try {
+    for (const item of referencesStore.clearProvisional()) knowledge.clear(item.path).catch(() => {})
+  } catch (error) { console.error('Riferimenti provvisori non rimossi:', error.message) }
+}
+
 async function setProject(directory, { join = true } = {}) {
   const known = projectsStore.list().some((item) => samePath(item.path, directory))
+  if (windowContext.project && !samePath(windowContext.project, directory)) dropProvisionalReferences()
   windowContext.project = directory
   windowContext.slot = freeSlot(directory)
   initializeProject()
@@ -659,6 +685,30 @@ async function importFiles({ paths, targetDirectory }) {
   return { copied, skipped }
 }
 
+// File trascinati nell'explorer che non hanno un percorso sul disco (un'immagine presa da una pagina web o da un'altra app): arrivano come dati.
+const DROP_DATA_MAX_BYTES = 100 * 1024 * 1024
+const MIME_EXTENSIONS = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'image/avif': '.avif', 'image/bmp': '.bmp', 'application/pdf': '.pdf', 'text/plain': '.txt', 'text/markdown': '.md' }
+async function importFileData({ files, targetDirectory }) {
+  const directory = resolveInProject(targetDirectory)
+  if (!(await fs.stat(directory)).isDirectory()) throw new Error(t('The destination is not a folder'))
+  const copied = []
+  let total = 0
+  for (const file of Array.isArray(files) ? files : []) {
+    if (typeof file?.data !== 'string') continue
+    const buffer = Buffer.from(file.data, 'base64')
+    total += buffer.length
+    if (total > DROP_DATA_MAX_BYTES) throw new Error(t('Too much to copy at once: copy a smaller folder or fewer files'))
+    // Solo il nome, senza percorso né caratteri vietati; senza estensione si ricava dal tipo del file.
+    let base = path.basename(String(file.name || '').replace(/\\/g, '/')).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim()
+    if (!base || base === '.' || base === '..') base = 'image'
+    if (!path.extname(base)) base += MIME_EXTENSIONS[String(file.mime || '').toLowerCase()] || ''
+    const destination = await uniqueDestination(directory, base)
+    await fs.writeFile(destination, buffer, { flag: 'wx' })
+    copied.push(destination)
+  }
+  return { copied, skipped: [] }
+}
+
 // Dove cercare chi usa ancora un'immagine quando un documento si sposta: tutto il progetto e i documenti collegati (vedi document-images.cjs).
 function imageScanOptions() {
   let extraDocuments = []
@@ -696,6 +746,7 @@ function moveArtifacts(source, destination) {
   try { notesStore.move(source, destination) } catch (error) { console.error('Note non spostate:', error) }
   try { bookmarksStore.move(source, destination) } catch (error) { console.error('Segnalibri non spostati:', error) }
   try { memoryStore.relocate(source, destination) } catch (error) { console.error('Memoria non aggiornata:', error) }
+  try { folderMarks.relocate(source, destination) } catch (error) { console.error('Segni delle cartelle non spostati:', error) }
 }
 
 // Gli originali (DOCX/PDF con lo stesso nome) che l'albero mostra sotto un documento Markdown: lo seguono quando si sposta, si rinomina, si copia o si trascina.
@@ -765,7 +816,8 @@ ipcMain.on('dialog:answer', (_event, id, answer) => {
 // Elimina uno o più elementi (file o cartelle del progetto) con UNA conferma. Un documento Markdown con il suo originale (DOCX/PDF convertito) se ne va
 // insieme all'originale: lasciarlo farebbe riapparire l'originale come file da convertire (e cliccarlo per eliminarlo ricreerebbe il Markdown).
 // Un elemento dentro un'altra cartella eliminata se ne va con quella. Risposta: i percorsi eliminati (per ogni elemento, prima lui, poi i suoi originali), o false se l'utente rinuncia.
-async function deletePaths(targets) {
+// `confirm: false` solo per i file temporanei dell'assistente (`temp~…`, vedi temp-files.cjs): vanno comunque nel cestino, senza la domanda.
+async function deletePaths(targets, { confirm = true } = {}) {
   const given = [...new Set((Array.isArray(targets) ? targets : [targets]).map((item) => resolveInProject(item)))]
   if (!given.length) return false
   if (given.some((item) => samePath(item, windowContext.project))) throw new Error(t('The project folder cannot be deleted from here'))
@@ -791,8 +843,10 @@ async function deletePaths(targets) {
     message = t('Delete {count} items?', { count: info.length })
     detail = [names.join('\n'), t('They will be moved to the trash.') + (withOriginals.length ? ` ${t('The DOCX/PDF originals of the documents are included.')}` : '')].join('\n\n')
   }
-  const confirmed = await confirmInApp({ message, detail, confirmLabel: t('Move to the trash'), danger: true })
-  if (!confirmed) return false
+  if (confirm) {
+    const confirmed = await confirmInApp({ message, detail, confirmLabel: t('Move to the trash'), danger: true })
+    if (!confirmed) return false
+  }
   const deleted = []
   const failures = []
   for (const item of info) {
@@ -811,7 +865,7 @@ async function deletePaths(targets) {
   if (!deleted.length && failures.length) throw new Error(failures[0])
   return deleted
 }
-const deletePath = (target) => deletePaths([target])
+const deletePath = (target, options) => deletePaths([target], options)
 
 // Lingue del correttore: quelle del progetto, se impostate, altrimenti quelle generali (spellcheck.json).
 function spellcheckFilePath() {
@@ -891,12 +945,22 @@ async function listDirectory(directory) {
   }
   const shown = visible.filter((entry) => !originalOf(entry))
   const states = new Map(await Promise.all(shown.filter((entry) => entry.isDirectory()).map(async (entry) => [entry.name, await emptiness(entry.name)])))
+  // I segni delle cartelle: `marks` quelli propri, `excluded` se l'elemento sta dentro (o è) una cartella esclusa. Un file rovinato non deve svuotare l'albero.
+  let marked = []
+  try { marked = folderMarks.list() } catch (error) { console.error('Segni delle cartelle non letti:', error.message) }
+  const excluded = marked.filter((item) => item.marks.includes('excluded')).map((item) => item.path)
+  const marksOf = (name) => {
+    const relative = path.relative(windowContext.project, path.join(resolved, name)).split(path.sep).join('/')
+    const own = marked.find((item) => samePath(path.join(windowContext.project, item.path), path.join(resolved, name)))
+    return { ...(own ? { marks: own.marks } : {}), ...(isExcluded(excluded, relative) ? { excluded: true } : {}) }
+  }
   return shown
     // Una cartella con una `.ow` propria è un sotto-progetto: l'explorer la distingue dalle altre.
     .map((entry) => ({
       name: entry.name,
       path: path.join(directory, entry.name),
       isDirectory: entry.isDirectory(),
+      ...(windowContext.project ? marksOf(entry.name) : {}),
       isProject: entry.isDirectory() && fsSync.existsSync(path.join(resolved, entry.name, projectFile.directoryName)),
       ...(entry.isDirectory() && states.get(entry.name) ? { emptiness: states.get(entry.name) } : {}),
       // Documenti e immagini si aprono come sempre; ogni altro file che non sia di un tipo noto come binario si apre nel lettore testuale (se poi non è testo lo dice).
@@ -942,13 +1006,62 @@ function printableHtml(html) {
   </style></head><body>${html}</body></html>`
 }
 
+// Un indirizzo data: troppo lungo (molte immagini incorporate, o tanti documenti) non si carica (ERR_INVALID_URL): oltre questa soglia la pagina passa da un file temporaneo.
+const MAX_PRINT_DATA_URL = 1500000
 async function loadPrintable(html) {
   const printWindow = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
-  await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(printableHtml(html))}`)
+  const page = printableHtml(withMathMl(html))
+  const address = `data:text/html;charset=utf-8,${encodeURIComponent(page)}`
+  if (address.length <= MAX_PRINT_DATA_URL) await printWindow.loadURL(address)
+  else {
+    const file = path.join(require('node:os').tmpdir(), `openwriter-print-${require('node:crypto').randomUUID()}.html`)
+    await fs.writeFile(file, page, 'utf8')
+    printWindow.once('closed', () => { fs.rm(file, { force: true }).catch(() => {}) })
+    try { await printWindow.loadFile(file) } catch (error) { printWindow.close(); throw error }
+  }
   // Le immagini (anche quelle del progetto, servite da ow-file://) devono essere caricate prima di stampare.
   await printWindow.webContents.executeJavaScript('Promise.all(Array.from(document.images).map((image) => (image.complete ? 1 : new Promise((resolve) => { image.onload = image.onerror = resolve }))))')
   return printWindow
 }
+
+// Le formule per il DOCX: Word non legge KaTeX, quindi ognuna diventa un'immagine PNG, disegnata da una pagina nascosta con gli stili e i caratteri di KaTeX.
+async function renderFormulaImages(formulas) {
+  const katex = require('katex')
+  const win = new BrowserWindow({ show: false, width: 1400, height: 700, backgroundColor: '#ffffff', webPreferences: { sandbox: true, offscreen: true } })
+  const file = path.join(require('node:os').tmpdir(), `openwriter-math-${require('node:crypto').randomUUID()}.html`)
+  try {
+    const stylesheet = require('node:url').pathToFileURL(require.resolve('katex/dist/katex.min.css')).href
+    const items = formulas.map(({ tex, display }, index) => `<div class="f" id="f${index}">${katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: 'ignore', trust: false })}</div>`)
+    await fs.writeFile(file, `<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="${stylesheet}"><style>
+      body { margin: 0; background: #fff; color: #111827; font-size: 16px; }
+      .f { display: none; position: absolute; left: 0; top: 0; padding: 4px 6px; background: #fff; }
+      .f .katex-display { margin: 0; }
+    </style></head><body>${items.join('')}</body></html>`, 'utf8')
+    await win.loadFile(file)
+    await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)')
+    const images = []
+    for (let index = 0; index < formulas.length; index += 1) {
+      const rect = await win.webContents.executeJavaScript(`(() => { document.querySelectorAll('.f').forEach((node) => { node.style.display = node.id === 'f${index}' ? 'block' : 'none' }); const box = document.getElementById('f${index}'); box.style.width = 'max-content'; const r = box.getBoundingClientRect(); return { width: Math.ceil(r.width), height: Math.ceil(r.height) } })()`)
+      if (!rect.width || !rect.height || rect.width > 1400 || rect.height > 700) { images.push(null); continue }
+      // La prima immagine dopo il caricamento (o dopo un cambio di formula) può non essere ancora disegnata: si riprova per poco.
+      let picture = null
+      for (let attempt = 0; attempt < 8 && !picture; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        try { picture = await win.webContents.capturePage({ x: 0, y: 0, width: rect.width, height: rect.height }) } catch { picture = null }
+      }
+      if (!picture) { images.push(null); continue }
+      images.push(picture.isEmpty() ? null : { src: `data:image/png;base64,${picture.toPNG().toString('base64')}`, width: rect.width, height: rect.height })
+    }
+    return images
+  } catch (error) {
+    console.error('Formule non disegnate:', error)
+    return formulas.map(() => null)
+  } finally {
+    win.close()
+    fs.rm(file, { force: true }).catch(() => {})
+  }
+}
+const toDocx = async (html, title) => require('html-to-docx')(`<html><body>${await withMathImages(html, renderFormulaImages)}</body></html>`, null, { title })
 
 async function exportPdf(html, filePath) {
   const printWindow = await loadPrintable(html)
@@ -1087,7 +1200,7 @@ function createWindow(context) {
     webPreferences.contextIsolation = true
     webPreferences.sandbox = true
     if (!BROWSER_PARTITIONS.has(params.partition)) params.partition = BROWSER_PARTITION
-    if (params.src && !/^(https?:|about:blank)/i.test(params.src)) event.preventDefault()
+    if (params.src && !/^(https?:|about:blank)/i.test(params.src) && !PDF_FILE_URL.test(params.src)) event.preventDefault()
   })
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -1134,7 +1247,7 @@ ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs })
   textFiles.writeTextFile(target, String(text ?? ''), { eol: eol === 'crlf' ? 'crlf' : 'lf', bom: Boolean(bom) })
   return target
 })
-ipcMain.handle('document:open-path', async (_event, filePath, { original = false } = {}) => {
+ipcMain.handle('document:open-path', async (_event, filePath, { original = false, convert = false } = {}) => {
   // Un documento collegato al progetto sta fuori dalla sua cartella ma si apre (e si modifica) lì dov'è.
   const target = linksStore.has(filePath) ? path.resolve(filePath) : resolveInProject(filePath)
   const stats = await fs.stat(target).catch(() => null)
@@ -1144,10 +1257,13 @@ ipcMain.handle('document:open-path', async (_event, filePath, { original = false
   // L'originale (DOCX/PDF) sotto un Markdown si apre così com'è, in sola lettura, senza convertirlo.
   if (original) return { ...document, readOnly: true }
   if (document.format === 'markdown') return document
-  // DOCX e PDF del progetto diventano subito un Markdown con lo stesso nome, così l'assistente può lavorarci: se esiste già, si apre quello.
+  // Se il DOCX/PDF ha già un Markdown con lo stesso nome (fatto dall'utente), si apre quello.
   const markdownPath = target.replace(/\.[^.\\/]+$/, '.md')
   if (fsSync.existsSync(markdownPath)) return readDocument(markdownPath)
-  return { ...document, convertTo: markdownPath }
+  // L'utente che apre un DOCX/PDF lo vede com'è, in sola lettura, e non si crea nessun file: la conversione la sceglie lui («Converti in Markdown»).
+  // Chi ci lavora sopra (l'assistente, gli agenti: `convert`) ha bisogno di un Markdown modificabile con lo stesso nome, che si crea subito.
+  if (convert) return { ...document, convertTo: markdownPath }
+  return { ...document, readOnly: true }
 })
 ipcMain.handle('document:reopen', (_event, filePath) => readSessionDocument(filePath))
 // L'insieme dei documenti che questa finestra vuole modificare: → { refused } (quelli che un'altra finestra sta già modificando). Chiamata a ogni cambio delle schede.
@@ -1359,8 +1475,9 @@ ipcMain.handle('ai:chat-stream', async (event, { requestId, messages, tools, rea
 })
 ipcMain.handle('ai:cancel', (_event, requestId) => { aiRequests.get(requestId)?.abort(); return true })
 // Ricerca nei file per l'assistente: vale anche per le cartelle di riferimento (`@sigla/…`), i cui percorsi tornano con il prefisso.
+ipcMain.handle('tools:related', (_event, args = {}) => projectTools.related(args.path, { memories: memoryStore.list() }))
 ipcMain.handle('tools:search-files', async (_event, args = {}) => {
-  const { tools, relative, prefix } = toolsFor(String(args.path || ''))
+  const { tools, relative, prefix } = await toolsFor(String(args.path || ''))
   const result = await tools.search({ ...args, path: relative || '.' })
   if (prefix && result.results) result.results = result.results.map((entry) => ({ ...entry, path: withPrefix(prefix, entry.path) }))
   return formatSearch(result)
@@ -1539,17 +1656,33 @@ async function runKnowledgeSearch(args = {}, { project: asked = null, home = fal
     sources = folder ? [projectSource] : [...(scope === 'others' || !projectSource ? [] : [projectSource]), ...(scope === 'project' ? [] : outside.map(sourceOf))]
   }
   if (!sources.length) throw new Error('There are no other projects or reference folders to search: use scope "project" or leave it out')
+  // Con un'etichetta si cercano solo le cartelle segnate così, e solo nei progetti che ne hanno.
+  const label = searchLabel(args.label)
+  const rootOf = (source) => (source.item ? source.item.path : base)
+  let include = null
+  if (label) {
+    const labelled = new Map(sources.map((source) => [source, labelledFolders(rootOf(source), label)]))
+    sources = sources.filter((source) => labelled.get(source).length)
+    if (!sources.length) return { query, found: { mode: 'and', results: [] }, files: 0, outside, note: `No folder is marked "${label}" where you searched: search without label.` }
+    include = Object.fromEntries(sources.map((source) => [source.key, labelled.get(source)]))
+  }
+  // Le cartelle escluse di ogni progetto cercato; la ricerca della Home è quella globale e le vede.
+  const exclude = home ? {} : Object.fromEntries(sources.map((source) => [source.key, activeExclusions(excludedFolders(rootOf(source)), folder)]))
   const [found, ...stats] = await Promise.all([
-    knowledge.search(sources.map((source) => source.key), query, { folder, limit: Number(args.maxResults) || 10, semantic: semanticAvailable() && args.exact !== true, includeWeak: args.includeWeak === true, exact: args.exact === true }),
+    knowledge.search(sources.map((source) => source.key), query, { include, exclude, folder, limit: Number(args.maxResults) || 10, semantic: semanticAvailable() && args.exact !== true, includeWeak: args.includeWeak === true, exact: args.exact === true }),
     ...sources.map((source) => knowledge.stats(source.key)),
   ])
   const prefixes = new Map(sources.map((source) => [source.key, source.prefix]))
   const bySource = new Map(sources.map((source) => [source.key, source]))
   found.results = found.results.map((entry) => ({ ...entry, source: bySource.get(entry.project), path: withPrefix(prefixes.get(entry.project) ?? '', entry.path), relative: entry.path }))
-  return { query, found, files: stats.reduce((total, item) => total + item.files, 0), outside }
+  // Le decisioni superate (nelle cartelle ADR di ciascun progetto) si segnalano e vanno in fondo, anche nella ricerca della Home.
+  const decisions = new Map(sources.map((source) => [source.key, labelledFolders(rootOf(source), 'adr')]))
+  found.results = markOutdated(found.results, (entry) => ({ root: entry.source && rootOf(entry.source), relative: entry.relative, folders: decisions.get(entry.project) || [] }))
+  return { query, found, files: stats.reduce((total, item) => total + item.files, 0), outside, ...(label && !found.results.length ? { note: nothingLabelled(query, label) } : {}) }
 }
 async function searchKnowledgeTool(args = {}, readTool = 'read_file', context = {}) {
-  const { query, found, files } = await runKnowledgeSearch(args, context)
+  const { query, found, files, note } = await runKnowledgeSearch(args, context)
+  if (note) return note
   return formatKnowledgeResults(query, { ...found, results: found.results.map(({ source: _source, relative: _relative, ...entry }) => entry) }, { files }, readTool)
 }
 // Ricerca della Home: gli stessi passaggi che vedrebbe l'assistente, ma strutturati (con il progetto di ogni passaggio e il file da aprire).
@@ -1581,7 +1714,9 @@ async function searchProjectsForHome(args = {}, { onPartial = null, cancelled = 
   const includeWeak = args.includeWeak === true
   // `workspace`: dove cerca la Home: non indicato = lo spazio di lavoro attivo; 'all' = tutti i progetti; un id = quello spazio (lo sceglie l'utente accanto al campo di ricerca).
   const workspace = typeof args.workspace === 'string' && args.workspace ? args.workspace : undefined
-  const base = await runKnowledgeSearch({ query, maxResults, includeWeak, workspace, exact }, { home: true })
+  // `label`: solo le cartelle segnate con quel tipo (la tendina accanto a quella degli spazi di lavoro).
+  const label = searchLabel(args.label)
+  const base = await runKnowledgeSearch({ query, maxResults, includeWeak, workspace, exact, label }, { home: true })
   const { found, files, outside } = base
   // Le pagine web salvate di un progetto (`@nome-web`) appartengono a quel progetto.
   const ownerOf = (item) => (item.web ? outside.find((other) => other.project && (item.name === `${other.name}-web` || item.name.startsWith(`${other.name}-web-`))) || null : item)
@@ -1598,6 +1733,7 @@ async function searchProjectsForHome(args = {}, { onPartial = null, cancelled = 
       ...(entry.relevance !== undefined ? { relevance: Math.round(entry.relevance * 100) / 100 } : {}),
       ...(entry.z !== undefined ? { z: Math.round(entry.z * 10) / 10 } : {}),
       ...(entry.weak ? { weak: true } : {}),
+      ...(entry.outdated ? { outdated: entry.outdated } : {}),
     }]
   })
   // Le parole scritte dall'utente trovate davvero (tutte, nel testo o nel titolo) sono la risposta più diretta: la loro pertinenza è alta (almeno 0,9) a prescindere dalla vicinanza di significato;
@@ -1617,7 +1753,7 @@ async function searchProjectsForHome(args = {}, { onPartial = null, cancelled = 
     const merged = () => mergeSearches([{ term: query, original: true, results }, ...extra.filter(Boolean)], { limit: maxResults + 10 })
     await Promise.all(terms.map(async (term, index) => {
       try {
-        const { found: termFound } = await runKnowledgeSearch({ query: term, maxResults: 10, includeWeak, workspace }, { home: true })
+        const { found: termFound } = await runKnowledgeSearch({ query: term, maxResults: 10, includeWeak, workspace, label }, { home: true })
         weakCount += termFound.weakCount || 0
         extra[index] = { term, original: false, results: shape(termFound.results, term) }
       } catch { extra[index] = { term, original: false, results: [] } }
@@ -1641,6 +1777,15 @@ ipcMain.handle('projects:search', async (event, args = {}) => {
   } finally {
     if (id) activeSearches.delete(id)
   }
+})
+// I tipi di cartella presenti dove cerca la Home, ognuno con quante cartelle lo hanno. Per il codice (`source`) la Home trova i documenti di quelle cartelle: il codice non è indicizzato.
+ipcMain.handle('projects:search-labels', (_event, args = {}) => {
+  const workspace = typeof args.workspace === 'string' && args.workspace ? args.workspace : undefined
+  const roots = outsideFor(null, { everything: true, workspace }).map((item) => item.path)
+  return Object.fromEntries(LABELS.flatMap((label) => {
+    const folders = new Set(roots.flatMap((root) => labelledFolders(root, label).map((folder) => path.resolve(root, folder))))
+    return folders.size ? [[label, folders.size]] : []
+  }))
 })
 ipcMain.on('projects:search-cancel', (_event, id) => { const state = activeSearches.get(String(id || '')); if (state) state.cancelled = true })
 
@@ -1794,15 +1939,51 @@ function outsideRoot(given) {
     return { name: outside.name, root: outside.path, relative: rest.filter(Boolean).join('/') }
   }
 }
-function toolsFor(given) {
-  const reference = windowContext.project ? outsideRoot(given) : null
-  if (!reference) return { tools: projectTools, relative: given, prefix: '' }
+// Un percorso assoluto fuori dal progetto (per esempio un file che un servizio MCP ha esportato dove ha potuto, non dove l'assistente aveva chiesto):
+// se è dentro un riferimento già collegato si legge come `@sigla/…`; altrimenti l'utente deve approvarlo, in via provvisoria. Approvato, la cartella
+// entra tra i riferimenti (sola lettura, con l'etichetta «provvisorio») e ci resta finché il progetto è aperto, o finché l'utente non la tiene.
+// Risposta: il percorso da usare (`@sigla/…`), oppure quello dato se non c'è nulla da fare.
+const pendingOutside = new Map()
+async function approveOutsidePath(given) {
+  const value = String(given || '').trim()
+  if (!windowContext.project || !value || value.startsWith('@') || !path.isAbsolute(value)) return value
+  const absolute = path.resolve(value)
+  if (isSameOrInside(windowContext.project, absolute) || linksStore.has(value) || linksStore.has(absolute)) return value
+  const covering = outsideFolders().find((item) => isSameOrInside(item.path, absolute))
+  const asReference = (item) => `@${item.name}${isSameOrInside(item.path, absolute) && !samePath(item.path, absolute) ? `/${path.relative(item.path, absolute).split(path.sep).join('/')}` : ''}`
+  if (covering) return asReference(covering)
+  if (!fsSync.existsSync(absolute)) throw new Error(t('File not found: {path}', { path: absolute }))
+  const directory = fsSync.statSync(absolute).isDirectory() ? absolute : path.dirname(absolute)
+  const key = directory.toLowerCase()
+  if (!pendingOutside.has(key)) {
+    pendingOutside.set(key, (async () => {
+      const allowed = await confirmInApp({
+        message: t('Let the assistant read this folder?'),
+        detail: `${directory}\n\n${t('The assistant asked for a path outside the project. If you allow it, the folder is added to the references (read-only) as provisional: it is removed when the project is closed, unless you keep it.')}`,
+        confirmLabel: t('Allow'),
+      })
+      if (!allowed) throw new Error(t('The user did not allow reading {path}. Do not ask again unless the user does.', { path: directory }))
+      const added = referencesStore.add(directory, { provisional: true })
+      startKnowledge()
+      // L'elenco dei riferimenti (nel file explorer) si aggiorna da sé.
+      events.toProject(windowContext.project, 'workspace:changed', [])
+      return added.find((item) => samePath(item.path, directory))
+    })().finally(() => pendingOutside.delete(key)))
+  }
+  const reference = await pendingOutside.get(key)
+  if (!reference) throw new Error(t('This path is not accessible'))
+  return asReference(reference)
+}
+async function toolsFor(given) {
+  const wanted = await approveOutsidePath(given)
+  const reference = windowContext.project ? outsideRoot(wanted) : null
+  if (!reference) return { tools: projectTools, relative: wanted, prefix: '' }
   return { tools: createProjectTools({ getProjectPath: () => reference.root, readDocument: (filePath) => readDocument(filePath) }), relative: reference.relative, prefix: `@${reference.name}` }
 }
 const withPrefix = (prefix, relative) => (prefix ? (relative && relative !== '.' ? `${prefix}/${relative}` : `${prefix}/`) : relative)
 
 ipcMain.handle('tools:list-directory', async (_event, relativePath, options = {}) => {
-  const { tools, relative, prefix } = toolsFor(relativePath)
+  const { tools, relative, prefix } = await toolsFor(relativePath)
   const result = await tools.listDirectory(relative, { sort: options?.sort === 'date' ? 'date' : 'name' })
   if (prefix) result.path = withPrefix(prefix, result.path)
   else {
@@ -1816,14 +1997,14 @@ ipcMain.handle('tools:list-directory', async (_event, relativePath, options = {}
   return result
 })
 ipcMain.handle('tools:read-file', async (_event, { path: relativePath, offset, limit, startLine, endLine } = {}) => {
-  const { tools, relative, prefix } = toolsFor(relativePath)
+  const { tools, relative, prefix } = await toolsFor(relativePath)
   const result = await tools.readFile(relative, { offset, limit, startLine, endLine, absolute: !prefix && linksStore.has(relativePath) })
   if (prefix) result.path = withPrefix(prefix, result.path)
   return result
 })
 ipcMain.handle('ai:capabilities', (_event, model, provider) => aiProviders.getCapabilities(model, provider))
 ipcMain.handle('images:fetch', (_event, url) => images.fetchImage(String(url)))
-ipcMain.handle('images:read-file', async (_event, relativePath) => { const { tools, relative } = toolsFor(relativePath); return images.prepareBuffer(await tools.readImage(relative)) })
+ipcMain.handle('images:read-file', async (_event, relativePath) => { const { tools, relative } = await toolsFor(relativePath); return images.prepareBuffer(await tools.readImage(relative)) })
 // Descrizione di un'immagine del progetto, salvata dall'assistente in .ow/image-descriptions/ (un file .md per immagine) e riletta al posto
 // dell'immagine: evita di riguardarla ogni volta. L'utente può modificarla o cancellarla a mano.
 function imageDescriptionFile(relativePath) {
@@ -1886,7 +2067,7 @@ ipcMain.handle('browser:confirm-agent-access', async (event, { title = '', url =
     cancelId: answers.length - 1,
     title: t('Agent access to your tab'),
     message: action === 'screenshot' ? t('Allow an external agent to take a screenshot of your tab “{title}”?', { title: name }) : t('Allow an external agent to read your tab “{title}”?', { title: name }),
-    detail: `${String(url).slice(0, 500)}\n\n${t('Web isolation is on, so the agents normally work in a separate session. This tab uses your own session: the agent will see what the page shows you, including what you see while signed in.')}\n\n${t('The pages and domains you always allow are remembered: you can remove them in Settings > Tools.')}`,
+    detail: `${String(url).slice(0, 500)}\n\n${t('Web isolation is on, so the agents normally work in a separate session. This tab uses your own session: the agent will see what the page shows you, including what you see while signed in.')}\n\n${t('The pages and domains you always allow are remembered: you can remove them in Settings > Permissions.')}`,
     noLink: true,
     signal: expiry.signal,
   })
@@ -2114,6 +2295,9 @@ ipcMain.handle('bookmarks:update', (_event, { filePath, id, changes }) => bookma
 ipcMain.handle('bookmarks:delete', (_event, { filePath, id }) => bookmarksStore.remove(filePath, id))
 ipcMain.handle('chat:list', () => chatStore.list())
 ipcMain.handle('chat:get', (_event, id) => chatStore.get(id))
+// Stato di sessione della conversazione (`.ow/chat/<id>.state.md`, ADR 0008): lo scrive il compattatore del pannello, l'utente può aprirlo e correggerlo.
+ipcMain.handle('chat:get-state', (_event, id) => chatStore.getState(id))
+ipcMain.handle('chat:set-state', (_event, id, markdown) => chatStore.setState(id, markdown))
 // Ogni modifica a una conversazione (messaggi, coda, titolo) si dice alle altre finestre dello stesso progetto, che la rileggono; chi l'ha fatta no.
 const announceChat = (event, id, kind, extra = {}) => chatRuns.changed({ sender: event.sender, project: windowContext.project, conversationId: String(id || ''), kind, ...extra })
 ipcMain.handle('chat:create', async (event, conversation) => { const saved = await chatStore.create(conversation || {}); announceChat(event, saved?.id, 'content'); return saved })
@@ -2258,6 +2442,8 @@ ipcMain.handle('references:add', async (_event, directory) => {
   return added
 })
 // Ricollega un riferimento (di solito perché la cartella è stata spostata o rinominata): si sceglie la nuova posizione, la sigla non cambia.
+// Tiene un riferimento approvato in via provvisoria: non sparisce più alla chiusura del progetto.
+ipcMain.handle('references:keep', (_event, name) => referencesStore.keep(String(name)))
 ipcMain.handle('references:update', async (_event, name) => {
   const reference = referencesStore.get(String(name))
   if (!reference) throw new Error(t('Reference not found'))
@@ -2312,16 +2498,74 @@ ipcMain.handle('workspace:remove-project', (_event, directory) => {
   return listedProjects()
 })
 // Per l'assistente: sposta nel cestino (con la conferma dell'utente) o sposta/rinomina dentro il progetto.
-ipcMain.handle('memory:list', () => memoryStore.list())
-ipcMain.handle('memory:add', (_event, entry) => memoryStore.add(entry))
-ipcMain.handle('memory:update', (_event, { id, changes } = {}) => memoryStore.update(id, changes))
-ipcMain.handle('memory:delete', (_event, id) => memoryStore.remove(id))
+ipcMain.handle('folders:set-mark', (_event, { folder, mark, on } = {}) => folderMarks.set(folder, mark, on === true))
+ipcMain.handle('folders:mark', (_event, args) => markFolder(folderMarks, args))
+ipcMain.handle('folders:root-marks', () => (windowContext.project ? folderMarks.list().find((item) => item.path === '')?.marks || [] : []))
+ipcMain.handle('folders:describe', () => (windowContext.project ? describeMarks(folderMarks.list()) : ''))
+// La memoria del progetto e quella globale, viste come una (global-memory.cjs).
+const combinedMemory = createCombinedMemory({ project: memoryStore, dataDirectory: () => app.getPath('userData'), workspaces: workspacesStore })
+ipcMain.handle('memory:list', () => combinedMemory.list())
+ipcMain.handle('memory:add', (_event, entry) => combinedMemory.add(entry))
+ipcMain.handle('memory:propose', (_event, proposal) => combinedMemory.propose(proposal))
+ipcMain.handle('memory:update', (_event, { id, changes } = {}) => combinedMemory.update(id, changes))
+ipcMain.handle('memory:delete', (_event, id) => combinedMemory.remove(id))
 ipcMain.handle('tools:delete-path', async (_event, relativePath) => {
   const { target, relative } = projectTools.resolvePath(relativePath)
   if (!relative) throw new Error(t('The project folder cannot be deleted from here'))
   if (!fsSync.existsSync(target)) throw new Error(t('This path is not accessible'))
-  const deleted = await deletePath(target)
-  return { deleted: Boolean(deleted), also: deleted ? deleted.slice(1) : [], absolute: target, path: relative }
+  // Un file marcato `temp~…` è un file di passaggio dell'assistente: lo toglie senza chiedere (nel cestino, quindi si recupera). Cartelle e tutto il resto: sempre la conferma.
+  const temporary = isTempFile(target) && fsSync.statSync(target).isFile() && !originalsOf(target).length
+  const deleted = await deletePath(target, { confirm: !temporary })
+  return { deleted: Boolean(deleted), also: deleted ? deleted.slice(1) : [], absolute: target, path: relative, temporary }
+})
+// Copia dentro il progetto un file (o una cartella) che sta altrove: un riferimento (`@sigla/…`), un percorso assoluto approvato dall'utente (vedi approveOutsidePath)
+// o un altro punto del progetto. L'originale non si tocca e la destinazione non si sovrascrive mai: è così che l'assistente porta nel progetto ciò che un servizio MCP
+// ha esportato fuori (le cartelle di riferimento restano in sola lettura). Tetti: 500 file e 200 MB per chiamata, niente collegamenti simbolici, mai `.ow`.
+const COPY_MAX_FILES = 500
+const COPY_MAX_BYTES = 200 * 1024 * 1024
+ipcMain.handle('tools:copy-path', async (_event, { from, to } = {}) => {
+  const wanted = await approveOutsidePath(from)
+  let sourcePath
+  if (String(wanted).startsWith('@')) {
+    const reference = outsideRoot(wanted)
+    sourcePath = path.resolve(reference.root, reference.relative || '.')
+    if (!isSameOrInside(reference.root, sourcePath)) throw new Error(t('Path is outside the project'))
+  } else {
+    sourcePath = projectTools.resolvePath(wanted).target
+  }
+  const destination = projectTools.resolvePath(to)
+  if (!destination.relative) throw new Error(t('Invalid name'))
+  if (!fsSync.existsSync(sourcePath)) throw new Error(t('This path is not accessible'))
+  if (fsSync.existsSync(destination.target)) throw new Error(t('An item with this name already exists'))
+  if (isSameOrInside(sourcePath, destination.target)) throw new Error(t('Invalid name'))
+  const files = []
+  let bytes = 0
+  const collect = async (item) => {
+    const info = await fs.lstat(item)
+    if (info.isSymbolicLink()) return
+    if (info.isDirectory()) {
+      for (const name of await fs.readdir(item)) { if (name !== '.ow') await collect(path.join(item, name)) }
+      return
+    }
+    if (!info.isFile()) return
+    files.push(item)
+    bytes += info.size
+    if (files.length > COPY_MAX_FILES || bytes > COPY_MAX_BYTES) throw new Error(t('Too much to copy at once: copy a smaller folder or fewer files'))
+  }
+  await collect(sourcePath)
+  if (!files.length) throw new Error(t('There is nothing to copy'))
+  const single = (await fs.lstat(sourcePath)).isFile()
+  if (single) {
+    await fs.mkdir(path.dirname(destination.target), { recursive: true })
+    await fs.copyFile(sourcePath, destination.target, fsSync.constants.COPYFILE_EXCL)
+  } else {
+    for (const file of files) {
+      const target = path.join(destination.target, path.relative(sourcePath, file))
+      await fs.mkdir(path.dirname(target), { recursive: true })
+      await fs.copyFile(file, target, fsSync.constants.COPYFILE_EXCL)
+    }
+  }
+  return { from: sourcePath, to: destination.target, path: destination.relative, files: files.length }
 })
 ipcMain.handle('tools:move-path', async (_event, { from, to } = {}) => {
   const source = projectTools.resolvePath(from)
@@ -2335,6 +2579,25 @@ ipcMain.handle('tools:move-path', async (_event, { from, to } = {}) => {
   moveArtifacts(source.target, destination.target)
   applyImageMove(imagePlan)
   return { from: source.target, to: destination.target, path: destination.relative }
+})
+// Più documenti Markdown del progetto in un solo PDF o DOCX (strumento dell'assistente): il file nuovo sta nel progetto e non ne sovrascrive uno esistente.
+const documentExporter = createDocumentExporter({
+  resolvePath: (relativePath) => projectTools.resolvePath(relativePath),
+  renderPdf: (html, filePath) => exportPdf(html, filePath),
+  renderDocx: (html, title) => toDocx(html, title),
+})
+ipcMain.handle('tools:export-documents', (_event, request = {}) => documentExporter.exportDocuments({ ...request, tocTitle: t('Contents') }))
+// Dalla finestra «Esporta più documenti»: l'utente ha scelto i file e il loro ordine; il file nuovo lo sceglie con la finestra di salvataggio del sistema (che chiede conferma se esiste già).
+ipcMain.handle('document:export-documents', async (_event, { files, format, title, toc, pageBreaks } = {}) => {
+  const extension = format === 'docx' ? '.docx' : '.pdf'
+  const targetPath = await chooseSavePath({
+    defaultPath: startingPath(`${exportName(title || t('Documents'))}${extension}`, windowContext.project ? path.join(windowContext.project, 'x.md') : null),
+    filters: [format === 'docx' ? { name: 'Word', extensions: ['docx'] } : { name: 'PDF', extensions: ['pdf'] }],
+  })
+  if (!targetPath) return null
+  const output = new RegExp(`\\${extension}$`, 'i').test(targetPath) ? targetPath : `${targetPath}${extension}`
+  const result = await documentExporter.exportDocuments({ files, absoluteOutput: output, title, toc: toc === true, pageBreaks: pageBreaks !== false, tocTitle: t('Contents') })
+  return { path: result.absolute, files: result.files.length, missingImages: result.missingImages.length }
 })
 ipcMain.handle('tools:create-directory', (_event, relativePath) => projectTools.createDirectory(relativePath))
 ipcMain.handle('tools:create-file', (_event, { path: relativePath, content } = {}) => projectTools.createFile(relativePath, content))
@@ -2379,6 +2642,7 @@ ipcMain.handle('images:import', async (_event, { documentPath, sourcePath, data,
   return target
 })
 ipcMain.handle('workspace:import-files', (_event, request) => importFiles(request || {}))
+ipcMain.handle('workspace:import-file-data', (_event, request) => importFileData(request || {}))
 ipcMain.handle('edit:action', (event, action) => {
   const contents = event.sender
   if (action === 'cut') contents.cut()
@@ -2529,7 +2793,7 @@ ipcMain.handle('workspace:reveal-path', (_event, target) => { shell.showItemInFo
 ipcMain.handle('workspace:list-directory', (_event, directory) => listDirectory(directory))
 // Tutti i documenti Markdown del progetto (percorsi assoluti), per proporli mentre si scrive un collegamento.
 const MAX_LINKABLE_DOCUMENTS = 5000
-ipcMain.handle('workspace:list-documents', async () => {
+const listProjectDocuments = async (extensions = ['.md', '.markdown', '.mdown']) => {
   if (!windowContext.project) return []
   const found = []
   const walk = async (directory) => {
@@ -2541,13 +2805,21 @@ ipcMain.handle('workspace:list-documents', async () => {
       const full = path.join(directory, entry.name)
       if (entry.isDirectory()) {
         if (!hiddenDirectories.has(entry.name)) await walk(full)
-      } else if (['.md', '.markdown', '.mdown'].includes(path.extname(entry.name).toLowerCase())) {
+      } else if (extensions.includes(path.extname(entry.name).toLowerCase())) {
         found.push(full)
       }
     }
   }
   await walk(windowContext.project)
   return found
+}
+ipcMain.handle('workspace:list-documents', () => listProjectDocuments())
+// I documenti che si possono unire in un'esportazione (percorsi relativi al progetto, ordinati), per la finestra «Esporta più documenti».
+ipcMain.handle('document:export-candidates', async () => {
+  const project = windowContext.project
+  if (!project) return { project: null, files: [] }
+  const files = (await listProjectDocuments(['.md', '.markdown', '.mdown', '.txt'])).map((file) => path.relative(project, file).split(path.sep).join('/'))
+  return { project, files: files.sort((left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' })) }
 })
 // Le immagini incorporate nel testo (data:, per esempio quelle di un PDF o di un DOCX aperto) diventano file nella cartella images/ accanto al documento:
 // il Markdown resta leggibile e le immagini seguono il documento. Il nome deriva dal contenuto, quindi salvare più volte non crea doppioni.
@@ -2577,7 +2849,10 @@ async function externalizeImages(markdown, markdownPath) {
   })
 }
 
-ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, saveAs, defaultName }) => {
+// `returnContent`: risponde { path, content } (il testo com'è finito nel file, con le immagini già esterne) invece del solo percorso: serve a chi tiene la base per fondere le modifiche esterne.
+// `expectedContent`: il contenuto che l'app crede sia sul disco (la base della fusione). Se il file è diverso (e diverso anche da ciò che si sta scrivendo) un altro programma
+// lo ha cambiato dopo l'ultima lettura: non si scrive nulla e si risponde { conflict: true, content } con il testo che c'è sul disco, perché chi chiama lo fonda con l'editor.
+ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, saveAs, defaultName, returnContent, expectedContent }) => {
   const targetPath = await chooseSavePath({
     filePath,
     saveAs,
@@ -2588,7 +2863,14 @@ ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, sav
   if (!targetPath) return null
   const markdownPath = /\.(md|markdown|mdown)$/i.test(targetPath) ? targetPath : `${targetPath}.md`
   markdown = await externalizeImages(markdown, markdownPath)
-  await fs.writeFile(markdownPath, markdown, 'utf8')
+  if (!saveAs) {
+    const onDisk = diskConflict(markdownPath, expectedContent, markdown)
+    if (onDisk !== null) return { conflict: true, content: onDisk }
+  }
+  // Prima di sovrascrivere, un file diverso da quello scritto per ultimo (modificato fuori dall'app) passa nella cronologia; la scrittura è atomica (vedi document-write.cjs).
+  writeDocument(markdownPath, markdown, {
+    keepPrevious: projectFile.autoVersionsEnabled(markdownPath) ? (previous) => projectFile.addVersion(markdownPath, previous, { auto: true }) : null,
+  })
   // La cronologia non deve mai far fallire il salvataggio.
   try {
     if (projectFile.autoVersionsEnabled(markdownPath)) projectFile.addVersion(markdownPath, markdown, { auto: true })
@@ -2597,7 +2879,7 @@ ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, sav
   }
   // Le altre finestre che hanno aperto questo documento lo rileggono (anche se sta fuori dal progetto, dove nessuno controlla la cartella).
   events.toOthers(event.sender, 'document:saved', { path: markdownPath })
-  return markdownPath
+  return returnContent ? { path: markdownPath, content: markdown } : markdownPath
 })
 // Nome proposto per un'esportazione: il titolo del documento (senza estensione né caratteri non ammessi), o "Nuovo documento".
 const exportName = (name) => String(name || '').replace(/\.[^.]*$/, '').replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim() || t('New document')
@@ -2609,8 +2891,7 @@ ipcMain.handle('document:export-docx', async (_event, { html, documentPath, name
   if (!targetPath) return null
   const docxPath = /\.docx$/i.test(targetPath) ? targetPath : `${targetPath}.docx`
   // Caricato solo all'esportazione: html-to-docx dipende da un modulo che emette l'avviso di deprecazione di punycode.
-  const htmlToDocx = require('html-to-docx')
-  const document = await htmlToDocx(`<html><body>${html}</body></html>`, null, { title: t('New document') })
+  const document = await toDocx(html, t('New document'))
   await fs.writeFile(docxPath, document)
   return docxPath
 })
@@ -2650,6 +2931,17 @@ ipcMain.handle('document:extract-markdown-images', async (event, { source, direc
   await fs.writeFile(markdownPath, result.markdown, 'utf8')
   return { path: markdownPath, count: result.count, bytes: result.bytes }
 })
+// Una formula selezionata come file SVG (tracciati, senza caratteri esterni). `source`: la formula com'è nel documento, con i `$`.
+ipcMain.handle('document:export-formula-svg', async (_event, { source, display, documentPath } = {}) => {
+  const tex = display ? blockBody(String(source || '')) : inlineBody(String(source || '').trim())
+  // La formula si disegna prima di chiedere dove salvarla: se è sbagliata, l'errore arriva subito.
+  const svg = require('./math-svg.cjs').formulaToSvg(tex, { display: Boolean(display) })
+  const targetPath = await chooseSavePath({ defaultPath: startingPath(`${t('Formula')}.svg`, documentPath), filters: [{ name: 'SVG', extensions: ['svg'] }] })
+  if (!targetPath) return null
+  const svgPath = /\.svg$/i.test(targetPath) ? targetPath : `${targetPath}.svg`
+  await fs.writeFile(svgPath, svg, 'utf8')
+  return svgPath
+})
 ipcMain.handle('document:print', (_event, { html }) => printDocument(String(html || '')))
 ipcMain.handle('document:export-pdf', async (_event, { html, documentPath, name }) => {
   const targetPath = await chooseSavePath({
@@ -2679,35 +2971,38 @@ function mcp() {
   }
   const store = createMcpServersStore({ directory: app.getPath('userData'), secrets, getChain })
   const client = createMcpClient({ log: (message) => aiProviders.log?.(message) })
-  // Prima di una chiamata che può scrivere si chiede all'utente, mostrando il servizio, lo strumento e gli argomenti per intero (per i servizi "a passaggio",
-  // come quello che esegue qualunque funzione del sito, sono gli argomenti a dire che cosa succede).
-  const confirm = async ({ server, tool, args, readOnly, alwaysAsk }) => {
+  // Il permesso di usare un servizio, con lo strumento e gli argomenti di questa chiamata (per i servizi «a passaggio», che eseguono qualunque funzione del sito,
+  // sono gli argomenti a dire che cosa succede). «Annulla» è il tasto di Esc: chiudere la finestra non deve spegnere il servizio.
+  const confirm = async ({ server, tool, args, everyTime }) => {
     let detail = ''
     try { detail = JSON.stringify(args ?? {}, null, 2) } catch { detail = String(args) }
-    if (detail.length > 1500) detail = `${detail.slice(0, 1500)}
-…`
-    const reason = alwaysAsk ? t('You set this service to ask every time.') : readOnly ? '' : t('The service does not declare this tool as read-only.')
+    if (detail.length > 600) detail = `${detail.slice(0, 600)}\n…`
+    const choices = [['once', t('Only this time')], ...(everyTime ? [] : [['session', t('This session')], ['always', t('Always')]]), ['never', t('Never')], [false, t('Cancel')]]
     const { response } = await dialog.showMessageBox(currentWindow(), {
       type: 'question',
-      buttons: [t('Allow'), t("Don't allow")],
-      defaultId: 1,
-      cancelId: 1,
+      buttons: choices.map(([, label]) => label),
+      defaultId: choices.length - 1,
+      cancelId: choices.length - 1,
       title: t('Service call'),
-      message: t('Allow the assistant to use “{tool}” of “{server}”?', { tool, server }),
-      detail: `${reason ? `${reason}
-
-` : ''}${t('Arguments')}:
-${detail}`,
+      message: t('Allow the assistant to use “{server}”?', { server }),
+      detail: `${tool}\n${detail}`,
       noLink: true,
     })
-    return response === 0
+    return choices[response]?.[0] ?? false
   }
   mcpParts = { store, client, service: createMcpService({ store, client, confirm, oauth: mcpOauth, openExternal: (url) => (/^https:\/\//.test(url) ? shell.openExternal(url) : false), log: (message) => aiProviders.log?.(message) }) }
   return mcpParts
 }
 const mcpProject = (directory) => (directory ? path.resolve(String(directory)) : windowContext.project)
 const mcpKeys = (id) => [`g:${id}`, `p:${id}`]
-ipcMain.handle('mcp:list', (_event, { directory } = {}) => mcp().store.list(mcpProject(directory)))
+// Ogni server porta anche il prefisso con cui l'assistente ne vede gli strumenti («prefisso__strumento»).
+ipcMain.handle('mcp:list', (_event, { directory } = {}) => {
+  const data = mcp().store.list(mcpProject(directory))
+  const withSlug = (server) => ({ ...server, slug: slugOf(server.name) })
+  return { ...data, global: data.global.map(withSlug), project: data.project.map(withSlug) }
+})
+// Controlla se i server rispondono (e ne rilegge gli strumenti): la schermata si aggiorna a ogni esito.
+ipcMain.handle('mcp:check-server', (_event, { directory = null, id } = {}) => mcp().service.check(directory ? mcpProject(directory) : windowContext.project, id))
 ipcMain.handle('mcp:save-server', async (_event, { directory = null, server, credentials } = {}) => {
   const { store, service } = mcp()
   const saved = store.save({ project: directory ? mcpProject(directory) : null, server, credentials })
@@ -2721,6 +3016,7 @@ ipcMain.handle('mcp:remove-server', async (_event, { directory = null, id } = {}
   await Promise.all(mcpKeys(id).map((key) => service.forget(key)))
   return removed
 })
+ipcMain.handle('mcp:set-project-tools', (_event, { directory, id, names } = {}) => mcp().store.setProjectTools(mcpProject(directory), id, names))
 ipcMain.handle('mcp:set-use', (_event, { directory, ids } = {}) => mcp().store.setUse(mcpProject(directory), ids))
 // La conferma arriva dall'utente che ha visto comando o indirizzo per intero (la schermata lo mostra), mai da un'azione dell'assistente.
 ipcMain.handle('mcp:trust-server', (_event, { directory, id } = {}) => mcp().store.trust(mcpProject(directory), id))
@@ -2730,10 +3026,21 @@ ipcMain.handle('mcp:test-server', (_event, { directory = null, id } = {}) => mcp
 ipcMain.handle('mcp:sign-in', (_event, { directory = null, id } = {}) => mcp().service.signIn(directory ? mcpProject(directory) : windowContext.project, id))
 ipcMain.handle('mcp:sign-out', (_event, { directory = null, id } = {}) => mcp().service.signOut(directory ? mcpProject(directory) : windowContext.project, id))
 ipcMain.handle('mcp:tools', async () => (windowContext.project ? mcp().service.tools(windowContext.project) : { tools: [], problems: [] }))
-ipcMain.handle('mcp:call-tool', (_event, { name, args } = {}) => {
+// Canali di notifica per il debug (impostazioni > Strumenti): di default nessun toast per le chiamate ai servizi.
+const noticeChannelOn = (key) => { try { return aiProviders.getSettings().noticeChannels?.[key] === true } catch { return false } }
+const brief = (value, size) => { try { return JSON.stringify(value ?? {}).slice(0, size) } catch { return '' } }
+ipcMain.handle('mcp:call-tool', async (_event, { name, args, autoApprove, session } = {}) => {
   if (!windowContext.project) throw new Error('No project open')
-  return mcp().service.call(windowContext.project, String(name), args)
+  if (noticeChannelOn('mcpCalls')) events.broadcast('app:notice', { level: 'info', message: `MCP: ${String(name).slice(0, 120)}`, detail: brief(args, 600) })
+  try {
+    return await mcp().service.call(windowContext.project, String(name), args, { autoApprove: autoApprove === true, session: String(session || '') })
+  } catch (error) {
+    if (noticeChannelOn('mcpErrors')) events.broadcast('app:notice', { level: 'warning', message: `MCP ${String(name).slice(0, 80)}: ${String(error?.message || error).slice(0, 220)}`, detail: brief(args, 600) })
+    throw error
+  }
 })
+// Il permesso di un servizio in un progetto, dalle sue impostazioni: chiedi al primo uso, sempre, mai.
+ipcMain.handle('mcp:set-permission', (_event, { directory = null, id, value } = {}) => mcp().service.setPermission(directory ? mcpProject(directory) : windowContext.project, id, String(value)))
 app.on('before-quit', () => { if (mcpParts) mcpParts.service.closeAll().catch(() => {}) })
 ipcMain.handle('ai:get-settings', () => aiProviders.getSettings())
 // Le impostazioni in vigore nel progetto aperto: le generali con sopra il modello scelto dal progetto.
@@ -2841,7 +3148,7 @@ app.on('web-contents-created', (_event, contents) => {
     if (/^https?:/i.test(url)) events.toHostOf(contents, 'browser:open-tab', { contentsId: contents.id, url, background: disposition === 'background-tab' })
     return { action: 'deny' }
   })
-  contents.on('will-navigate', (event, url) => { if (!/^(https?:|about:blank)/i.test(url)) event.preventDefault() })
+  contents.on('will-navigate', (event, url) => { if (!/^(https?:|about:blank)/i.test(url) && !PDF_FILE_URL.test(url)) event.preventDefault() })
   watchPasswordForms(contents)
   // Un clic (o la rotella) dentro la pagina non arriva alla finestra dell'app: la si avvisa, così i menu aperti si chiudono come con un clic altrove.
   contents.on('input-event', (_event, input) => {
@@ -3079,11 +3386,13 @@ ipcMain.handle('workspace:watch', () => {
       const parts = name ? String(name).split(/[\\/]/) : []
       // Note e segnalibri scritti da altri programmi (per esempio l'agente tramite il server MCP): l'interfaccia li rilegge.
       const owner = parts.indexOf('.ow')
-      if (owner !== -1 && (parts[owner + 1] === 'notes' || parts[owner + 1] === 'bookmarks')) {
+      if (owner !== -1 && (parts[owner + 1] === 'notes' || parts[owner + 1] === 'bookmarks' || parts[owner + 1] === 'memory.json')) {
         clearTimeout(context.annotationsWatchTimer)
         context.annotationsWatchTimer = setTimeout(() => events.toProject(watched, 'workspace:annotations-changed'), 300)
         return
       }
+      // I segni delle cartelle scritti da un agente (server MCP): l'albero si rilegge; nessun documento è cambiato.
+      if (owner !== -1 && parts[owner + 1] === 'folders.json') { events.toProject(watched, 'workspace:changed', []); return }
       if (parts.some((part) => CLIPBOARD_IGNORED.has(part))) return
       // Senza nome del file il sistema non dice cosa è cambiato: riscansione completa. Altrimenti si aggiorna solo quel percorso.
       if (context.knowledgeOn) knowledge.changed(watched, name ? [parts.join('/')] : null)
@@ -3137,8 +3446,15 @@ ipcMain.on('mcp:response', (_event, id, payload) => mcpBridge.answer(id, payload
 const mcpHttp = createMcpHttp({ directory: app.getPath('userData'), serverPath: path.join(__dirname, 'mcp-server.cjs'), packaged: app.isPackaged, execPath: process.execPath })
 const startMcpHttp = (options = {}) => mcpHttp.start({ readOnly: loadPreferences()['openwriter.mcpHttpReadOnly'] === 'on', ...options })
 ipcMain.handle('mcp:http-status', () => mcpHttp.status())
-ipcMain.handle('mcp:http-set', async (_event, { enabled, renewToken } = {}) => {
+ipcMain.handle('mcp:http-set', async (_event, { enabled, renewToken, port } = {}) => {
   const preferencesNow = loadPreferences()
+  // Porta scelta dall'utente: si salva (lancia se non è ammessa o è occupata); se il server era acceso, riparte sulla nuova.
+  if (port !== undefined && port !== null) {
+    const wasRunning = mcpHttp.status().running
+    await mcpHttp.setPort(port)
+    if (!wasRunning && enabled !== true) return mcpHttp.status()
+    if (wasRunning && enabled === undefined) return startMcpHttp()
+  }
   if (enabled === false) { mcpHttp.stop(); preferencesNow['openwriter.mcpHttp'] = 'off'; flushPreferences(); return mcpHttp.status() }
   preferencesNow['openwriter.mcpHttp'] = 'on'
   flushPreferences()
@@ -3266,6 +3582,13 @@ app.on('open-file', (event, filePath) => {
 })
 
 app.whenReady().then(async () => {
+  // La memoria globale scritta da un agente (server MCP) compare subito in tutte le finestre.
+  try {
+    const directory = path.join(globalMemoryDirectory(app.getPath('userData')), '.ow')
+    fsSync.mkdirSync(directory, { recursive: true })
+    let timer = null
+    fsSync.watch(directory, () => { clearTimeout(timer); timer = setTimeout(() => events.broadcast('workspace:annotations-changed'), 300) }).on('error', () => {})
+  } catch { /* senza sorveglianza il pannello si aggiorna riaprendolo */ }
   protocol.handle('ow-file', (request) => {
     const file = path.normalize(decodeURIComponent(new URL(request.url).pathname.slice(1)))
     if (!IMAGE_EXTENSIONS.includes(path.extname(file).toLowerCase())) return new Response('Forbidden', { status: 403 })
