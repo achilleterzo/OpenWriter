@@ -255,6 +255,8 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
     - [bookmarkLinks.js.md](reference/src/lib/bookmarkLinks.js.md) ([bookmarkLinks.js](../src/lib/bookmarkLinks.js)) — Links to bookmarks and headings
     - [chatAttachments.js.md](reference/src/lib/chatAttachments.js.md) ([chatAttachments.js](../src/lib/chatAttachments.js)) — Chat attachments and token usage
     - [documentStats.js.md](reference/src/lib/documentStats.js.md) ([documentStats.js](../src/lib/documentStats.js)) — Word, sentence and reading-time statistics of a document
+    - [documentSchema.js.md](reference/src/lib/documentSchema.js.md) ([documentSchema.js](../src/lib/documentSchema.js)) — The extensions that read a document from Markdown and write it back
+    - [safeWriteExtensions.js.md](reference/src/lib/safeWriteExtensions.js.md) ([safeWriteExtensions.js](../src/lib/safeWriteExtensions.js)) — Corrections where saving lost or changed text
     - [editorInsert.js.md](reference/src/lib/editorInsert.js.md) ([editorInsert.js](../src/lib/editorInsert.js)) — Markdown inserted into the editor in place of a range
     - [embeddedImages.js.md](reference/src/lib/embeddedImages.js.md) ([embeddedImages.js](../src/lib/embeddedImages.js)) — Embedded base64 images collapsed for display
     - [exportHtml.js.md](reference/src/lib/exportHtml.js.md) ([exportHtml.js](../src/lib/exportHtml.js)) — HTML for PDF, print and DOCX: real anchors and heading ids

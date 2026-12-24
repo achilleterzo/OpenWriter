@@ -1,31 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { EditorContent, useEditor } from '@tiptap/react'
-import { Markdown } from '@tiptap/markdown'
-import Code from '@tiptap/extension-code'
-import { AlignedBlocks, AlignedHeading, AlignedParagraph, TextAlign } from '../lib/textAlignExtension.js'
-import StarterKit from '@tiptap/starter-kit'
+import { documentExtensions } from '../lib/documentSchema.js'
 import DocumentToolbar from './DocumentToolbar.jsx'
 import FindBar from './FindBar.jsx'
 import { Annotations } from '../lib/annotationExtension.js'
 import { Bookmarks } from '../lib/bookmarkExtension.js'
 import { Search } from '../lib/searchExtension.js'
 import { KeepSelection } from '../lib/keepSelectionExtension.js'
-import { DocumentImage } from '../lib/imageExtension.js'
-import { markdownTarget } from '../lib/markdownSyntax.js'
-import { MathBlock, MathInline } from '../lib/mathExtensions.js'
-import { AlertBlockquote } from '../lib/alertExtension.js'
-import { MarkdownItalic, SafeMarks } from '../lib/markExtensions.js'
 import { SmartDashes } from '../lib/smartDashesExtension.js'
 import { PendingChanges, acceptAll, getPending, pendingKey, rejectAll, restorePending } from '../lib/pendingChangesExtension.js'
 import { useEditorState } from '@tiptap/react'
-import Link from '@tiptap/extension-link'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
-import { FrontMatter, HtmlAnchor, HtmlBlock, HtmlInline } from '../lib/rawMarkdownExtensions.js'
-import { FootnoteDefinition, FootnoteRef } from '../lib/footnoteExtensions.js'
-import { MarkdownListItem } from '../lib/listItemExtension.js'
-import { mergeAttributes } from '@tiptap/core'
 import SelectionToolbar from './SelectionToolbar.jsx'
 import ImageViewer from './ImageViewer.jsx'
 import ChangeMarkers from './ChangeMarkers.jsx'
@@ -44,24 +29,6 @@ const toBase64 = (file) => new Promise((resolve, reject) => {
 })
 
 // Ogni scheda monta il proprio editor: così cronologia di annullamento e scroll restano per documento.
-// Il collegamento mostra dove punta (tooltip) e si apre con Ctrl+clic: il clic semplice resta per posizionare il cursore e modificare il testo.
-const DocumentLink = Link.configure({ openOnClick: false }).extend({
-  renderHTML({ HTMLAttributes }) {
-    return ['a', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, { title: t('{target} — Ctrl+click to open', { target: HTMLAttributes.href }) }), 0]
-  },
-  renderMarkdown(node, helpers) {
-    const href = node.attrs?.href ?? ''
-    const text = helpers.renderChildren(node)
-    return `[${text}](${markdownTarget(href, node.attrs?.title ?? '')})`
-  },
-  // Un link che racchiude solo un'immagine diventa un'immagine con il suo link (vedi imageExtension.js).
-  parseMarkdown(token, helpers) {
-    const only = token.tokens?.length === 1 && token.tokens[0].type === 'image' ? token.tokens[0] : null
-    if (only) return helpers.createNode('image', { src: only.href, title: only.title, alt: only.text, href: token.href, linkTitle: token.title || null })
-    return helpers.applyMark('link', helpers.parseInline(token.tokens || []), { href: token.href, title: token.title || null })
-  },
-})
-
 function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onExtractImages, findRequest, onReady, onDirty, onClean, onInteract, onCheckAi, onPendingRestored, onPendingChange, onNoteSelect, onBookmarkSelect, onStatus, onOpenLink, onSave, onDiscuss }) {
   // Vista sorgente: il Markdown grezzo del documento in un campo di testo. È solo un modo di lavorare o copiare il testo:
   // note, assistente e ricerca restano sull'editor visuale, che si aggiorna man mano che si scrive.
@@ -144,35 +111,10 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
       },
     },
     extensions: [
-      DocumentImage.configure({ allowBase64: true, resolveSource: (src) => displaySource(src, context.current.documentPath) }),
-      StarterKit.configure({ heading: false, code: false, link: false, listItem: false, blockquote: false, paragraph: false, italic: false }),
-      MarkdownItalic,
-      AlignedParagraph,
-      TextAlign,
-      AlignedBlocks,
-      AlertBlockquote,
-      MarkdownListItem,
-      DocumentLink,
-      // Un link può racchiudere codice in linea ([`file.md`](url)): nello schema predefinito il codice esclude ogni altro marchio e il Markdown non sarebbe valido.
-      Code.extend({ excludes: 'bold italic strike' }),
-      AlignedHeading.configure({ levels: [1, 2, 3, 4, 5, 6, 7] }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      // Tabelle GFM: senza queste estensioni le righe con "|" sparivano all'apertura (e quindi anche dal file al salvataggio).
-      Table.configure({ resizable: false }),
-      TableRow,
-      TableHeader,
-      TableCell,
-      FrontMatter,
-      HtmlBlock,
-      HtmlAnchor,
-      HtmlInline,
-      FootnoteRef,
-      MathInline,
-      MathBlock,
-      FootnoteDefinition,
-      Markdown,
-      SafeMarks,
+      ...documentExtensions({
+        resolveSource: (src) => displaySource(src, context.current.documentPath),
+        linkTitle: (href) => t('{target} — Ctrl+click to open', { target: href }),
+      }),
       SmartDashes,
       Annotations.configure({ onSelect: (id) => onNoteSelect?.(id) }),
       Bookmarks.configure({ onSelect: (id) => onBookmarkSelect?.(id) }),

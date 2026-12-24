@@ -10,6 +10,8 @@ Non-React helpers used by the editor and the assistant.
 - [bookmarkExtension.js](bookmarkExtension.js.md) — Bookmarks drawn in the text as decorations
 - [bookmarkLinks.js](bookmarkLinks.js.md) — Links to bookmarks and headings (`file.md#name`)
 - [chatAttachments.js](chatAttachments.js.md) — Chat attachments (images, PDF) and token usage formatting
+- [documentSchema.js](documentSchema.js.md) — The extensions that read a document from Markdown and write it back
+- [safeWriteExtensions.js](safeWriteExtensions.js.md) — Corrections where saving lost or changed text
 - [documentStats.js](documentStats.js.md) — Word, sentence and reading-time statistics of a document
 - [editorInsert.js](editorInsert.js.md) — Inserts a Markdown text into the editor in place of a range, keeping formatting
 - [embeddedImages.js](embeddedImages.js.md) — Embedded base64 images collapsed for display and for the assistant

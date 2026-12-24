@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/core'
 import Heading from '@tiptap/extension-heading'
 import Paragraph from '@tiptap/extension-paragraph'
+import { escapeBlockStarts } from './safeWriteExtensions.js'
 
 /**
  * Allineamento del testo (sinistra, centro, destra, giustificato) per paragrafi e titoli.
@@ -28,6 +29,8 @@ export const AlignedParagraph = Paragraph.extend({
   parseMarkdown(token, helpers) {
     const only = token.tokens?.length === 1 ? token.tokens[0] : null
     if (only?.type === 'link' && only.tokens?.length === 1 && only.tokens[0].type === 'image') return helpers.parseChildren([only])
+    // `&nbsp;` da solo è il segno dell'editor per un paragrafo vuoto (le altre entità restano come scritte, vedi HtmlInline).
+    if (only?.type === 'htmlInline' && only.raw === '&nbsp;') return helpers.createNode('paragraph', undefined, [])
     return this.parent?.(token, helpers)
   },
 
@@ -39,7 +42,9 @@ export const AlignedParagraph = Paragraph.extend({
       const previousIsEmpty = previous?.type === 'paragraph' && !(Array.isArray(previous.content) && previous.content.length)
       return previousIsEmpty ? '&nbsp;' : ''
     }
-    const body = helpers.renderChildren(content)
+    const rendered = helpers.renderChildren(content)
+    // In una cella di tabella non c'è inizio di riga da proteggere (il "-" di una cella vuota resta "-").
+    const body = node.attrs?.inCell ? rendered : escapeBlockStarts(rendered, content.filter((child) => child.type === 'htmlInline').map((child) => child.attrs.html))
     return isAlignment(node.attrs?.align) ? wrap(node.attrs.align, body) : body
   },
 })
@@ -48,7 +53,9 @@ export const AlignedHeading = Heading.extend({
   renderMarkdown(node, helpers) {
     if (!node.content) return ''
     const level = node.attrs?.level ? parseInt(node.attrs.level, 10) : 1
-    const line = `${'#'.repeat(level)} ${helpers.renderChildren(node.content)}`
+    // Un titolo sta su una riga (quelli sottolineati con === possono averne due) e i `#` finali vanno protetti, o la lettura li toglie.
+    const text = helpers.renderChildren(node.content).replace(/[ \t]*\n/g, ' ').replace(/(^|[ \t])(#+[ \t]*)$/, '$1\\$2')
+    const line = `${'#'.repeat(level)} ${text}`
     return isAlignment(node.attrs?.align) ? wrap(node.attrs.align, line) : line
   },
 })

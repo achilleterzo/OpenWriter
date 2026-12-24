@@ -173,8 +173,11 @@ export const HtmlInline = Node.create({
   markdownTokenizer: {
     name: 'htmlInline',
     level: 'inline',
-    start: (src) => src.search(/<(?:!--|\/?[a-zA-Z])/),
+    // Anche le entità (`&copy;`, `&#169;`…) restano come scritte; `&lt; &gt; &amp; &quot;` le gestisce già l'editor.
+    start: (src) => src.search(/<(?:!--|\/?[a-zA-Z])|&(?!(?:lt|gt|amp|quot);)#?\w+;/),
     tokenize(src) {
+      const entity = /^&(?!(?:lt|gt|amp|quot);)(?:#\d{1,7}|#[xX][\da-fA-F]{1,6}|[a-zA-Z][a-zA-Z\d]{1,31});/.exec(src)
+      if (entity) return { type: 'htmlInline', raw: entity[0], text: entity[0] }
       const pair = new RegExp(`^${ANCHOR_SOURCE}`).exec(src)
       if (pair) return { type: 'htmlInline', raw: pair[0], text: pair[0] }
       const match = /^(?:<!--[\s\S]*?-->|<\/?[a-zA-Z][\w-]*(?:\s[^<>]*)?\/?>)/.exec(src)

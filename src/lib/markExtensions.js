@@ -1,5 +1,6 @@
 import { Extension } from '@tiptap/core'
 import Italic from '@tiptap/extension-italic'
+import { codeDelimiters } from './safeWriteExtensions.js'
 
 /**
  * Scrittura sicura dei segni (grassetto, corsivo, barrato…) in Markdown.
@@ -46,7 +47,23 @@ function normalizeInline(content) {
     else merged.push({ ...node })
   }
   const clean = merged.map((node) => (node.marks === undefined ? (({ marks, ...rest }) => rest)(node) : node))
-  return chooseItalicDelimiters(clean)
+  return chooseCodeDelimiters(chooseItalicDelimiters(clean))
+}
+
+// Un tratto di codice in linea usa come delimitatore una serie di backtick che non contiene (vedi safeWriteExtensions.js).
+function chooseCodeDelimiters(nodes) {
+  const result = nodes.map((node) => ({ ...node }))
+  const isCode = (node) => node?.type === 'text' && Boolean(node.marks?.some((mark) => mark.type === 'code'))
+  for (let start = 0; start < result.length; start += 1) {
+    let end = start
+    while (isCode(result[end])) end += 1
+    if (end === start) continue
+    const run = result.slice(start, end)
+    const attrs = codeDelimiters(run.map((node) => node.text).join(''))
+    for (const node of run) node.marks = node.marks.map((mark) => (mark.type === 'code' ? { ...mark, attrs } : mark))
+    start = end - 1
+  }
+  return result
 }
 
 const hasMark = (node, type) => Boolean(node.marks?.some((mark) => mark.type === type))

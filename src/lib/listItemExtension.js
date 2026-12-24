@@ -19,7 +19,8 @@ export const MarkdownListItem = ListItem.extend({
     const prefix = marker(context || {})
     const pad = ' '.repeat(prefix.length)
     const [first, ...children] = node.content
-    let output = `${prefix}${helpers.renderChildren([first])}`
+    // Anche le righe successive del primo blocco rientrano: un blocco di codice non rientrato usciva dall'elenco.
+    let output = `${prefix}${helpers.renderChildren([first]).split('\n').map((line, index) => (index && line ? `${pad}${line}` : line)).join('\n')}`
     children.forEach((child, index) => {
       const rendered = helpers.renderChild?.(child, index + 1) ?? helpers.renderChildren([child])
       if (rendered === undefined || rendered === null) return

@@ -9,4 +9,6 @@ Tiptap's serialiser writes marks with fixed delimiters, and a space inside the m
 - `SafeMarks`: wraps the editor's Markdown serialiser (once) and, before writing, normalises the inline content: every text is split into leading spaces, core and trailing spaces; the edge spaces keep only the marks that their outer neighbour also has; adjacent texts with the same marks are merged again. So the space between two bold words stays bold, while the one at the end of the run (or before a line break) does not.
 - `MarkdownItalic`: italic with the delimiter chosen at write time (`delimiter` attribute, for the serialiser only: it goes neither into the document nor into the HTML). A run of italic that only partly covers bold (`***a**.**"***`) uses `_`, which always reads back; otherwise it stays `*`, as before.
 
+The same step chooses the backticks around each run of inline code (`codeDelimiters`, [safeWriteExtensions.js](safeWriteExtensions.js.md)).
+
 `SafeMarks` must come after the Markdown extension, which creates `editor.markdown` in `onBeforeCreate`.
