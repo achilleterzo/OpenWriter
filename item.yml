@@ -372,6 +372,14 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
+    approval:
+      commit: bfb195df2261e17e269f5dc7933551f8dd756b9d
+      by: achilleterzo
+      party: person
+    decided:
+      by: achilleterzo
+      commit: bfb195df2261e17e269f5dc7933551f8dd756b9d
+      base: 7ecc42102edf42011fbf9f76a711afaa3d40a6af
 areas:
   - area: tests
     source: paths
