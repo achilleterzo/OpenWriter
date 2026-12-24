@@ -8,6 +8,8 @@ const path = require('node:path')
 const { t } = require('./i18n.cjs')
 const { cleanTemperature, nativeTemperature, styleHint } = require('./temperature.cjs')
 const { cleanModelChoice, applyModelChoice } = require('./model-choice.cjs')
+const { preserveCorruptFile, readJsonFile } = require('./json-file.cjs')
+const { writeFileAtomic } = require('./atomic-write.cjs')
 const { OPENAI_DESCRIPTORS, OPENAI_PRESETS, DEFAULT_OPENAI_PRESET, presetDescriptor, isCompatibleProvider, MAX_COMPATIBLE_PROVIDERS } = require('./provider-descriptors.cjs')
 const openAiChat = require('./openai-chat.cjs')
 
@@ -553,14 +555,14 @@ function createAiProviders({ app, safeStorage, descriptors = OPENAI_DESCRIPTORS,
 
   function getSettings() {
     if (settings) return settings
-    try { settings = normalizeSettings(JSON.parse(fs.readFileSync(settingsPath(), 'utf8'))) } catch { settings = normalizeSettings() }
+    settings = normalizeSettings(readJsonFile(settingsPath(), {}, { label: 'AI settings', isValid: (value) => value && typeof value === 'object' && !Array.isArray(value) }))
     return settings
   }
 
   function saveSettings(value) {
     settings = normalizeSettings(value)
     fs.mkdirSync(app.getPath('userData'), { recursive: true })
-    fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2))
+    writeFileAtomic(settingsPath(), JSON.stringify(settings, null, 2))
     return settings
   }
 
@@ -591,7 +593,12 @@ function createAiProviders({ app, safeStorage, descriptors = OPENAI_DESCRIPTORS,
     try {
       if (!safeStorage.isEncryptionAvailable()) return ''
       return safeStorage.decryptString(Buffer.from(fs.readFileSync(credentialPath(provider), 'utf8'), 'base64'))
-    } catch { return '' }
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        try { preserveCorruptFile(credentialPath(provider), error, { label: 'AI credential' }) } catch { /* an unknown provider has no credential file to preserve */ }
+      }
+      return ''
+    }
   }
 
   function saveApiKey(value, provider = 'ollama-cloud') {
@@ -604,7 +611,7 @@ function createAiProviders({ app, safeStorage, descriptors = OPENAI_DESCRIPTORS,
       return true
     }
     fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(file, safeStorage.encryptString(apiKey).toString('base64'), { encoding: 'utf8', mode: 0o600 })
+    writeFileAtomic(file, safeStorage.encryptString(apiKey).toString('base64'), { mode: 0o600 })
     return true
   }
 
