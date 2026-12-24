@@ -83,6 +83,63 @@ stages:
         history are stored on disk and what happens to them when a save fails"
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
+    checks:
+      security:
+        commit: 7602fa550af1ea85cdb23f81b6c4cd1b9748da92
+        by: achilleterzo/desktop-t0vidmr/1
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho provato a immaginare come abusare del nuovo salvataggio: preparare
+          in anticipo il file provvisorio, leggere segreti da copie con permessi
+          larghi, far scrivere altrove con un collegamento.
+
+
+          - Il nome provvisorio ora è casuale e nuovo: un `file.tmp` preparato
+          da altri **non serve più** a far sovrascrivere dati.
+
+          - I file con segreti nascono ancora con permessi ristretti.
+
+          - Un problema **lieve**: un salvataggio fallito lascia copie nascoste
+          che possono finire in git.
+
+
+          Solo lettura del codice: non ho potuto eseguire prove.
+        findings:
+          - severity: low
+            title: Un salvataggio fallito lascia copie nascoste del file, che git può
+              pubblicare (OWASP A02)
+            where: electron/atomic-write.cjs:61
+            exploit: >-
+              Non serve un aggressore attivo: basta che il salvataggio fallisca,
+              per esempio perché un altro programma tiene bloccato il file.
+
+
+              - La persona salva un file riservato, per esempio `.env`, e la
+              rinomina finale fallisce.
+
+              - Accanto resta `..env.<numero>-<caratteri casuali>.tmp` con tutto
+              il contenuto nuovo. Ogni altro tentativo ne aggiunge uno, e
+              nessuno li cancella; l'albero dei file non li mostra perché
+              iniziano con un punto.
+
+              - Le regole di `.gitignore` come `.env` e `.env.*` **non coprono**
+              quel nome: un `git add .` include la copia, e con essa le
+              password.
+
+
+              Con un file di sola lettura succede a ogni salvataggio: da quanto
+              si legge nel codice (non provato), la copia nasce di sola lettura
+              e `flushFile` non riesce ad aprirla in scrittura.
+            fix: Decide and document when the temporary copy is worth keeping. Remove it on
+              failure whenever the content is still in the editor (text,
+              documents, notes), or keep at most one recovery copy per
+              destination in an app-private folder outside the project, and tell
+              the user its path in the error. Also remove partial temporaries
+              when the write itself fails (e.g. ENOSPC), and fsync through the
+              same descriptor used to write (openSync with 'wx', write, fsync,
+              close) so a read-only mode does not make the flush fail.
+        blocking: []
 areas:
   - area: tests
     source: paths
