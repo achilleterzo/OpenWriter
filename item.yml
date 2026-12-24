@@ -202,6 +202,54 @@ stages:
               `src.split("\n", 2)`), then read further lines one at a time and
               stop at the end of the table.
         blocking: []
+      performance:
+        commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
+        by: achilleterzo/desktop-t0vidmr/2
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho guardato cosa si ripete nel nuovo codice quando un documento viene
+          aperto o salvato, pensando a testi fino a circa 1 MB (mille volte gli
+          esempi delle prove).
+
+
+          - **Un problema** (medio): il controllo delle tabelle rilegge tutto il
+          resto del documento a ogni blocco.
+
+          - Il resto (protezione dei caratteri, apici del codice, entità come
+          `&copy;`, definizioni dei link) lavora una volta su pezzi piccoli:
+          nessun rallentamento da segnalare.
+
+
+          **Non ho misurato i tempi**: lo script di prova richiedeva un permesso
+          che non avevo, quindi i numeri sono una stima dalla lettura del
+          codice.
+        findings:
+          - severity: medium
+            title: "Aprire un documento grande rilegge tutto il resto del testo a ogni
+              blocco: il tempo cresce col quadrato della lunghezza"
+            where: src/lib/safeWriteExtensions.js:81
+            exploit: >-
+              Il nuovo controllo delle tabelle con celle in più
+              (`overflowingTable`) viene provato dal lettore Markdown **a ogni
+              titolo, paragrafo, elenco o tabella**, e ogni volta spezza in
+              righe tutto il testo che resta (`src.split`), anche se lì non c'è
+              nessuna tabella.
+
+
+              Stima dal codice, non misurata: a 100 KB non si nota; a circa 1 MB
+              (20.000 righe, migliaia di blocchi) sono decine di milioni di
+              righe copiate, cioè **qualche secondo in più** a finestra ferma.
+
+
+              Succede aprendo il file, quando cambia da fuori, e nella vista
+              sorgente a ogni pausa di mezzo secondo nella scrittura.
+            fix: In overflowingTable, do not split the whole src. Read the first two lines
+              with indexOf, return null unless they are a header and delimiter
+              row, then advance line by line (indexOf or a sticky regex) only
+              while the lines still belong to the table. Cost then depends on
+              the table size, not on the rest of the document.
+        blocking: []
 areas:
   - area: tests
     source: paths
