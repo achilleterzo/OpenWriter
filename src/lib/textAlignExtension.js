@@ -29,19 +29,14 @@ export const AlignedParagraph = Paragraph.extend({
   parseMarkdown(token, helpers) {
     const only = token.tokens?.length === 1 ? token.tokens[0] : null
     if (only?.type === 'link' && only.tokens?.length === 1 && only.tokens[0].type === 'image') return helpers.parseChildren([only])
-    // `&nbsp;` da solo è il segno dell'editor per un paragrafo vuoto (le altre entità restano come scritte, vedi HtmlInline).
-    if (only?.type === 'htmlInline' && only.raw === '&nbsp;') return helpers.createNode('paragraph', undefined, [])
+    if (only?.type === 'text' && (only.text === '\u00A0' || only.raw === '\u00A0')) return helpers.createNode('paragraph', undefined, helpers.parseInline([only]))
     return this.parent?.(token, helpers)
   },
 
-  renderMarkdown(node, helpers, context) {
+  renderMarkdown(node, helpers) {
     if (!node) return ''
     const content = Array.isArray(node.content) ? node.content : []
-    if (content.length === 0) {
-      const previous = context?.previousNode
-      const previousIsEmpty = previous?.type === 'paragraph' && !(Array.isArray(previous.content) && previous.content.length)
-      return previousIsEmpty ? '&nbsp;' : ''
-    }
+    if (content.length === 0) return ''
     const rendered = helpers.renderChildren(content)
     // In una cella di tabella non c'è inizio di riga da proteggere (il "-" di una cella vuota resta "-").
     const body = node.attrs?.inCell ? rendered : escapeBlockStarts(rendered, content.filter((child) => child.type === 'htmlInline').map((child) => child.attrs.html))
@@ -53,8 +48,8 @@ export const AlignedHeading = Heading.extend({
   renderMarkdown(node, helpers) {
     if (!node.content) return ''
     const level = node.attrs?.level ? parseInt(node.attrs.level, 10) : 1
-    // Un titolo sta su una riga (quelli sottolineati con === possono averne due) e i `#` finali vanno protetti, o la lettura li toglie.
-    const text = helpers.renderChildren(node.content).replace(/[ \t]*\n/g, ' ').replace(/(^|[ \t])(#+[ \t]*)$/, '$1\\$2')
+    // A heading is written on one line: keep hard breaks as <br> and protect closing hash signs so reading does not remove them.
+    const text = helpers.renderChildren(node.content).replace(/ {2,}\n/g, '<br>').replace(/[ \t]*\n/g, ' ').replace(/(^|[ \t])(#+[ \t]*)$/, '$1\\$2')
     const line = `${'#'.repeat(level)} ${text}`
     return isAlignment(node.attrs?.align) ? wrap(node.attrs.align, line) : line
   },

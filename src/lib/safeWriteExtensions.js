@@ -18,7 +18,7 @@ export const DocumentMarkdown = Markdown.extend({
   },
 })
 
-// Codice in linea: il delimitatore è una serie di backtick che nel testo non c'è (lo sceglie SafeMarks, vedi codeDelimiters).
+// Inline code: the delimiter is a run of backticks not present in the text (SafeMarks chooses it, see codeDelimiters).
 export const SafeCode = Code.extend({
   addAttributes() {
     return {
@@ -27,12 +27,9 @@ export const SafeCode = Code.extend({
     }
   },
   parseMarkdown: (token, helpers) => {
-    const raw = String(token.raw || '')
-    const fence = /^(`+)/.exec(raw)?.[1] || '`'
-    const inner = raw.startsWith(fence) && raw.endsWith(fence) ? raw.slice(fence.length, -fence.length) : String(token.text || '')
-    const padded = /^ {2}[\s\S]* {2}$/.test(inner) && inner.trim()
-    const text = padded ? inner.trim() : (token.text || '')
-    return helpers.applyMark('code', [{ type: 'text', text }], { fence, pad: padded ? '  ' : '' })
+    const text = String(token.text || '')
+    const { fence, pad } = codeDelimiters(text)
+    return helpers.applyMark('code', [{ type: 'text', text }], { fence, pad })
   },
   renderMarkdown(node, helpers) {
     const fence = node.attrs?.fence || '`'
@@ -45,18 +42,24 @@ export function codeDelimiters(text) {
   const used = new Set((text.match(/`+/g) || []).map((run) => run.length))
   let length = 1
   while (used.has(length)) length += 1
-  // Uno spazio per parte (che la lettura toglie) se il testo comincia o finisce con un backtick, o ha già uno spazio a entrambi i capi.
-  const pad = /^`|`$/.test(text) || (/^ [\s\S]* $/.test(text) && text.trim()) ? ' ' : ''
+  // CommonMark removes one space per edge only when both edges are spaces and the content is not all spaces.
+  // One extra space per edge is needed in that case and when the content touches a backtick, so the delimiter stays separate.
+  const allSpaces = text.length > 0 && /^ +$/.test(text)
+  const pad = !allSpaces && (text.startsWith('`') || text.endsWith('`') || (text.startsWith(' ') && text.endsWith(' '))) ? ' ' : ''
   return { fence: '`'.repeat(length), pad }
 }
 
-// Blocco di codice: il recinto è più lungo di ogni recinto contenuto, altrimenti il blocco si chiudeva a metà.
+// Code block: the fence is longer than every fence in the body, otherwise the block closes halfway.
 export const SafeCodeBlock = CodeBlock.extend({
   renderMarkdown(node, helpers) {
     const body = node.content ? helpers.renderChildren(node.content) : ''
-    const longest = Math.max(2, ...Array.from(body.matchAll(/^ {0,3}(`{3,})/gm), (match) => match[1].length))
-    const fence = '`'.repeat(longest + 1)
-    return [`${fence}${node.attrs?.language || ''}`, ...(node.content ? [body] : []), fence].join('\n')
+    const language = node.attrs?.language || ''
+    // CommonMark forbids backticks in the info string of a backtick fence; tilde fences accept any info string.
+    const marker = language.includes('`') ? '~' : '`'
+    const pattern = marker === '~' ? /^ {0,3}(~{3,})/gm : /^ {0,3}(`{3,})/gm
+    const longest = Math.max(2, ...Array.from(body.matchAll(pattern), (match) => match[1].length))
+    const fence = marker.repeat(longest + 1)
+    return [`${fence}${language}`, ...(node.content ? [body] : []), fence].join('\n')
   },
 })
 
@@ -73,15 +76,27 @@ export const SafeTable = Table.extend({
   },
 })
 
-// Let marked split a line, including pipes in code spans, instead of copying its GFM rules here.
+// Count cells the way marked splits a GFM table row: unescaped pipes divide cells,
+// and a leading or trailing empty cell is not a cell.
 const markedCellCount = (line) => {
-  if (!line.includes('|')) return 1
-  for (let count = 1; count <= line.length + 1; count += 1) {
-    const delimiter = `|${Array.from({ length: count }, () => '---').join('|')}|`
-    const token = new Lexer({ gfm: true }).lex(`${line}\n${delimiter}\nx\n`)[0]
-    if (token?.type === 'table') return token.header.length
+  let cells = 1
+  let slashes = 0
+  let firstPipe = -1
+  let lastPipe = -1
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]
+    if (char === '\\') { slashes += 1; continue }
+    if (char === '|' && slashes % 2 === 0) {
+      if (firstPipe === -1) firstPipe = index
+      lastPipe = index
+      cells += 1
+    }
+    slashes = 0
   }
-  return 1
+  if (firstPipe === -1) return line.trim() ? 1 : 0
+  if (!line.slice(0, firstPipe).trim()) cells -= 1
+  if (cells > 0 && !line.slice(lastPipe + 1).trim()) cells -= 1
+  return cells
 }
 const DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
 

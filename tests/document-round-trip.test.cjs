@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const { performance } = require('node:perf_hooks')
 
 // The editor without a window, with the same extensions the document pane uses.
 const load = () => Promise.all([import('@tiptap/core'), import('../src/lib/documentSchema.js'), import('marked'), import('../src/lib/safeWriteExtensions.js')])
@@ -26,8 +27,8 @@ async function seen(markdown) {
   const entities = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' }
   const blockTags = /(?:address|article|aside|blockquote|caption|dd|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|li|main|nav|ol|p|section|table|tbody|td|tfoot|th|thead|tr|ul)/i
   return marked.parse(markdown.replace(/\r\n?/g, '\n'), { gfm: true })
-    .split(/(<pre>[\s\S]*?<\/pre>)/)
-    .map((part) => (part.startsWith('<pre>') ? part : part
+    .split(/(<pre>[\s\S]*?<\/pre>|<code>[\s\S]*?<\/code>)/)
+    .map((part) => (part.startsWith('<pre>') || part.startsWith('<code>') ? part : part
       // Paragraph endings are structural: a blank line must not compare equal to a space.
       .replace(/<\/p>\s*<p(?: [^>]*)?>/g, '\u241E')
       .replace(/<\/?p(?: [^>]*)?>/g, '')
@@ -45,6 +46,14 @@ async function seen(markdown) {
 test('the comparison keeps inline spaces and paragraph boundaries', async () => {
   assert.notEqual(await seen('a **b** c'), await seen('a**b**c'))
   assert.notEqual(await seen('a\n\nb'), await seen('a b'))
+})
+
+test('the comparison keeps inline code whitespace', async () => {
+  assert.notEqual(await seen('`   a   `'), await seen('`  a  `'))
+  assert.notEqual(await seen('`  a  `'), await seen('` a `'))
+  assert.notEqual(await seen('`  `'), await seen('` `'))
+  assert.notEqual(await seen('`\ta\t`'), await seen('`a`'))
+  assert.notEqual(await seen('`a  b`'), await seen('`a b`'))
 })
 
 const folder = path.join(__dirname, 'fixtures', 'documents')
@@ -76,16 +85,28 @@ const exact = {
   'a table row with extra cells is kept as written': ['| a |\n|---|\n| 1 | 2 |\n\nafter', '| a |\n|---|\n| 1 | 2 |\n\nafter'],
   'a later overflowing row after a plain row is kept as written': ['| a |\n|---|\nplain\n| 1 | 2 |\nafter', '| a |\n|---|\nplain\n| 1 | 2 |\nafter'],
   'a code block that contains a fence gets a longer one': ['````md\n```js\nx\n```\n````', '````md\n```js\nx\n```\n````'],
+  'a code block whose language contains a backtick uses a tilde fence': ['~~~a`b\ncode\n~~~', '~~~a`b\ncode\n~~~'],
+  'a tilde code fence grows when the body contains tildes': ['~~~~a`b\n~~~\ncode\n~~~~', '~~~~a`b\n~~~\ncode\n~~~~'],
   'inline code with backticks keeps them': ['``a ` b`` and `` ` ``', '``a ` b`` and `` ` ``'],
   'text that looks like a title or a list stays text': ['\\# a\n\n\\- b\n\n1998\\. c\n\n\\+ d', '\\# a\n\n\\- b\n\n1998\\. c\n\n\\+ d'],
   'a title keeps its closing hash sign': ['# C \\#', '# C \\#'],
   'HTML entities stay as written': ['&copy; &#169; &#xA9;', '&copy; &#169; &#xA9;'],
-  'an empty paragraph marker is still an empty paragraph': ['a\n\n&nbsp;\n\n&nbsp;\n\nb', 'a\n\n\n\n&nbsp;\n\nb'],
+  'a standalone &nbsp; paragraph is kept': ['a\n\n&nbsp;\n\nb', 'a\n\n&nbsp;\n\nb'],
+  'two standalone &nbsp; paragraphs do not collapse': ['a\n\n&nbsp;\n\n&nbsp;\n\nb', 'a\n\n&nbsp;\n\n&nbsp;\n\nb'],
+  'a document made only of &nbsp; is kept': ['&nbsp;', '&nbsp;'],
+  'a document of only &nbsp; paragraphs does not collapse': ['&nbsp;\n\n&nbsp;', '&nbsp;\n\n&nbsp;'],
+  'a literal non-breaking space paragraph is kept': ['a\n\n\u00A0\n\nb', 'a\n\n\u00A0\n\nb'],
+  'a document made only of a literal non-breaking space is kept': ['\u00A0', '\u00A0'],
   'a link definition is not dropped': ['text\n\n[unused]: https://example.org', 'text\n\n[unused]: https://example.org'],
   'a byte order mark does not break the front matter': ['\uFEFF---\na: 1\n---\n\ntext', '---\na: 1\n---\n\ntext'],
   'a list item that starts with code keeps it inside': ['- ```\n  x\n  ```', '- ```\n  x\n  ```'],
   'a multiline inline comment keeps a line starting with a dash': ['[//]: # (first\n- second)', '[//]: # (first\n- second)'],
   'inline code keeps spaces at both edges': ['`  a  `', '`  a  `'],
+  'inline code keeps three spaces at both edges': ['`   a   `', '`   a   `'],
+  'inline code keeps asymmetric edge spaces': ['`  a` and `a  `', '`  a` and `a  `'],
+  'inline code made only of spaces stays code': ['`  ` and ` `', '`  ` and ` `'],
+  'inline code keeps tab padding inside the span': ['`\ta\t`', '`\ta\t`'],
+  'inline code with one padding space keeps its content': ['` a `', '`a`'],
 }
 
 test('text that starts like a block is escaped before it is written', async () => {
@@ -109,4 +130,35 @@ test('overflowingTable ignores protected pipes and stops at following blocks', a
   assert.equal(overflowingTable('| a |\n|---|\n| 1 | 2 |\n> quote | x |'), '| a |\n|---|\n| 1 | 2 |')
   assert.equal(overflowingTable('| a |\n|---|\n| 1 | 2 |\n# title | x |'), '| a |\n|---|\n| 1 | 2 |')
   assert.equal(overflowingTable('| a |\n|---|\nplain\n| 1 | 2 |'), '| a |\n|---|\nplain\n| 1 | 2 |')
+})
+
+test('open and save keeps inline code spaces inside table cells', async () => {
+  for (const [input, code] of [
+    ['| a |\n|---|\n| `  a  ` |', '`  a  `'],
+    ['| a |\n|---|\n| `a  b` |', '`a  b`'],
+    ['| a |\n|---|\n| `\ta\t` |', '`\ta\t`'],
+  ]) {
+    const written = await roundTrip(input)
+    assert.ok(written.includes(code), written)
+    assert.equal(await seen(written), await seen(input))
+    assert.equal(await roundTrip(written), written)
+  }
+})
+
+test('open and save keeps hard breaks in multiline headings', async () => {
+  for (const input of ['title  \nnext\n====', 'title   \nnext\n====', 'title\\\nnext\n====']) {
+    const written = await roundTrip(input)
+    assert.ok(written.includes('<br>'), written)
+    assert.equal(await seen(written), await seen(input))
+    assert.equal(await roundTrip(written), written)
+  }
+})
+
+test('overflowingTable counts many columns in linear time', async () => {
+  const [, , , { overflowingTable }] = await load()
+  const row = `| ${Array.from({ length: 2000 }, (_, index) => index).join(' | ')} |`
+  const source = `| a |\n|---|\n${row}`
+  const started = performance.now()
+  assert.equal(overflowingTable(source), source)
+  assert.ok(performance.now() - started < 500, 'overflowingTable took too long with 2000 columns')
 })

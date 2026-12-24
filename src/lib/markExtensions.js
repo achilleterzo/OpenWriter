@@ -65,11 +65,38 @@ function chooseCodeDelimiters(nodes) {
     const run = result.slice(start, end)
     const attrs = codeDelimiters(run.map((node) => node.text).join(''))
     for (const node of run) node.marks = node.marks.map((mark) => (mark.type === 'code'
-      ? { ...mark, attrs: { ...attrs, ...(mark.attrs?.pad ? { pad: mark.attrs.pad } : {}) } }
+      ? { ...mark, attrs: { ...mark.attrs, ...attrs } }
       : mark))
     start = end - 1
   }
   return result
+}
+
+const isCodeText = (node) => node?.type === 'text' && typeof node.text === 'string' && Boolean(node.marks?.some((mark) => mark.type === 'code'))
+
+function mapCodeText(node, transform) {
+  if (!node || typeof node !== 'object') return node
+  if (isCodeText(node)) return { ...node, text: transform(node.text) }
+  if (!Array.isArray(node.content)) return node
+  return { ...node, content: node.content.map((child) => mapCodeText(child, transform)) }
+}
+
+// Tiptap moves leading and trailing whitespace outside a mark, and table cells collapse whitespace.
+// Inline code whitespace is content, so it travels through serialisation as sentinel characters and is restored at the end.
+function protectCodeWhitespace(json) {
+  const used = new Set(JSON.stringify(json).match(/[\uE000-\uF8FF]/g) || [])
+  let sentinel = ''
+  for (let code = 0xE000; code <= 0xF8FF; code += 1) {
+    const candidate = String.fromCharCode(code)
+    if (!used.has(candidate)) { sentinel = candidate; break }
+  }
+  if (!sentinel) throw new Error('No private-use character available to protect code whitespace')
+  const encoded = mapCodeText(json, (text) => text.replace(/\s/g, (char) => `${sentinel}${char.codePointAt(0).toString(16)};`))
+  const pattern = new RegExp(`${sentinel}([0-9a-f]+);`, 'g')
+  return {
+    json: encoded,
+    restore: (markdown) => markdown.replace(pattern, (_, hex) => String.fromCodePoint(parseInt(hex, 16))),
+  }
 }
 
 const hasMark = (node, type) => Boolean(node.marks?.some((mark) => mark.type === type))
@@ -108,8 +135,14 @@ function normalize(node) {
 function wrapSerializer(editor) {
   const manager = editor.markdown
   if (!manager || manager.__safeMarks) return
+  // A document made only of &nbsp; is content, not an empty document. Tiptap's
+  // default check strips &nbsp; and NBSP, which erased such documents on save.
+  manager.isEmptyOutput = (markdown) => typeof markdown !== 'string' || /^[\t\n\r ]*$/.test(markdown)
   const serialize = manager.serialize.bind(manager)
-  manager.serialize = (json, ...rest) => serialize(normalize(json), ...rest)
+  manager.serialize = (json, ...rest) => {
+    const protectedDoc = protectCodeWhitespace(normalize(json))
+    return protectedDoc.restore(serialize(protectedDoc.json, ...rest))
+  }
   manager.__safeMarks = true
 }
 

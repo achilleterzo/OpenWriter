@@ -18,6 +18,22 @@ const electronFiles = fs.readdirSync(path.join(root, 'electron')).filter((name) 
 const electronSource = electronFiles.map(read).join('\n')
 const preloadSource = read('electron/preload.cjs')
 
+test('save handlers forward backup failures before reporting success or updating an editor', () => {
+  const main = read('electron/main.cjs')
+  const app = read('src/App.jsx')
+  const browser = read('src/components/BrowserPane.jsx')
+  assert.match(main, /const result = saveMarkdown\(projectFile,[^\n]+\n\s*if \(!result\.conflict && !result\.backupFailed\)[^\n]+document:saved[^\n]+\n\s*return result/)
+  assert.match(main, /return saveText\(projectFile, target, text,/)
+  assert.match(main, /return preserveReload\(projectFile, document, options\)/)
+  assert.match(app, /saveResult\(await electronAPI\.reopenDocument\(candidate\.filePath,[\s\S]*?heldElsewhere: candidate\.heldElsewhere,[\s\S]*?reportBackupFailure\)[\s\S]*?if \(document\?\.format !== 'markdown'\) continue/)
+  assert.match(app, /saveResult\(await electronAPI\.saveMarkdown\([\s\S]*?reportBackupFailure\)/)
+  assert.match(app, /saveResult\(await electronAPI\.saveTextFile\([^\n]+reportBackupFailure\)/)
+  assert.match(app, /saveMarkdown\([^\n]+tab\.convertTo[\s\S]*?const saved = saveResult\(result, reportBackupFailure\)\s+if \(saved\)/)
+  assert.match(app, /<BrowserPane [^>]+onBackupFailure=\{reportBackupFailure\}/)
+  assert.match(browser, /saveResult\(await window\.electronAPI\.saveMarkdown\([\s\S]*?onBackupFailure\)\s+if \(saved\)/)
+  assert.match(app, /notify\('warning', t\('Could not preserve the outside version; the file was not changed'\)\)/)
+})
+
 // Canali scritti come testo fisso: `ipcRenderer.invoke('a:b'`. Quelli costruiti a runtime non si possono leggere e non contano.
 const literals = (source, call) => new Set([...source.matchAll(new RegExp(`${call}\\(\\s*'([^']+)'`, 'g'))].map((match) => match[1]))
 const sorted = (set) => [...set].sort()

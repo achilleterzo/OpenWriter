@@ -1,6 +1,7 @@
 const path = require('node:path')
 const fs = require('node:fs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { preserveBeforeReplace, readPrevious, backupFailure } = require('./preserve-before-replace.cjs')
 
 /**
  * File di testo qualsiasi (codice, configurazioni, registri, dati…) per il lettore testuale: si leggono e si salvano senza interpretarli, e senza cambiarli oltre
@@ -83,12 +84,26 @@ async function readTextFile(filePath, { limit = TEXT_LIMIT } = {}) {
   return { filePath, content: text, eol, bom, size: stats.size }
 }
 
-function writeTextFile(filePath, text, options) {
+function writeTextFile(filePath, text, { keepPrevious = null, expectedText, forceKeepPrevious = false, ...options } = {}) {
   // La sostituzione atomica crea un file nuovo: i permessi del vecchio (un script eseguibile) si ripassano al nuovo, altrimenti si perderebbero.
-  try { filePath = fs.realpathSync(filePath) } catch (error) { if (error.code !== 'ENOENT') throw error }
-  let mode
-  try { mode = fs.statSync(filePath).mode & 0o777 } catch { /* file nuovo */ }
-  writeFileAtomic(filePath, encodeText(text, options), mode === undefined ? undefined : { mode })
+  filePath = readPrevious(() => fs.realpathSync(filePath)) ?? filePath
+  const mode = readPrevious(() => fs.statSync(filePath).mode & 0o777) ?? undefined
+  const encoded = encodeText(text, options)
+  if (keepPrevious || forceKeepPrevious) {
+    const original = readPrevious(() => fs.readFileSync(filePath))
+    if (original && !original.equals(encoded)) {
+      let previous
+      try { previous = decodeText(original).text } catch (error) { throw backupFailure(error) }
+      preserveBeforeReplace({
+        previous,
+        next: String(text),
+        expected: expectedText,
+        force: forceKeepPrevious,
+        keep: keepPrevious,
+      })
+    }
+  }
+  writeFileAtomic(filePath, encoded, mode === undefined ? undefined : { mode })
   if (mode !== undefined) fs.chmodSync(filePath, mode)
 }
 
