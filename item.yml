@@ -17,10 +17,48 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 0
-    workers: []
-areas: []
+    workers:
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKJSESSE8E6DB5ZH62QC12V
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
+    delivery:
+      in-short: Il salvataggio conserva sempre il testo che un altro programma ha
+        cambiato, anche quando le versioni automatiche sono spente. Se la copia
+        non riesce, il file resta intatto e l'app avvisa la persona; la stessa
+        protezione vale per Salva con nome e per il lettore di testo.
+      done: Il writer Markdown riconosce la versione esterna anche dopo la risoluzione
+        di un conflitto, durante Salva con nome su un file esistente e nella
+        corsa tra controllo e scrittura; la copia obbligatoria avviene prima
+        della sostituzione e un errore lascia il file invariato con un avviso.
+        Il lettore di testo conserva allo stesso modo la versione esterna,
+        mantenendo a capo, BOM e permessi del file scritto. Sono state aggiunte
+        prove per versioni automatiche spente, copia fallita e lettore di testo.
+        Aggiornati docs/SPEC.md REQ-010 (conservare sempre una copia del file
+        cambiato da fuori), REQ-011 (non sovrascrivere se la copia fallisce e
+        avvisare la persona) e REQ-020 (questa regola vale anche con le versioni
+        automatiche spente), la guida dei documenti, i riferimenti tecnici e ADR
+        0009 (decisione sulla copia obbligatoria).
+      verify: Eseguire npm test (461 prove verdi, 2 saltate previste), npm run lint e
+        node --test tests/document-write.test.cjs tests/text-file.test.cjs.
+      note: The implementation starts from dev as requested by the recorded project
+        decision. No approved sketch was present for this item. Dependencies
+        were restored with npm ci because node_modules was incomplete;
+        package-lock.json was not changed.
+    branch: feedndev/k36c6fva-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 6c447598cdc3b7b9ee2413f574d220f821779577
+areas:
+  - area: tests
+    source: paths
+  - area: integrity
+    source: paths
+  - area: dependencies
+    source: paths
+  - area: system-access
+    source: paths
 links: []
 questions:
   - id: 01MAKJGQDZP4MFN4VJYMZ7ZJTB
