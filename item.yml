@@ -37,6 +37,9 @@ stages:
         session: 01MAM1WRQ21HEBCZ960P71SGQJ
         party: achilleterzo
         model: openai/default
+    branch: feedndev/9kcfytzg-implement
+    base: 453b20935b6a51cf947eb2aaf9510c6fa96dd799
+    commit: 880b9dbd2ba245ea4abd64532d5c452d59dd5613
     delivery:
       in-short: Prima di sostituire un documento, il programma scrive su disco una
         copia completa. Una nuova prova rileva se il programma chiede al disco
@@ -73,7 +76,7 @@ stages:
         the previous version in place. The regression test checks operation
         order and file contents without simulating a physical power outage.
     classified:
-      commit: 93f4d4c714e2bd441ae5c126cd7862ed808b3d29
+      commit: 880b9dbd2ba245ea4abd64532d5c452d59dd5613
       areas:
         - system-access
         - personal-data
@@ -81,29 +84,23 @@ stages:
         - performance
         - code
         - tests
-      reasons: "system-access: electron/atomic-write.cjs changes how files are
-        created, flushed to disk, renamed and removed (fsync, exclusive open, no
-        more in-place write). personal-data: electron/atomic-write.cjs changes
-        how users' documents and data are stored, and keeps a recovery copy next
-        to the original when replacement stays blocked. security:
-        electron/atomic-write.cjs builds temporary paths with random names and
-        exclusive creation, handles permissions of secret files, leaves a copy
-        of the content on disk on failure and puts its path in the error
-        message. performance: electron/atomic-write.cjs adds a synchronous flush
-        to disk to every save, including frequently repeated saves of sessions
-        and preferences. code: electron/atomic-write.cjs changes the failure
-        behaviour of the shared save function used by many modules, with docs
-        and tests across several files. tests: tests/atomic-write.test.cjs is
-        new and checks the changed saving behaviour. Important: no. None of the
-        four cases holds: no money moves, no new collection or sending of data
-        about people (the recovery copy is the person's own file, kept locally
-        in the same folder), nothing kept is deleted or converted with no way
-        back, and nothing is published or released. docs/SPEC.md records the
-        decision the item asked for, and the change can be undone by another
-        change."
-      important: false
-      by: achilleterzo/desktop-t0vidmr/1
-      model: anthropic/claude-sonnet-5-6
+      reasons: "system-access: electron/atomic-write.cjs creates, flushes, closes and
+        renames files through the operating system. personal-data:
+        electron/atomic-write.cjs keeps a new copy of the user's document after
+        each persistently blocked save. security: electron/atomic-write.cjs
+        creates unpredictable paths exclusively with the requested permissions
+        and exposes the recovery path in errors. performance:
+        electron/atomic-write.cjs waits synchronously for disk storage on every
+        save. code: electron/atomic-write.cjs splits the shared writer into
+        helpers for temporary file creation, writing and cleanup. tests:
+        tests/atomic-write.test.cjs adds checks for flush order, collisions,
+        permissions, long names, recovery and cleanup. Important yes, personal
+        data: electron/atomic-write.cjs can now leave a separate copy of the
+        user's text on disk for every blocked save. The item requested an
+        evaluation and did not specify keeping those extra copies."
+      important: true
+      by: achilleterzo/desktop-t0vidmr/2
+      model: openai/default
     checks:
       security:
         commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
@@ -351,9 +348,6 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
-    branch: feedndev/9kcfytzg-implement
-    base: 453b20935b6a51cf947eb2aaf9510c6fa96dd799
-    commit: 880b9dbd2ba245ea4abd64532d5c452d59dd5613
 areas:
   - area: tests
     source: paths
