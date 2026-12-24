@@ -40,6 +40,9 @@ stages:
         session: 01MAKSWXM6SK146RR7H3NWJPSW
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
+    branch: feedndev/k36c6fva-implement
+    base: ad777f30e8d0237b596b8f49326fd16fcd6e2bf1
+    commit: 9f319359adff7d2d205a7d486214c01848adca2e
     delivery:
       in-short: Quando un altro programma modifica un documento aperto nell'app, la
         sua versione viene sempre messa da parte prima di sovrascriverla, anche
@@ -377,9 +380,6 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
-    branch: feedndev/k36c6fva-implement
-    base: ad777f30e8d0237b596b8f49326fd16fcd6e2bf1
-    commit: 9f319359adff7d2d205a7d486214c01848adca2e
 areas:
   - area: tests
     source: paths
