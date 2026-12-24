@@ -239,6 +239,76 @@ stages:
               .ow-<random>.tmp, or truncate the name by bytes. Add a test with a
               long file name."
         blocking: []
+      tests:
+        commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
+        by: achilleterzo/desktop-t0vidmr/2
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho letto la modifica al salvataggio e i suoi test. **Non ho potuto
+          eseguirli** (serviva un'approvazione), quindi non ho rotto il codice
+          di proposito: giudizio dalla sola lettura.
+
+
+          Dovrebbero accorgersi se sparisse la forzatura su disco, se tornasse
+          il nome `file.tmp` o la scrittura diretta sul documento.
+
+
+          **Quattro mancanze di gravità media**: quale file viene forzato su
+          disco, il blocco che si risolve riprovando, l'errore della forzatura,
+          i nomi di file lunghi.
+        findings:
+          - severity: medium
+            title: Nessun test controlla che venga forzato su disco proprio il file
+              provvisorio, con il contenuto già scritto
+            where: tests/atomic-write.test.cjs:37
+            exploit: "Il test guarda solo che ci sia **una** forzatura su disco prima della
+              rinomina, non su quale file né in quale momento. Se si forzasse un
+              altro file, o il provvisorio ancora vuoto, passerebbe comunque e
+              dopo un blackout il documento potrebbe risultare vuoto. Visto
+              leggendo il test: registra il descrittore ma non lo confronta mai
+              (non ho potuto eseguire la prova)."
+            fix: In the fsync stub, read the file behind the descriptor (compare
+              fs.fstatSync(descriptor).ino/size with the temporary) or record
+              openSync paths, then assert the flushed file is the rename source
+              and already holds the content.
+          - severity: medium
+            title: Nessun test copre il blocco temporaneo che si risolve riprovando la
+              rinomina
+            where: tests/atomic-write.test.cjs:56
+            exploit: Se i nuovi tentativi smettessero di funzionare, o valessero solo per
+              l'errore EPERM e non per EBUSY e EACCES, tutti i test
+              passerebbero. Ora che la scrittura diretta sul file è stata tolta,
+              un antivirus che tiene aperto il file per un attimo farebbe
+              fallire il salvataggio. L'unico test fa fallire **sempre** la
+              rinomina con EPERM e non conta i tentativi (visto leggendo, non
+              eseguito).
+            fix: "Add a test where renameSync throws EBUSY/EACCES/EPERM a couple of times
+              then succeeds (Atomics.wait stubbed): assert the new content and
+              no leftover; optionally assert a non-retryable code throws after
+              one attempt."
+          - severity: medium
+            title: Nessun test copre il caso in cui la forzatura su disco fallisce
+            where: electron/atomic-write.cjs:65
+            exploit: "Se l'errore della forzatura venisse ignorato, la rinomina
+              sostituirebbe il documento buono con un file forse non ancora su
+              disco, e nessun test fallirebbe: nessuno fa fallire fsync (visto
+              leggendo i test)."
+            fix: "Stub fs.fsyncSync to throw: assert writeFileAtomic throws, the destination
+              keeps the previous content and the temporary remains."
+          - severity: medium
+            title: Nessun test copre i nomi di file lunghi, che il nuovo nome provvisorio
+              potrebbe non far più salvare
+            where: electron/atomic-write.cjs:27
+            exploit: Il nome provvisorio aggiunge circa 37 caratteri al nome del file (prima
+              erano 4). Di norma un nome non può superare 255 caratteri, quindi
+              un documento con un nome di circa 220 o più non si potrebbe più
+              salvare, e nessun test usa nomi lunghi. Dedotto dal codice,
+              **non** provato eseguendolo.
+            fix: Truncate the base name inside the temporary name (or use a short fixed
+              prefix) and add a test that writes a file whose name is about 240
+              characters.
+        blocking: []
 areas:
   - area: tests
     source: paths
