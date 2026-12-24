@@ -1,0 +1,28 @@
+id: 01MAKJ0T4547Z2T4KPK36C6FVA
+title: Conservare sempre una copia dei file cambiati da fuori
+body: 'Guardare document:save-markdown in electron/main.cjs, righe 2852-2876, e
+  writeDocument in electron/document-write.cjs. Oggi la copia dipende dalle
+  versioni automatiche e un suo errore non ferma il salvataggio: la prova in
+  tests/document-write.test.cjs, riga 39, si aspetta proprio questo e va rivista
+  per i file cambiati da fuori. Dopo un conflitto, src/App.jsx (righe 884-909)
+  considera nota la versione esterna, quindi la copia va fatta appena la si
+  rileva. Controllare anche "salva con nome" su un file esistente, i documenti
+  senza un progetto principale (project-file.cjs, riga 143) e il lettore di
+  testo. Aggiornare la guida e scrivere la scelta in docs/adr. È fatto quando le
+  prove mostrano che, con versioni spente, il testo esterno si ritrova e che, se
+  la copia fallisce, il file resta intatto e compare un avviso.'
+path:
+  - implement
+stages:
+  implement:
+    state: todo
+    rounds: 0
+    workers: []
+areas: []
+links: []
+questions: []
+createdBy: achilleterzo
+board: []
+level: task
+inShort: La versione scritta da un altro programma non deve andare persa. Se non
+  si riesce a copiarla, il file non va sovrascritto.
