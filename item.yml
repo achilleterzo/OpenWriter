@@ -10,7 +10,7 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -25,52 +25,33 @@ stages:
         session: 01MAKS4B3RG7T0DFHBGBK0677A
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
-    branch: feedndev/9kcfytzg-implement
-    base: ccb66ea16a40884ffab6a8031bbf23f339a45d9e
-    commit: e5fc951875648dfc77d66734aaf91bc05bc799d9
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKSYEDQ4Z23WTM8Q851X22T
+        party: achilleterzo
+        model: openai/default
     delivery:
-      in-short: "Riguarda il salvataggio dei file: ora un'interruzione di corrente o
-        un errore del disco non lasciano il documento a metà, e i file di sola
-        lettura o con nomi molto lunghi si salvano di nuovo. Da sapere prima di
-        approvare: se il file di destinazione resta bloccato, la nuova versione
-        rimane in un file nascosto accanto, uno per ogni tentativo."
-      done: >-
-        Corretti i tre problemi segnalati dalla revisione, ognuno con una prova
-        che prima falliva:
-
-
-        - **File di sola lettura**: il file provvisorio viene scritto e forzato
-        su disco con la stessa apertura che lo crea, quindi i permessi di sola
-        lettura non fanno più fallire il salvataggio.
-
-        - **Nomi lunghi**: il nome provvisorio
-        (`.openwriter-<numero>-<casuale>.tmp`) non dipende più dal nome del
-        file.
-
-        - **Errori**: se la scrittura, la forzatura su disco o la rinomina
-        falliscono, il file provvisorio viene rimosso. Resta solo se la
-        destinazione rimane bloccata, e il messaggio di errore ne riporta il
-        percorso.
-
-
-        La documentazione di `atomic-write.cjs` dice tutto questo.
-      verify: "`npm test`: 365 prove, 0 fallite, 2 saltate, e la compilazione riesce
-        (eseguito su Windows). Le prove di questo lavoro sono in
-        `tests/atomic-write.test.cjs`."
-      not-done: "Le prove sono state eseguite solo su Windows: la sostituzione di un
-        file di sola lettura già esistente viene verificata solo su Linux e
-        macOS, quindi va controllata lì. Il controllo `npm run lint` non è stato
-        eseguito."
-      note: On Windows a destination that is blocked for good (for example a read-only
-        file) still fails to save, and each attempt keeps one hidden temporary
-        file, because the rename error cannot be told apart from a passing lock.
-        This follows the reviewer's rule of keeping the temporary only when the
-        destination stays blocked, and it is stated in the reference document.
-        The directory is not flushed after the rename. New and rewritten code
-        comments are in English, as the practices ask; the one older Italian
-        comment is untouched and test names stay in Italian like the rest of the
-        test files. The branch also holds an uncommitted merge of main made by
-        the client, which this stage did not edit.
+      in-short: Il programma scrive sul disco la nuova versione prima di sostituire il
+        documento e rispetta i file già presenti. Se il documento resta
+        bloccato, segnala dove recuperare la nuova copia e conserva l'originale.
+        Dopo un blackout potrebbe riapparire la versione precedente.
+      done: Risolto il conflitto con la versione principale mantenendo il controllo
+        dei tipi. Il salvataggio crea una copia con nome casuale e permessi
+        impostati alla creazione, forza la scrittura sul disco e poi la
+        rinomina. Se la sostituzione resta bloccata dopo i tentativi, l'errore
+        indica il percorso della copia recuperabile. Aggiornati docs/SPEC.md
+        (requisito sulla sicurezza del salvataggio in caso di blackout) e la
+        guida alla scrittura dei documenti. Le nove prove mirate coprono anche
+        le collisioni di nome e gli errori di scrittura, sincronizzazione e
+        sostituzione.
+      verify: Eseguire node --test tests/atomic-write.test.cjs per le nove prove sul
+        salvataggio. Eseguire npm run lint per lo stile e i tipi e npm test per
+        le prove complete e la compilazione. Su Windows sono passate 475 prove,
+        2 sono state saltate e la compilazione è riuscita. Il controllo git
+        ls-files -u non elenca conflitti.
+      note: The tests simulate failures on Windows. The file is flushed before
+        replacement, but the directory is not flushed. Each save that exhausts
+        the rename retries leaves a separate recovery copy in the destination
+        directory.
     classified:
       commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
       areas:
@@ -334,9 +315,9 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
-    returned: merge
-    findings: "the change conflicts with main: electron/atomic-write.cjs; update it
-      on the current base"
+    branch: feedndev/9kcfytzg-implement
+    base: 6687427e08203e4638133909f1090d166466b60a
+    commit: 3b839be476216691c07e6982ab699fdb11e0b660
 areas:
   - area: tests
     source: paths
