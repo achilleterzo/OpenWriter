@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: done
     rounds: 0
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -19,6 +19,14 @@ stages:
     branch: feedndev/zvn5jm6q-implement
     base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
     commit: 3d493d6c9549487fec2e0a743fdff3444ffd1e1a
+    approval:
+      commit: 3d493d6c9549487fec2e0a743fdff3444ffd1e1a
+      by: achilleterzo
+      party: person
+    decided:
+      by: achilleterzo
+      commit: 3d493d6c9549487fec2e0a743fdff3444ffd1e1a
+      base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
     delivery:
       in-short: Le impostazioni e le chiavi restano recuperabili anche se una
         scrittura si interrompe. Quando un archivio è già danneggiato, l'app
@@ -60,14 +68,6 @@ stages:
         settings are stored, adding backup copies of them"
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
-    approval:
-      commit: 3d493d6c9549487fec2e0a743fdff3444ffd1e1a
-      by: achilleterzo
-      party: person
-    decided:
-      by: achilleterzo
-      commit: 3d493d6c9549487fec2e0a743fdff3444ffd1e1a
-      base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
 areas:
   - area: tests
     source: paths
