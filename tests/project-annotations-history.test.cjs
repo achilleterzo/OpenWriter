@@ -25,19 +25,46 @@ function projectFixture() {
   }
 }
 
-test('mantiene 100 versioni e conserva le manuali quando elimina le automatiche più vecchie', () => {
+test('mantiene 100 versioni, conserva la manuale più vecchia e scarta la prima automatica', () => {
   const fixture = projectFixture()
   try {
     const { projectFile, document } = fixture
-    for (let index = 0; index < 99; index += 1) projectFile.addVersion(document, `auto-${index}`, { auto: true })
     const manual = projectFile.addVersion(document, 'manuale', { label: 'Punto importante' })
-    projectFile.addVersion(document, 'auto-99', { auto: true })
+    const firstAuto = projectFile.addVersion(document, 'auto-0', { auto: true })
+    const secondAuto = projectFile.addVersion(document, 'auto-1', { auto: true })
+    for (let index = 2; index < 99; index += 1) projectFile.addVersion(document, `auto-${index}`, { auto: true })
+    const lastAuto = projectFile.addVersion(document, 'auto-99', { auto: true })
 
     const versions = projectFile.listVersions(document).versions
     assert.equal(versions.length, 100)
     assert.ok(versions.some((version) => version.id === manual))
     assert.equal(projectFile.getVersion(document, manual), 'manuale')
     assert.equal(versions.filter((version) => version.auto).length, 99)
+    assert.equal(versions.some((version) => version.id === firstAuto), false)
+    assert.equal(projectFile.getVersion(document, secondAuto), 'auto-1')
+    assert.equal(projectFile.getVersion(document, lastAuto), 'auto-99')
+    assert.equal(fs.existsSync(path.join(fixture.root, '.ow', 'history', 'chapters', 'intro.md', `${firstAuto}.md`)), false)
+  } finally { fixture.cleanup() }
+})
+
+test('cancella una versione senza toccare le altre e rimuove la cronologia vuota', () => {
+  const fixture = projectFixture()
+  try {
+    const { projectFile, document, root } = fixture
+    const first = projectFile.addVersion(document, 'prima')
+    const second = projectFile.addVersion(document, 'seconda')
+    const historyDirectory = path.join(root, '.ow', 'history', 'chapters', 'intro.md')
+
+    assert.equal(projectFile.deleteVersion(document, first), true)
+    assert.deepEqual(projectFile.listVersions(document).versions.map((version) => version.id), [second])
+    assert.equal(projectFile.getVersion(document, second), 'seconda')
+    assert.equal(fs.existsSync(path.join(historyDirectory, `${first}.md`)), false)
+    assert.equal(projectFile.deleteVersion(document, 'missing-version'), false)
+    assert.deepEqual(projectFile.listVersions(document).versions.map((version) => version.id), [second])
+
+    assert.equal(projectFile.deleteVersion(document, second), true)
+    assert.equal(fs.existsSync(historyDirectory), false)
+    assert.equal(projectFile.listVersions(document).versions.length, 0)
   } finally { fixture.cleanup() }
 })
 
