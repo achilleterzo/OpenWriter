@@ -32,6 +32,9 @@ stages:
         session: 01MAKQ3K4P77HE4GFV7ZVPRVV2
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/k36c6fva-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 7bf5c031587ecb1daefe6995923d528ed761614a
     delivery:
       in-short: La protezione dei salvataggi conserva il testo esterno prima di
         sostituirlo, anche senza versioni automatiche. Se la copia non riesce,
@@ -356,9 +359,6 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
-    branch: feedndev/k36c6fva-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 7bf5c031587ecb1daefe6995923d528ed761614a
 areas:
   - area: tests
     source: paths
