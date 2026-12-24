@@ -296,49 +296,24 @@ stages:
         blocking:
           - L’avviso alla persona può sparire e nessun test se ne accorge
       performance:
-        commit: b9f0b9b5faaf5c1832bfffa93b113667e3208f2a
+        commit: 2c16312bd4454bbb25a38998f0c377e42bad5937
         by: achilleterzo/desktop-t0vidmr/1
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
         inShort: >-
-          Ho contato cosa si ripete a ogni caricamento e salvataggio delle
-          schede e delle bozze, leggendo il codice.
+          Confrontate prima e dopo le letture e scritture del file con schede e
+          bozze: **non cambiano**, una lettura e una scrittura per salvataggio.
 
 
-          - Con un file sano il lavoro è **lo stesso di prima**: una lettura e,
-          per salvare, una scrittura di tutto il file. Non si aggiungono cicli,
-          chiamate o librerie.
-
-          - Il file rovinato viene di norma spostato una volta sola, e l’avviso
-          non blocca l’app mentre è aperto.
-
-          - Resta un caso raro, di gravità bassa: un file rovinato e bloccato da
-          un altro programma viene ricopiato a ogni salvataggio.
+          Il lavoro in più (copia da parte, avviso) avviene solo se il file è
+          rovinato o illeggibile; all'avvio si legge in più un piccolo
+          promemoria.
 
 
-          Non ho fatto misure: la simulazione richiedeva un’approvazione e non è
-          partita.
-        findings:
-          - severity: low
-            title: Un file rovinato e bloccato da un altro programma viene ricopiato a ogni
-              salvataggio
-            where: electron/sessions-store.cjs:52
-            exploit: >-
-              Succede solo se il file delle sessioni è rovinato **e** un altro
-              programma lo lascia leggere ma non spostare, cancellare o
-              riscrivere, per un tempo lungo.
-
-
-              In quel caso ogni salvataggio (dopo ogni pausa nella scrittura)
-              crea una **nuova copia intera** e mostra un altro avviso, senza un
-              tetto: con un file di 20 MB, 100 salvataggi sono circa 2 GB.
-
-
-              È un caso raro. Lo ricavo dalla lettura del codice, non l’ho
-              misurato.
-            fix: In readAll, remember the damaged content already set aside (e.g. size+mtime
-              or the text itself). If renameSync and rmSync both failed and the
-              same content is read again, do not copy or report again.
+          Nessun problema di prestazioni. Conclusione dalla lettura del codice:
+          i tempi non sono misurati, lo script di prova richiedeva
+          un'approvazione.
+        findings: []
         blocking: []
 areas:
   - area: tests
