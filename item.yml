@@ -16,6 +16,9 @@ stages:
         session: 01MAKNCVSX5XM90CYZV007AN0H
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/zvn5jm6q-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 3d493d6c9549487fec2e0a743fdff3444ffd1e1a
     delivery:
       in-short: Le impostazioni e le chiavi restano recuperabili anche se una
         scrittura si interrompe. Quando un archivio è già danneggiato, l'app
@@ -43,9 +46,6 @@ stages:
       note: "The implementation centralizes corrupt-file preservation and reporting in
         \electron/json-file.cjs; backups use .corrupt with numbered suffixes
         when needed. No dependency or commit was added."
-    branch: feedndev/zvn5jm6q-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 3d493d6c9549487fec2e0a743fdff3444ffd1e1a
 areas:
   - area: tests
     source: paths
