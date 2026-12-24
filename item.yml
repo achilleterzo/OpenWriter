@@ -50,6 +50,25 @@ stages:
         decision. No approved sketch was present for this item. Dependencies
         were restored with npm ci because node_modules was incomplete;
         package-lock.json was not changed.
+    classified:
+      commit: 6c447598cdc3b7b9ee2413f574d220f821779577
+      areas:
+        - security
+        - performance
+        - code
+        - tests
+        - integrity
+        - dependencies
+        - auto-update
+        - system-access
+        - personal-data
+      reasons: "NOTE: the diff supplied is against an old local main (9898de0) and
+        carries many earlier dev commits; the item's own commit 6c44759 only
+        touches the outside-change backup (electron/, src/App.jsx, tests, docs).
+        Areas cover the whole supplied diff, to err on the side of inclusion."
+      important: true
+      by: achilleterzo/desktop-t0vidmr/2
+      model: anthropic/claude-sonnet-5-6
 areas:
   - area: tests
     source: paths
@@ -59,6 +78,16 @@ areas:
     source: paths
   - area: system-access
     source: paths
+  - area: security
+    source: classifier
+  - area: performance
+    source: classifier
+  - area: code
+    source: classifier
+  - area: auto-update
+    source: classifier
+  - area: personal-data
+    source: classifier
 links: []
 questions:
   - id: 01MAKJGQDZP4MFN4VJYMZ7ZJTB
