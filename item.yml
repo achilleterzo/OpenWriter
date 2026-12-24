@@ -18,3 +18,21 @@ questions: []
 createdBy: achilleterzo
 board: []
 level: task
+decisions:
+  - id: 01MAKK3HBV0WE26N325286K84W
+    choice: Una tabella con una riga che ha più celle dell'intestazione resta
+      mostrata come testo Markdown, non come tabella
+    why: La tabella dell'editor scarterebbe le celle in più e al salvataggio
+      sparirebbero dal file
+    instead: allargare l'intestazione aggiungendo colonne vuote; scartare le celle
+      in più come fa GitHub a video
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/1
+  - id: 01MAKK3HBVGDGEHA0XCA3YHXT2
+    choice: Le entità HTML come &copy; si vedono scritte così nell'editor e restano
+      identiche nel file
+    why: Prima al salvataggio diventavano testo letterale, e chi leggeva vedeva il
+      codice invece del simbolo
+    instead: mostrare il simbolo nell'editor e scrivere il simbolo nel file
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/1
