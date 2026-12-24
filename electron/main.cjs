@@ -34,6 +34,7 @@ const projectIcon = require('./project-icon.cjs')
 const { planImageMove, applyImageMove } = require('./document-images.cjs')
 const { findImages, rewriteImageDestinations } = require('./markdown-images.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { createSessionsStore } = require('./sessions-store.cjs')
 const { createFontsStore } = require('./fonts.cjs')
 const { parsePdf, MARKER } = require('./pdf-import.cjs')
 const textFiles = require('./text-file.cjs')
@@ -463,12 +464,25 @@ async function openDocument() {
   return readDocument(chosen)
 }
 
-function sessionsFilePath() {
-  return path.join(app.getPath('userData'), 'sessions.json')
-}
+const sessionsStore = createSessionsStore({ file: path.join(app.getPath('userData'), 'sessions.json'), onProblem: warnAboutSessions })
 
-function readSessions() {
-  try { return JSON.parse(fsSync.readFileSync(sessionsFilePath(), 'utf8')) } catch { return {} }
+// Il file delle schede aperte e delle bozze non si è potuto leggere: la persona deve saperlo, e sapere dov'è il testo.
+async function warnAboutSessions({ kind, file, copy }) {
+  logCrash(`sessioni: ${kind} ${copy || file}`)
+  await app.whenReady()
+  const message = {
+    damaged: t('The file with your open tabs and drafts is damaged'),
+    replaced: t('Your earlier tabs and drafts could not be loaded'),
+    unreadable: t('OpenWriter cannot read the file with your tabs and drafts'),
+  }[kind]
+  const detail = kind === 'unreadable'
+    ? t('To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.')
+    : t('A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}', { file: copy })
+  const options = { type: 'warning', buttons: [t('Show the file'), t('Close')], defaultId: 1, cancelId: 1, message, detail, noLink: true }
+  const owner = currentWindow()
+  const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options)
+  if (response === 0) shell.showItemInFolder(copy || file)
+  if (copy) sessionsStore.dismiss()
 }
 
 // Una sessione (schede aperte, bozze, vista laterale) per ogni progetto; senza progetto usa la chiave '__none__'.
@@ -488,9 +502,7 @@ function moveSessions(from, to) {
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, inner]) => [rebase(key), walk(inner)]))
     return rebase(value)
   }
-  const sessions = readSessions()
-  if (!Object.keys(sessions).length) return
-  writeFileAtomic(sessionsFilePath(), JSON.stringify(walk(sessions), null, 2))
+  sessionsStore.update(walk)
 }
 
 // Diario degli arresti (crash.log nei dati dell'app): quando la finestra resta vuota senza nulla in console, qui si legge perché.
@@ -524,7 +536,7 @@ function setAsideHeavyDrafts(session) {
 }
 
 function loadSession({ startup = false } = {}) {
-  const session = readSessions()[sessionKey()] || null
+  const session = sessionsStore.load(sessionKey())
   if (!startup) return session
   let interrupted = false
   // Il segno d'avvio è della prima finestra: un'altra, aperta mentre quella lavora, lo scambierebbe per un avvio interrotto.
@@ -539,11 +551,7 @@ function loadSession({ startup = false } = {}) {
 
 function saveSession(session) {
   try { fsSync.rmSync(startupMarkerPath(), { force: true }) } catch { /* innocuo */ }
-  const sessions = readSessions()
-  sessions[sessionKey()] = session
-  fsSync.mkdirSync(app.getPath('userData'), { recursive: true })
-  // Scrittura atomica: con bozze grandi (immagini incorporate) un arresto a metà lascerebbe il file troncato e, alla riapertura, tutte le sessioni perse.
-  writeFileAtomic(sessionsFilePath(), JSON.stringify(sessions))
+  sessionsStore.save(sessionKey(), session)
   return true
 }
 
@@ -3283,6 +3291,9 @@ app.whenReady().then(async () => {
   loadLanguage()
   const first = await openWindow()
   ambient.run({ window: first, context: lastEntry.context }, buildMenu)
+  // Un avviso non ancora chiuso la volta scorsa (per esempio un danno scoperto mentre l'app si chiudeva).
+  const setAside = sessionsStore.pendingCopy()
+  if (setAside) warnAboutSessions({ kind: 'replaced', copy: setAside }).catch((error) => console.error(error.message))
   // Il ponte e il server HTTP degli agenti li serve questo processo, sempre.
   mcpBridge.start()
   if (loadPreferences()['openwriter.mcpHttp'] === 'on') startMcpHttp().catch((error) => console.error('Server MCP HTTP non avviato:', error.message))

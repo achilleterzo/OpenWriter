@@ -48,7 +48,7 @@ A tab opened by a single click is a preview and is replaced by the next file, un
 
 The context menu can open, rename, move to the trash, and reveal files and folders in the file manager. Drag and drop copies documents into the project without overwriting existing files.
 
-The session is restored per project, including open tabs, unsaved drafts, the active document, expanded folders, and panel state.
+The session is restored per project, including open tabs, unsaved drafts, the active document, expanded folders, and panel state. If the sessions file is damaged it is set aside as `sessions.damaged-<date>.json` in the user data directory, keeping the text of the drafts, and you are told where it is.
 
 A folder with its own `.ow` directory is a sub-project: the nearest `.ow` owns the history, the notes and the bookmarks of a document ([project-owner.cjs](reference/electron/project-owner.cjs.md)). A project can also link Markdown files that live elsewhere, without copying them ([project-links.cjs](reference/electron/project-links.cjs.md)), point at reference folders outside it that the assistant may only read ([project-references.cjs](reference/electron/project-references.cjs.md)), and choose an icon that travels with the project ([project-icon.cjs](reference/electron/project-icon.cjs.md)).
 
@@ -192,6 +192,7 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
   - [semantic-pack.cjs.md](reference/electron/semantic-pack.cjs.md) ([semantic-pack.cjs](../electron/semantic-pack.cjs)) — Downloadable model and runtime for the search by meaning
   - [semantic-embedder-worker.cjs.md](reference/electron/semantic-embedder-worker.cjs.md) ([semantic-embedder-worker.cjs](../electron/semantic-embedder-worker.cjs)) — Thread that runs the embedding model
   - [semantic-embedder.cjs.md](reference/electron/semantic-embedder.cjs.md) ([semantic-embedder.cjs](../electron/semantic-embedder.cjs)) — Turns texts into embedding vectors (WebAssembly)
+  - [sessions-store.cjs.md](reference/electron/sessions-store.cjs.md) ([sessions-store.cjs](../electron/sessions-store.cjs)) — Open tabs and drafts on disk; a damaged file is set aside, never overwritten
   - [memory-store.cjs.md](reference/electron/memory-store.cjs.md) ([memory-store.cjs](../electron/memory-store.cjs)) — Project memory entries and file references
   - [skills-store.cjs.md](reference/electron/skills-store.cjs.md) ([skills-store.cjs](../electron/skills-store.cjs)) — Writing skills: global and project libraries
   - [project-tools.cjs.md](reference/electron/project-tools.cjs.md) ([project-tools.cjs](../electron/project-tools.cjs)) — File tools for the assistant (listing, reading, creating; the search lives in `project-search.cjs`)

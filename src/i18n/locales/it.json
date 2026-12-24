@@ -1633,5 +1633,11 @@
   "Edits and steps": "Modifiche e passaggi",
   "Each switch starts from the general settings (Settings → Tools); changing it applies to this project only.": "Ogni interruttore parte dalle impostazioni generali (Impostazioni → Strumenti); cambiarlo vale solo per questo progetto.",
   "The reasoning with the tools, the step limit and the automatic continuation are the same for every project: Settings → Tools.": "Il ragionamento con gli strumenti, il limite dei passaggi e la ripresa automatica sono uguali per tutti i progetti: Impostazioni → Strumenti.",
-  "They are the same for every project.": "Sono gli stessi per tutti i progetti."
+  "They are the same for every project.": "Sono gli stessi per tutti i progetti.",
+  "The file with your open tabs and drafts is damaged": "Il file con le schede aperte e le bozze è rovinato",
+  "Your earlier tabs and drafts could not be loaded": "Non è stato possibile caricare le schede e le bozze di prima",
+  "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter non riesce a leggere il file con le schede e le bozze",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.": "Per non perdere quello che contiene, il file non viene sovrascritto: le modifiche a schede e bozze non si salvano finché non si riesce a leggerlo. Salva i documenti su file.",
+  "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "È stata messa da parte una copia con il testo delle bozze. Puoi aprirla con un editor di testo:\n{file}",
+  "Show the file": "Mostra il file"
 }

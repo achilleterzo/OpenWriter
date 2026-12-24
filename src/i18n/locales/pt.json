@@ -1633,5 +1633,11 @@
   "Edits and steps": "Edições e passos",
   "Each switch starts from the general settings (Settings → Tools); changing it applies to this project only.": "Cada interruptor parte das definições gerais (Definições → Ferramentas); alterá-lo vale apenas para este projeto.",
   "The reasoning with the tools, the step limit and the automatic continuation are the same for every project: Settings → Tools.": "O raciocínio com as ferramentas, o limite de passos e a continuação automática são iguais para todos os projetos: Definições → Ferramentas.",
-  "They are the same for every project.": "São os mesmos para todos os projetos."
+  "They are the same for every project.": "São os mesmos para todos os projetos.",
+  "The file with your open tabs and drafts is damaged": "O ficheiro com os separadores abertos e os rascunhos está danificado",
+  "Your earlier tabs and drafts could not be loaded": "Não foi possível carregar os separadores e os rascunhos anteriores",
+  "OpenWriter cannot read the file with your tabs and drafts": "O OpenWriter não consegue ler o ficheiro com os separadores e os rascunhos",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.": "Para preservar o conteúdo, o ficheiro não é substituído: as alterações nos separadores e rascunhos não são guardadas até que possa ser lido. Guarde os documentos em ficheiros.",
+  "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Foi posta de parte uma cópia com o texto dos rascunhos. Pode abri-la com um editor de texto:\n{file}",
+  "Show the file": "Mostrar o ficheiro"
 }

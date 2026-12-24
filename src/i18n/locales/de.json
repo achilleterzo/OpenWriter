@@ -1633,5 +1633,11 @@
   "Edits and steps": "Änderungen und Schritte",
   "Each switch starts from the general settings (Settings → Tools); changing it applies to this project only.": "Jeder Schalter geht von den allgemeinen Einstellungen aus (Einstellungen → Werkzeuge); eine Änderung gilt nur für dieses Projekt.",
   "The reasoning with the tools, the step limit and the automatic continuation are the same for every project: Settings → Tools.": "Das Nachdenken mit den Werkzeugen, das Schrittlimit und das automatische Fortfahren sind für alle Projekte gleich: Einstellungen → Werkzeuge.",
-  "They are the same for every project.": "Sie gelten für alle Projekte."
+  "They are the same for every project.": "Sie gelten für alle Projekte.",
+  "The file with your open tabs and drafts is damaged": "Die Datei mit Ihren geöffneten Tabs und Entwürfen ist beschädigt",
+  "Your earlier tabs and drafts could not be loaded": "Ihre früheren Tabs und Entwürfe konnten nicht geladen werden",
+  "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter kann die Datei mit Ihren Tabs und Entwürfen nicht lesen",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.": "Damit ihr Inhalt erhalten bleibt, wird die Datei nicht überschrieben: Änderungen an Tabs und Entwürfen werden erst gespeichert, wenn sie gelesen werden kann. Speichern Sie Ihre Dokumente in Dateien.",
+  "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Eine Kopie mit dem Text Ihrer Entwürfe wurde beiseitegelegt. Sie können sie mit einem Texteditor öffnen:\n{file}",
+  "Show the file": "Datei anzeigen"
 }

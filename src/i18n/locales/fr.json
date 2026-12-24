@@ -1633,5 +1633,11 @@
   "Edits and steps": "Modifications et étapes",
   "Each switch starts from the general settings (Settings → Tools); changing it applies to this project only.": "Chaque interrupteur part des réglages généraux (Réglages → Outils) ; le changer ne vaut que pour ce projet.",
   "The reasoning with the tools, the step limit and the automatic continuation are the same for every project: Settings → Tools.": "Le raisonnement avec les outils, la limite d'étapes et la poursuite automatique sont les mêmes pour tous les projets : Réglages → Outils.",
-  "They are the same for every project.": "Ils sont les mêmes pour tous les projets."
+  "They are the same for every project.": "Ils sont les mêmes pour tous les projets.",
+  "The file with your open tabs and drafts is damaged": "Le fichier de vos onglets ouverts et brouillons est endommagé",
+  "Your earlier tabs and drafts could not be loaded": "Vos onglets et brouillons précédents n'ont pas pu être chargés",
+  "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter ne peut pas lire le fichier de vos onglets et brouillons",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.": "Pour conserver son contenu, le fichier n'est pas écrasé : les modifications des onglets et brouillons ne sont pas enregistrées tant qu'il est illisible. Enregistrez vos documents dans des fichiers.",
+  "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Une copie contenant le texte de vos brouillons a été mise de côté. Vous pouvez l'ouvrir avec un éditeur de texte :\n{file}",
+  "Show the file": "Afficher le fichier"
 }
