@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: todo
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/2
@@ -312,6 +312,9 @@ stages:
           un'approvazione.
         findings: []
         blocking: []
+    returned: merge
+    findings: "the change conflicts with main: electron/main.cjs; update it on the
+      current base"
 areas:
   - area: tests
     source: paths
