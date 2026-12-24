@@ -132,52 +132,52 @@ stages:
               splitting the whole source.
         blocking: []
       performance:
-        commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
+        commit: dfeda480037e3da25bbfb6f61ea817322b920342
         by: achilleterzo/desktop-t0vidmr/2
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
         inShort: >-
-          Ho guardato cosa si ripete nel nuovo codice quando un documento viene
-          aperto o salvato, pensando a testi fino a circa 1 MB (mille volte gli
-          esempi delle prove).
+          Ho contato, leggendo il codice, il lavoro ripetuto quando si apre e si
+          salva un documento.
 
 
-          - **Un problema** (medio): il controllo delle tabelle rilegge tutto il
-          resto del documento a ogni blocco.
-
-          - Il resto (protezione dei caratteri, apici del codice, entità come
-          `&copy;`, definizioni dei link) lavora una volta su pezzi piccoli:
-          nessun rallentamento da segnalare.
+          **Un problema medio**: il nuovo controllo sulle tabelle rilegge il
+          resto del file a ogni blocco, quindi i documenti molto lunghi si
+          aprono più lentamente. Il resto cresce in proporzione al testo.
 
 
-          **Non ho misurato i tempi**: lo script di prova richiedeva un permesso
-          che non avevo, quindi i numeri sono una stima dalla lettura del
-          codice.
+          **Tempi stimati, non misurati**: non avevo il permesso di eseguire
+          `node`.
         findings:
           - severity: medium
-            title: "Aprire un documento grande rilegge tutto il resto del testo a ogni
-              blocco: il tempo cresce col quadrato della lunghezza"
-            where: src/lib/safeWriteExtensions.js:81
+            title: "Aprire un documento lungo diventa più lento: per ogni blocco di testo il
+              nuovo controllo sulle tabelle rilegge tutto il resto del file"
+            where: src/lib/safeWriteExtensions.js:93
             exploit: >-
-              Il nuovo controllo delle tabelle con celle in più
-              (`overflowingTable`) viene provato dal lettore Markdown **a ogni
-              titolo, paragrafo, elenco o tabella**, e ogni volta spezza in
-              righe tutto il testo che resta (`src.split`), anche se lì non c'è
-              nessuna tabella.
+              Il controllo delle tabelle con celle in più viene provato a ogni
+              blocco (titolo, paragrafo, riga vuota, tabella), e ogni volta
+              spezza in righe **tutto il testo che resta**, anche se lì non c'è
+              nessuna tabella. Il lavoro cresce con il quadrato della lunghezza.
 
 
-              Stima dal codice, non misurata: a 100 KB non si nota; a circa 1 MB
-              (20.000 righe, migliaia di blocchi) sono decine di milioni di
-              righe copiate, cioè **qualche secondo in più** a finestra ferma.
+              - circa 1.000 righe: mezzo milione di righe create, non si nota;
+
+              - circa 10.000 righe: decine di milioni, a occhio uno o due
+              secondi in più;
+
+              - circa 60.000 righe (mille volte gli esempi delle prove):
+              centinaia di milioni, molti secondi con la finestra ferma.
 
 
-              Succede aprendo il file, quando cambia da fuori, e nella vista
-              sorgente a ogni pausa di mezzo secondo nella scrittura.
-            fix: In overflowingTable, do not split the whole src. Read the first two lines
-              with indexOf, return null unless they are a header and delimiter
-              row, then advance line by line (indexOf or a sticky regex) only
-              while the lines still belong to the table. Cost then depends on
-              the table size, not on the rest of the document.
+              Succede all'apertura, e nella vista sorgente a ogni pausa di mezzo
+              secondo mentre si scrive. **Sono stime dal conteggio, non
+              misure**: non ho avuto il permesso di eseguire node.
+            fix: "In RawTable tokenize/overflowingTable, check the first two lines before
+              splitting: find the first two newlines with indexOf, return early
+              unless line 0 contains '|' and line 1 matches DELIMITER_ROW; then
+              read the following rows one at a time (indexOf loop) and stop at
+              the first line that ends the table, instead of src.split('\\n') on
+              the whole remainder."
         blocking: []
       quality:
         commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
