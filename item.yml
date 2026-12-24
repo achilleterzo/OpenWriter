@@ -64,60 +64,61 @@ stages:
       model: anthropic/claude-sonnet-5-6
     checks:
       security:
-        commit: 7602fa550af1ea85cdb23f81b6c4cd1b9748da92
+        commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
         by: achilleterzo/desktop-t0vidmr/1
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
         inShort: >-
-          Ho provato a immaginare come abusare del nuovo salvataggio: preparare
-          in anticipo il file provvisorio, leggere segreti da copie con permessi
-          larghi, far scrivere altrove con un collegamento.
+          Ho cercato modi di abusare del nuovo salvataggio leggendo il codice
+          (la prova pratica non è partita: mancava l’approvazione).
 
 
-          - Il nome provvisorio ora è casuale e nuovo: un `file.tmp` preparato
-          da altri **non serve più** a far sovrascrivere dati.
+          - Il nome temporaneo è casuale e nessuno può prepararlo prima.
 
-          - I file con segreti nascono ancora con permessi ristretti.
+          - I file segreti dell’app restano con permessi ristretti e password
+          cifrate.
 
-          - Un problema **lieve**: un salvataggio fallito lascia copie nascoste
-          che possono finire in git.
+          - **Un problema basso:** le copie rimaste di file come `.env` non sono
+          escluse da git.
 
 
-          Solo lettura del codice: non ho potuto eseguire prove.
+          Non di sicurezza, dedotto e non provato: un file in **sola lettura**
+          probabilmente non si salva più.
         findings:
           - severity: low
-            title: Un salvataggio fallito lascia copie nascoste del file, che git può
-              pubblicare (OWASP A02)
-            where: electron/atomic-write.cjs:61
+            title: Le copie temporanee rimaste dopo un salvataggio fallito possono portare
+              in git il contenuto di file segreti come .env (OWASP A02)
+            where: electron/atomic-write.cjs:27
             exploit: >-
-              Non serve un aggressore attivo: basta che il salvataggio fallisca,
-              per esempio perché un altro programma tiene bloccato il file.
+              Non serve un aggressore attivo, bastano condizioni poco comuni.
 
 
-              - La persona salva un file riservato, per esempio `.env`, e la
-              rinomina finale fallisce.
-
-              - Accanto resta `..env.<numero>-<caratteri casuali>.tmp` con tutto
-              il contenuto nuovo. Ogni altro tentativo ne aggiunge uno, e
-              nessuno li cancella; l'albero dei file non li mostra perché
-              iniziano con un punto.
-
-              - Le regole di `.gitignore` come `.env` e `.env.*` **non coprono**
-              quel nome: un `git add .` include la copia, e con essa le
-              password.
+              1. La persona modifica in OpenWriter un file con segreti, per
+              esempio `.env`, che `.gitignore` esclude da git.
 
 
-              Con un file di sola lettura succede a ogni salvataggio: da quanto
-              si legge nel codice (non provato), la copia nasce di sola lettura
-              e `flushFile` non riesce ad aprirla in scrittura.
-            fix: Decide and document when the temporary copy is worth keeping. Remove it on
-              failure whenever the content is still in the editor (text,
-              documents, notes), or keep at most one recovery copy per
-              destination in an app-private folder outside the project, and tell
-              the user its path in the error. Also remove partial temporaries
-              when the write itself fails (e.g. ENOSPC), and fsync through the
-              same descriptor used to write (openSync with 'wx', write, fsync,
-              close) so a read-only mode does not make the flush fail.
+              2. Il salvataggio fallisce perché un altro programma tiene il file
+              bloccato oltre i tentativi (circa 0,6 secondi), oppure il computer
+              si spegne prima della rinomina.
+
+
+              3. Accanto resta una copia tipo `..env.1234-ab12.tmp`, con tutti i
+              segreti. Le righe `.env` e `.env.*` di `.gitignore` non la
+              coprono, perché il nome inizia con due punti.
+
+
+              4. Al successivo `git add -A` la copia entra nel repository e chi
+              lo legge ottiene i segreti.
+
+
+              Ogni tentativo fallito lascia una copia in più, che nessuno
+              cancella. Prima, con il file bloccato, il temporaneo veniva
+              rimosso.
+            fix: Use a temporary name that ignore rules for the target still cover (for
+              example `<name>.<pid>-<random>.tmp`, without the leading dot, so
+              `.env.*` matches it), or keep recovery copies outside the project
+              folder (app data). Also clean up old leftovers after the next
+              successful save, and tell the user the recovery file exists.
         blocking: []
       performance:
         commit: 7602fa550af1ea85cdb23f81b6c4cd1b9748da92
