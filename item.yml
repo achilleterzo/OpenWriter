@@ -17,8 +17,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 1
+    state: todo
+    rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJSESSE8E6DB5ZH62QC12V
@@ -222,6 +222,167 @@ stages:
           di prova richiedeva un’approvazione che non avevo.
         findings: []
         blocking: []
+      quality:
+        commit: dffaf042aca3272a3a315f8af2feae9ea9d2990a
+        by: achilleterzo/desktop-t0vidmr/2
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho letto il codice cambiato e l'ho confrontato con specifica e
+          documentazione.
+
+
+          - **Due problemi gravi**: l'avviso di copia fallita al salvataggio non
+          può comparire; la regola della copia è duplicata e si comporta in due
+          modi.
+
+          - Tre medi: a versioni spente l'ultimo testo letto è ignorato, editor
+          e scheda possono divergere, mancano le traduzioni.
+
+
+          **Non ho eseguito le prove** (comando non autorizzato) né provato
+          l'applicazione a schermo.
+        findings:
+          - severity: high
+            title: Se la copia fallisce al salvataggio, l'avviso previsto non compare mai
+            where: src/App.jsx:947
+            exploit: >-
+              L'interfaccia riconosce l'errore dal suo codice (`error?.code ===
+              'EXTERNAL_BACKUP_FAILED'`), ma Electron, nel passaggio tra
+              processo principale e interfaccia, **trasmette solo il
+              messaggio**: il codice si perde e quella riga non si esegue mai.
+
+
+              Resta solo «Errore durante l'operazione», contro REQ-011 della
+              specifica (se la copia non riesce, la persona viene avvisata). Chi
+              aggiunge un altro salvataggio copierà un controllo che sembra
+              funzionare.
+
+
+              Anche `saveDocument` (poco sopra, salvataggio senza gestione
+              dell'errore) non avvisa.
+            fix: "Return an explicit result from document:save-markdown and text:save (e.g.
+              { backupFailed: true }), as already done for { conflict: true },
+              or match on a stable marker in error.message. Handle it in one
+              helper used by saveTab, saveDocument and saveTextTab."
+          - severity: high
+            title: La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
+              risposte diverse
+            where: electron/text-file.cjs:95
+            exploit: >-
+              La regola sta sia in `writeDocument` (documenti Markdown) sia in
+              `writeTextFile` (lettore di testo), e l'errore relativo è ricreato
+              in quattro punti.
+
+
+              Le due versioni già non coincidono. Quando non si conosce l'ultimo
+              testo letto, il lettore di testo **fa sempre la copia**; il
+              Markdown, con le versioni automatiche spente, **non la fa**.
+
+
+              La prossima modifica alla regola andrà ripetuta in entrambe, e
+              dimenticarne una può far perdere testo.
+            fix: Extract one function, e.g. preserveBeforeReplace({ previous, next,
+              expected, force, keep }) with a single backupFailure(), used by
+              both writers and by addRequiredHistoryVersion in main.cjs; decide
+              once what an unknown expected text means.
+          - severity: medium
+            title: Con le versioni spente il salvataggio Markdown ignora il testo atteso, e
+              la prova fa credere il contrario
+            where: electron/main.cjs:2890
+            exploit: >-
+              La decisione è divisa tra chi chiama e chi scrive. `main.cjs`
+              passa `keepPrevious: null` quando le versioni sono spente, quindi
+              `writeDocument` salta tutto il blocco e `expectedContent`
+              (l'ultimo testo letto) **non ha effetto**.
+
+
+              La prova «con versioni spente la copia esterna viene comunque
+              richiesta» passa invece una funzione di copia, un caso che l'app
+              non produce. La scheda di `document-write.cjs` in `docs/reference`
+              promette che `expectedContent` chiude la finestra tra controllo e
+              scrittura.
+
+
+              Chi tocca questo codice si fiderà di una protezione provata solo
+              in apparenza. I `try` annidati, con rami ripetuti sul tipo di
+              errore, rendono difficile accorgersene.
+            fix: "Always pass a keepPrevious from main.cjs and let writeDocument decide:
+              outside change => mandatory copy; ordinary automatic version =>
+              optional, controlled by a flag. Flatten the nested try/catch so
+              only the read handles ENOENT."
+          - severity: medium
+            title: Se la copia fallisce durante la rilettura, editor e scheda restano in
+              disaccordo
+            where: src/App.jsx:681
+            exploit: >-
+              Per un documento senza modifiche, l'editor viene comunque
+              aggiornato col testo del disco (`setContent`), ma la scheda
+              (`content`, `synced`) no, perché `preserved` è falso.
+
+
+              È uno stato nuovo e non voluto: chi lavora su rilettura, bozze o
+              fusione non può più contare sul fatto che `synced` corrisponda a
+              ciò che si vede.
+            fix: "Decide one outcome when the copy fails: either update editor and tab
+              together (the disk file is intact), or update neither (skip
+              setContent too)."
+          - severity: medium
+            title: Il nuovo avviso non è tradotto in nessuna lingua
+            where: src/App.jsx:632
+            exploit: >-
+              La frase «Could not preserve the outside version; the file was not
+              changed» manca nei cinque file in `src/i18n/locales`, quindi
+              appare in inglese anche a chi usa l'italiano. REQ-023 della
+              specifica chiede sei lingue.
+
+
+              È ripetuta più volte in `App.jsx`: ogni ritocco del testo va
+              rifatto in tutti quei punti e nelle traduzioni.
+            fix: Add the key to the it/fr/es/de/pt locale files and show it from a single
+              helper in App.jsx.
+        blocking:
+          - Se la copia fallisce al salvataggio, l'avviso previsto non compare
+            mai
+          - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
+            risposte diverse
+    returned: changes
+    findings: >-
+      Se la copia fallisce al salvataggio, l'avviso previsto non compare mai
+      (high), src/App.jsx:947: L'interfaccia riconosce l'errore dal suo codice
+      (`error?.code === 'EXTERNAL_BACKUP_FAILED'`), ma Electron, nel passaggio
+      tra processo principale e interfaccia, **trasmette solo il messaggio**: il
+      codice si perde e quella riga non si esegue mai.
+
+
+      Resta solo «Errore durante l'operazione», contro REQ-011 della specifica
+      (se la copia non riesce, la persona viene avvisata). Chi aggiunge un altro
+      salvataggio copierà un controllo che sembra funzionare.
+
+
+      Anche `saveDocument` (poco sopra, salvataggio senza gestione dell'errore)
+      non avvisa. Fix: Return an explicit result from document:save-markdown and
+      text:save (e.g. { backupFailed: true }), as already done for { conflict:
+      true }, or match on a stable marker in error.message. Handle it in one
+      helper used by saveTab, saveDocument and saveTextTab.
+
+      La regola «prima copia, poi sovrascrivi» è scritta due volte e dà risposte
+      diverse (high), electron/text-file.cjs:95: La regola sta sia in
+      `writeDocument` (documenti Markdown) sia in `writeTextFile` (lettore di
+      testo), e l'errore relativo è ricreato in quattro punti.
+
+
+      Le due versioni già non coincidono. Quando non si conosce l'ultimo testo
+      letto, il lettore di testo **fa sempre la copia**; il Markdown, con le
+      versioni automatiche spente, **non la fa**.
+
+
+      La prossima modifica alla regola andrà ripetuta in entrambe, e
+      dimenticarne una può far perdere testo. Fix: Extract one function, e.g.
+      preserveBeforeReplace({ previous, next, expected, force, keep }) with a
+      single backupFailure(), used by both writers and by
+      addRequiredHistoryVersion in main.cjs; decide once what an unknown
+      expected text means.
 areas:
   - area: tests
     source: paths
