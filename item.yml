@@ -9,30 +9,129 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 0
-    workers: []
-areas: []
+    workers:
+      - instance: achilleterzo/desktop-t0vidmr/1
+        session: 01MAKJH66GAND7GJDP5E0TC2TS
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+    delivery:
+      in-short: >-
+        Questo programma è un editor di documenti di testo: abbiamo controllato
+        che aprire un documento e salvarlo non ne cambi il contenuto, e in
+        diversi casi lo cambiava o ne perdeva pezzi.
+
+
+        Ora quei casi sono corretti e un controllo automatico li tiene d'occhio.
+        Resta da sapere che salvando può ancora cambiare **il modo di scrivere**
+        (non le parole), salvo pochi casi rari elencati sotto, e che la prova
+        non è stata fatta a mano nell'applicazione aperta.
+      done: >-
+        Ho aggiunto una prova automatica (`tests/document-round-trip.test.cjs`)
+        con quattro documenti di esempio: intestazioni, tabelle, note, formule,
+        codice e HTML.
+
+
+        Per ognuno controlla che il file salvato, letto da un lettore Markdown,
+        mostri le stesse cose dell'originale, e che un secondo salvataggio non
+        cambi nulla.
+
+
+        Ho corretto le perdite e le alterazioni trovate:
+
+
+        - una `|` in una cella di tabella spezzava la cella e il testo dopo
+        spariva;
+
+        - una riga di tabella con più celle dell'intestazione perdeva quelle in
+        più;
+
+        - un blocco di codice che contiene un altro blocco, o codice con apici
+        rovesciati, si rompeva;
+
+        - un blocco di codice all'inizio di una voce di elenco usciva
+        dall'elenco;
+
+        - testo come `\# non è un titolo` diventava un titolo o un elenco;
+
+        - un `#` in fondo a un titolo spariva;
+
+        - simboli scritti come `&copy;` diventavano il codice letterale;
+
+        - le definizioni di link non usate, anche quelle usate come commenti
+        nascosti, sparivano;
+
+        - un file con il segno invisibile iniziale di alcuni programmi Windows
+        (BOM) rovinava il blocco di informazioni in testa al documento.
+
+
+        La lista delle funzioni dell'editor che leggono e scrivono il file è ora
+        in un solo posto (`src/lib/documentSchema.js`), usato sia
+        dall'applicazione sia dalla prova. Ho aggiornato la documentazione di
+        riferimento.
+      verify: >-
+        Eseguire `npm test`: 366 prove superate, 2 saltate, e l'applicazione si
+        compila. Anche `npm run lint` passa.
+
+
+        A mano: aprire `tests/fixtures/documents/headings-and-tables.md`
+        nell'applicazione, modificare una parola, salvare e confrontare il file.
+      not-done: >-
+        Non ho provato l'applicazione aperta a schermo: la prova usa l'editor
+        senza finestra.
+
+
+        Cose che salvando cambiano ancora:
+
+
+        - senza perdita di testo: i segni di elenco e di riga separatrice, gli
+        spazi nelle tabelle, i titoli sottolineati e il codice rientrato
+        (riscritti con `#` e con i recinti), i link a riferimento (riscritti per
+        esteso) e gli a capo di Windows (CRLF diventa LF);
+
+        - un elenco numerato che inizia da 0 viene rinumerato da 1;
+
+        - un elenco scritto sulla stessa riga di una voce numerata (`1. - voce`)
+        l'editor lo legge come testo: ora viene salvato come testo (`1. \-
+        voce`), mentre prima altri programmi continuavano a vederlo come elenco;
+
+        - un blocco di codice aperto sulla stessa riga di una casella da
+        spuntare (`- [x]` seguito dal recinto) viene letto e salvato come testo;
+
+        - elenchi vicini con segni diversi (`*` e `+`) possono ricevere o
+        perdere una riga vuota al secondo salvataggio.
+      note: safeWriteExtensions.js imports @tiptap/extension-code-block, which is
+        installed through StarterKit and not listed in package.json, the same
+        way extension-italic and extension-paragraph are already imported. The
+        Markdown library registers editor tokenizers on the shared marked
+        instance, so the test renders with its own Marked instance.
+    branch: feedndev/4mck1gvx-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
+areas:
+  - area: tests
+    source: paths
 links: []
 questions: []
-createdBy: achilleterzo
-board: []
-level: task
 decisions:
   - id: 01MAKK3HBV0WE26N325286K84W
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/1
     choice: Una tabella con una riga che ha più celle dell'intestazione resta
       mostrata come testo Markdown, non come tabella
     why: La tabella dell'editor scarterebbe le celle in più e al salvataggio
       sparirebbero dal file
     instead: allargare l'intestazione aggiungendo colonne vuote; scartare le celle
       in più come fa GitHub a video
+  - id: 01MAKK3HBVGDGEHA0XCA3YHXT2
     stage: implement
     by: achilleterzo/desktop-t0vidmr/1
-  - id: 01MAKK3HBVGDGEHA0XCA3YHXT2
     choice: Le entità HTML come &copy; si vedono scritte così nell'editor e restano
       identiche nel file
     why: Prima al salvataggio diventavano testo letterale, e chi leggeva vedeva il
       codice invece del simbolo
     instead: mostrare il simbolo nell'editor e scrivere il simbolo nel file
-    stage: implement
-    by: achilleterzo/desktop-t0vidmr/1
+createdBy: achilleterzo
+board: []
+level: task
