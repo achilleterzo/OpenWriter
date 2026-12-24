@@ -262,6 +262,13 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
+    approval:
+      commit: 80ac0485bc9da0f3d9aae964d8f3860218d95dcf
+      by: achilleterzo/desktop-t0vidmr/1
+      party: achilleterzo
+      instance: achilleterzo/desktop-t0vidmr/1
+      session: 01MAM25843HCGHS006YJ4C86B5
+      model: anthropic/claude-sonnet-5-6
 areas:
   - area: tests
     source: paths
