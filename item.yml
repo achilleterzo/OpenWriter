@@ -68,36 +68,33 @@ stages:
         more than 100 non-automatic versions, the oldest one is still discarded,
         as REQ-012 (at most 100 versions per document) requires.
     classified:
-      commit: 5baed14d8829b822cc4e3838ad9687da7f1f9b4a
+      commit: 80ac0485bc9da0f3d9aae964d8f3860218d95dcf
       areas:
         - integrity
-        - system-access
         - personal-data
         - security
-        - performance
         - code
         - tests
-      reasons: Integrity — docs/SPEC.md updates REQ-022 with a command to run three
-        test suites. System-access — tests/project-annotations-history.test.cjs
-        creates temporary project files, renames a document and removes the test
-        directory. Personal-data — electron/project-file.cjs,
-        electron/notes-store.cjs and electron/bookmarks-store.cjs stop
-        operations to protect stored document history, notes and bookmarks from
-        being overwritten. Security — electron/project-file.cjs rejects an
-        unexpected JSON structure in the history index before using it for
-        version operations. Performance —
-        tests/project-annotations-history.test.cjs repeatedly saves documents
-        and reads every retained version in a full history. Code —
-        electron/project-file.cjs, electron/notes-store.cjs and
-        electron/bookmarks-store.cjs change how three storage components handle
-        invalid data. Tests — tests/project-annotations-history.test.cjs adds
-        checks for version limits, deletion, moves, external edits and damaged
-        files. Ordinary — the change can be reversed. It protects existing files
-        and deletes only temporary test data. It introduces no new use of
-        personal data, money movement or external release.
+      reasons: "integrity: tests/project-annotations-history.test.cjs is a new test
+        file and docs/SPEC.md changes REQ-022, the command that checks it; no
+        test is removed or weakened. personal-data:
+        electron/bookmarks-store.cjs, notes-store.cjs and project-file.cjs
+        change how stored bookmarks, notes and version history of users'
+        documents are read and protected from overwriting. security: the same
+        three files add validation of the content of files on disk, stopping
+        writes over damaged data, so it is included in doubt. code:
+        electron/bookmarks-store.cjs, notes-store.cjs and project-file.cjs
+        change, in several files, what the stores do on a valid but non-list
+        file (they throw instead of returning an empty list), a behaviour
+        callers depend on. tests: the three electron files change behaviour and
+        tests/project-annotations-history.test.cjs checks it. Ordinary: none of
+        money, personal data, deletion or release applies, since nothing is
+        newly collected or sent, nothing is deleted or converted (damaged files
+        are now kept), nothing is published, and the change can be undone by
+        another change."
       important: false
-      by: achilleterzo/desktop-t0vidmr/2
-      model: openai/default
+      by: achilleterzo/desktop-t0vidmr/1
+      model: anthropic/claude-sonnet-5-6
     checks:
       security:
         commit: 198d9d8cca45f40c07a3ca21008a72ded75de351
