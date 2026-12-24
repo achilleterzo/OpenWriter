@@ -19,6 +19,7 @@ stages:
   implement:
     state: todo
     rounds: 2
+    returned: merge
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJSESSE8E6DB5ZH62QC12V
@@ -39,6 +40,8 @@ stages:
     branch: feedndev/k36c6fva-implement
     base: d00ef54f8299bf3834023a5e3fcd0f0300683e32
     commit: 01bcc03966042172dc519fce3902ce949aee41db
+    findings: "the change conflicts with main: electron/main.cjs; update it on the
+      current base"
     delivery:
       in-short: Il salvataggio conserva sempre il testo cambiato fuori dall'app prima
         di sostituirlo. Se quella copia non riesce, il file resta intatto e la
@@ -373,9 +376,6 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
-    returned: merge
-    findings: "the change conflicts with main: electron/main.cjs; update it on the
-      current base"
 areas:
   - area: tests
     source: paths
