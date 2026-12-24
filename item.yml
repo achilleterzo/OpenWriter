@@ -1,5 +1,7 @@
 id: 01MAKJ392GGJHRDG9WZVN5JM6Q
 title: Proteggere impostazioni e chiavi da scritture interrotte
+inShort: Alcuni file vengono scritti direttamente e, se rovinati, tornano in
+  silenzio ai valori iniziali.
 body: Guardare electron/ai-providers.cjs, righe 505-558, preferenze in main.cjs,
   riga 3273, e readJson in workspaces-store.cjs, riga 30. È fatto quando un file
   rovinato viene conservato e segnalato.
@@ -7,14 +9,48 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 0
-    workers: []
-areas: []
+    workers:
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKNCVSX5XM90CYZV007AN0H
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
+    delivery:
+      in-short: Le impostazioni e le chiavi restano recuperabili anche se una
+        scrittura si interrompe. Quando un archivio è già danneggiato, l'app
+        conserva una copia e lo segnala prima di usare valori vuoti; va
+        verificato il percorso della copia se serve recuperare dati.
+      done: "Le scritture di impostazioni AI e chiavi cifrate usano il percorso
+        atomico già adottato dal progetto. Le preferenze, le impostazioni AI, le
+        chiavi illeggibili e i dati workspace con JSON corrotto o struttura
+        sbagliata vengono conservati in una copia .corrupt, segnalati nel log
+        della console e sostituiti solo in memoria da valori vuoti; i test
+        coprono ogni caso. La documentazione tecnica aggiorna il comportamento
+        di main.cjs, \ai-providers.cjs e workspaces-store.cjs."
+      verify: >-
+        Eseguire 
+
+        pm run test:unit (350 test riusciti, 2 saltati per condizioni
+        previste), 
+
+        pm run lint e 
+
+        pm run build.
+      not-done: "Non è stata aggiunta una notifica grafica: la segnalazione è nel log
+        della console del processo principale, come per gli altri errori di
+        persistenza."
+      note: "The implementation centralizes corrupt-file preservation and reporting in
+        \electron/json-file.cjs; backups use .corrupt with numbered suffixes
+        when needed. No dependency or commit was added."
+    branch: feedndev/zvn5jm6q-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 3d493d6c9549487fec2e0a743fdff3444ffd1e1a
+areas:
+  - area: tests
+    source: paths
 links: []
 questions: []
 createdBy: achilleterzo
 board: []
 level: task
-inShort: Alcuni file vengono scritti direttamente e, se rovinati, tornano in
-  silenzio ai valori iniziali.
