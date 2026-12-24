@@ -1,0 +1,20 @@
+id: 01MAKJ3P9EN11QSJT8SD08W1H5
+title: Chiarire la distribuzione per Linux
+body: Confrontare README.md riga 99 e package.json riga 116 con
+  .github/workflows/build-desktop.yml, righe 114-117 e 195-198. Chiedere se il
+  pacchetto DEB va pubblicato, poi allineare il flusso o il testo.
+path:
+  - implement
+stages:
+  implement:
+    state: todo
+    rounds: 0
+    workers: []
+areas: []
+links: []
+questions: []
+createdBy: achilleterzo
+board: []
+level: task
+inShort: La presentazione promette anche il pacchetto DEB, ma la pubblicazione
+  automatica allega solo AppImage.
