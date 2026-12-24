@@ -17,8 +17,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 0
+    state: todo
+    rounds: 1
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJSESSE8E6DB5ZH62QC12V
@@ -69,6 +69,147 @@ stages:
       important: true
       by: achilleterzo/desktop-t0vidmr/2
       model: anthropic/claude-sonnet-5-6
+    checks:
+      security:
+        commit: 6c447598cdc3b7b9ee2413f574d220f821779577
+        by: achilleterzo/desktop-t0vidmr/2
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho cercato modi per **far perdere testo** o abusare delle copie.
+
+
+          - Tre problemi: testo esterno perso se rilevato prima del salvataggio
+          (grave), copia scartata dal limite di versioni, avviso che non
+          compare.
+
+          - L’interfaccia non ottiene accesso a file nuovi.
+
+          - Ora anche un .env aperto nel lettore di testo può finire in chiaro
+          nella cartella .ow del progetto: lo chiede la specifica, ma attenzione
+          a condividerla.
+
+
+          Solo lettura del codice: la prova non è stata eseguita.
+        findings:
+          - severity: high
+            title: Il testo scritto da un altro programma si perde ancora senza copia, se la
+              modifica esterna viene rilevata prima del salvataggio (OWASP A10)
+            where: src/App.jsx:656
+            exploit: >-
+              Con le **versioni automatiche spente**:
+
+
+              - Apri un documento e scrivi qualcosa senza salvare.
+
+              - Un altro programma (un agente, una sincronizzazione) cambia lo
+              stesso file.
+
+              - OpenWriter se ne accorge, unisce le due versioni e da quel
+              momento considera nota quella del disco. Nessuna copia viene
+              fatta.
+
+              - Rifiuti le modifiche arrivate da fuori e salvi.
+
+
+              Il file viene sovrascritto e **il testo esterno non si trova più
+              da nessuna parte**. Succede anche se il conflitto emerge al
+              salvataggio e restano modifiche da rivedere.
+
+
+              Stesso esito per una bozza ripresa senza il testo di partenza: il
+              programma dice che salvando la versione esterna resterà nella
+              cronologia, ma con le versioni spente non è vero.
+            fix: "Make the copy where the outside change is detected, not on a later save:
+              in the watcher path (src/App.jsx 650-662, including the kept
+              branch), in resolveSaveConflict when it returns stop (894-908), or
+              in main when diskConflict finds a conflict (electron/main.cjs
+              2869-2872). Store the disk text in history regardless of
+              autoVersions; if that fails, do not advance synced and warn. For
+              tabs with no base, treat any differing disk content as outside
+              (mustKeepPrevious). Add a test: versions off, detect, reject,
+              save, outside text is in history."
+          - severity: medium
+            title: La copia obbligatoria del testo esterno può essere scartata subito dal
+              limite di 100 versioni (OWASP A10)
+            where: electron/project-file.cjs:379
+            exploit: >-
+              Serve un numero insolito di versioni **con un nome**, create a
+              mano: 100, oppure 99 con le versioni automatiche accese. Poi:
+
+
+              - Un altro programma cambia il file e tu salvi sopra.
+
+              - La copia del testo esterno è segnata come automatica, quindi è
+              la prima a essere scartata per fare posto: subito con 100
+              versioni, oppure appena il salvataggio aggiunge la sua con 99.
+
+
+              Il salvataggio riesce e **il testo esterno è perso**, senza
+              avvisi.
+            fix: "In addVersion, mark outside-version copies (e.g. outside: true), never
+              prune the entry just added and do not pick outside copies first;
+              or fail the save if the copy cannot be retained. Add a test with
+              100 labelled versions."
+          - severity: low
+            title: Se la copia di un documento Markdown fallisce, l’avviso previsto non
+              compare mai (OWASP A10)
+            where: src/App.jsx:927
+            exploit: >-
+              La cronologia non si può scrivere (disco pieno, permessi, indice
+              rovinato) e il file è stato cambiato da fuori.
+
+
+              - Salvi: il file resta giustamente intatto.
+
+              - L’avviso non compare, perché Electron non trasmette il campo
+              code dell’errore dal processo principale all’interfaccia.
+
+
+              Vedi solo il generico messaggio di operazione non riuscita,
+              **senza sapere perché**. Il testo dell’avviso inoltre non è
+              tradotto.
+            fix: "Return a result object from document:save-markdown (e.g. { backupFailed:
+              true }) or match on error.message in src/App.jsx:927, and add the
+              string to the translations."
+        blocking:
+          - Il testo scritto da un altro programma si perde ancora senza copia,
+            se la modifica esterna viene rilevata prima del salvataggio (OWASP
+            A10)
+    returned: changes
+    findings: >-
+      Il testo scritto da un altro programma si perde ancora senza copia, se la
+      modifica esterna viene rilevata prima del salvataggio (OWASP A10) (high),
+      src/App.jsx:656: Con le **versioni automatiche spente**:
+
+
+      - Apri un documento e scrivi qualcosa senza salvare.
+
+      - Un altro programma (un agente, una sincronizzazione) cambia lo stesso
+      file.
+
+      - OpenWriter se ne accorge, unisce le due versioni e da quel momento
+      considera nota quella del disco. Nessuna copia viene fatta.
+
+      - Rifiuti le modifiche arrivate da fuori e salvi.
+
+
+      Il file viene sovrascritto e **il testo esterno non si trova più da
+      nessuna parte**. Succede anche se il conflitto emerge al salvataggio e
+      restano modifiche da rivedere.
+
+
+      Stesso esito per una bozza ripresa senza il testo di partenza: il
+      programma dice che salvando la versione esterna resterà nella cronologia,
+      ma con le versioni spente non è vero. Fix: Make the copy where the outside
+      change is detected, not on a later save: in the watcher path (src/App.jsx
+      650-662, including the kept branch), in resolveSaveConflict when it
+      returns stop (894-908), or in main when diskConflict finds a conflict
+      (electron/main.cjs 2869-2872). Store the disk text in history regardless
+      of autoVersions; if that fails, do not advance synced and warn. For tabs
+      with no base, treat any differing disk content as outside
+      (mustKeepPrevious). Add a test: versions off, detect, reject, save,
+      outside text is in history.
 areas:
   - area: tests
     source: paths
