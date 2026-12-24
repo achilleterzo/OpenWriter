@@ -9,8 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 0
+    state: todo
+    rounds: 1
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
         session: 01MAKJH66GAND7GJDP5E0TC2TS
@@ -318,6 +318,142 @@ stages:
             fix: Write the expected full table output for that case and always use
               assert.equal, or move it to its own test with assert.ok.
         blocking: []
+      tests:
+        commit: 22f052ba3561b7acfc9dbc0e780fcc4406f65f83
+        by: achilleterzo/desktop-t0vidmr/2
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          I test del progetto passano (366, 2 saltati), ma **non bastano a
+          garantire che il testo non cambi**.
+
+
+          Ho rotto apposta il codice e ho rimesso tutto com’era:
+
+
+          - tolte insieme diverse protezioni (titoli su due righe, righe che
+          sembrano tabelle o elenchi, HTML nel testo, codice in linea, tabelle
+          con `|`): **nessun test è fallito**;
+
+          - tolti gli spazi accanto a grassetto, corsivo e link: il confronto
+          sui documenti di esempio **non ha visto differenze**; se ne sono
+          accorti solo alcuni casi brevi.
+        findings:
+          - severity: high
+            title: Il confronto automatico non si accorge se spariscono gli spazi fra le
+              parole in grassetto, corsivo, link o codice e il resto della frase
+            where: tests/document-round-trip.test.cjs:36
+            exploit: >-
+              La funzione `seen`, che confronta il documento prima e dopo,
+              **cancella gli spazi accanto a ogni etichetta HTML**: per lei
+              `testo **forte** qui` e `testo**forte**qui` sono uguali.
+
+
+              Ho fatto sparire apposta quegli spazi al salvataggio (in
+              `src/lib/markExtensions.js`): **tutti e 8 i controlli sui
+              documenti di esempio sono rimasti verdi**. Sono falliti solo
+              alcuni casi brevi, per coincidenza.
+
+
+              Per lo stesso motivo (dal codice, non provato rompendo) due
+              paragrafi fusi in uno risultano uguali, perché `<p>` diventa uno
+              spazio e gli spazi vengono poi uniti.
+            fix: In `seen`, only drop whitespace next to block-level tags (ul, ol, li,
+              table, tr, td, th, blockquote, h1-h6, div, pre); keep it around
+              inline tags (strong, em, a, code, s, img, span). Keep paragraph
+              boundaries (e.g. normalise `</p>` to a marker instead of a space).
+              Add a self-check asserting seen("a **b** c") differs from
+              seen("a**b**c") and seen("a\n\nb") from seen("a b").
+          - severity: high
+            title: Diverse correzioni che evitano di cambiare il testo possono rompersi
+              senza che nessun test fallisca
+            where: tests/document-round-trip.test.cjs:62
+            exploit: >-
+              Ho tolto **tutte insieme** queste protezioni e i 366 test sono
+              rimasti verdi:
+
+
+              - un titolo sottolineato con `===` su due righe resta su una riga
+              sola;
+
+              - una riga di paragrafo come `|---|` non diventa una tabella;
+
+              - una riga `1. testo` che continua un paragrafo non diventa un
+              elenco;
+
+              - l’HTML in mezzo al testo, su più righe, non riceve `\` aggiunte;
+
+              - il codice in linea con uno spazio a entrambi i capi non perde
+              quegli spazi;
+
+              - una tabella con `\|` o con `|` dentro il codice non viene
+              scambiata per una con celle in più;
+
+              - una tabella con celle in più finisce prima di una citazione o di
+              un titolo che segue.
+            fix: "Add one exact case per rule to the `exact` list (or to the fixtures):
+              two-line setext heading; escaped delimiter row and `1\\.` on a
+              continuation line; multi-line inline comment with a line starting
+              with `-`; inline code `` `  a  ` ``. For overflowingTable, assert
+              directly that it returns null for a normal table with `a\\|b` or
+              `` `a|b` `` cells, and that it stops before a following `>` or `#`
+              line containing `|`."
+        blocking:
+          - Il confronto automatico non si accorge se spariscono gli spazi fra
+            le parole in grassetto, corsivo, link o codice e il resto della
+            frase
+          - Diverse correzioni che evitano di cambiare il testo possono rompersi
+            senza che nessun test fallisca
+    returned: changes
+    findings: >-
+      Il confronto automatico non si accorge se spariscono gli spazi fra le
+      parole in grassetto, corsivo, link o codice e il resto della frase (high),
+      tests/document-round-trip.test.cjs:36: La funzione `seen`, che confronta
+      il documento prima e dopo, **cancella gli spazi accanto a ogni etichetta
+      HTML**: per lei `testo **forte** qui` e `testo**forte**qui` sono uguali.
+
+
+      Ho fatto sparire apposta quegli spazi al salvataggio (in
+      `src/lib/markExtensions.js`): **tutti e 8 i controlli sui documenti di
+      esempio sono rimasti verdi**. Sono falliti solo alcuni casi brevi, per
+      coincidenza.
+
+
+      Per lo stesso motivo (dal codice, non provato rompendo) due paragrafi fusi
+      in uno risultano uguali, perché `<p>` diventa uno spazio e gli spazi
+      vengono poi uniti. Fix: In `seen`, only drop whitespace next to
+      block-level tags (ul, ol, li, table, tr, td, th, blockquote, h1-h6, div,
+      pre); keep it around inline tags (strong, em, a, code, s, img, span). Keep
+      paragraph boundaries (e.g. normalise `</p>` to a marker instead of a
+      space). Add a self-check asserting seen("a **b** c") differs from
+      seen("a**b**c") and seen("a\n\nb") from seen("a b").
+
+      Diverse correzioni che evitano di cambiare il testo possono rompersi senza
+      che nessun test fallisca (high), tests/document-round-trip.test.cjs:62: Ho
+      tolto **tutte insieme** queste protezioni e i 366 test sono rimasti verdi:
+
+
+      - un titolo sottolineato con `===` su due righe resta su una riga sola;
+
+      - una riga di paragrafo come `|---|` non diventa una tabella;
+
+      - una riga `1. testo` che continua un paragrafo non diventa un elenco;
+
+      - l’HTML in mezzo al testo, su più righe, non riceve `\` aggiunte;
+
+      - il codice in linea con uno spazio a entrambi i capi non perde quegli
+      spazi;
+
+      - una tabella con `\|` o con `|` dentro il codice non viene scambiata per
+      una con celle in più;
+
+      - una tabella con celle in più finisce prima di una citazione o di un
+      titolo che segue. Fix: Add one exact case per rule to the `exact` list (or
+      to the fixtures): two-line setext heading; escaped delimiter row and `1\.`
+      on a continuation line; multi-line inline comment with a line starting
+      with `-`; inline code `` `  a  ` ``. For overflowingTable, assert directly
+      that it returns null for a normal table with `a\|b` or `` `a|b` `` cells,
+      and that it stops before a following `>` or `#` line containing `|`.
 areas:
   - area: tests
     source: paths
