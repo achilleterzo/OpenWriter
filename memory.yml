@@ -1,0 +1,7 @@
+id: 01MAMC90AY8T2Y5PKP40JQ9WN1
+scope: area:tests
+title: A headless editor does not dispatch the transactions the real editor does
+body: Tests that build a Tiptap editor without a view load the document but
+  never focus or select, so plugins such as trailingNode do not run. Behaviour
+  that depends on the document being unchanged since loading must be tested
+  after dispatching a selection transaction.
