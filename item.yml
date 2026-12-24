@@ -29,6 +29,9 @@ stages:
         session: 01MAM11R7RGD1F0VWA9RTAJ9GT
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
+    branch: feedndev/xk4vqbbv-implement
+    base: 17dc699d92581dfc8221d822292645acd57b2921
+    commit: 5baed14d8829b822cc4e3838ad9687da7f1f9b4a
     delivery:
       in-short: "Controlla con prove automatiche la cronologia delle versioni, le note
         e i segnalibri dei documenti. Un file di questi dati rovinato ora ferma
@@ -82,25 +85,36 @@ stages:
         change left against main is that the history, notes and bookmarks
         readers reject valid JSON that is not a list.
     classified:
-      commit: 1fe50d417f4f79e79e4ad69691bd04e3d58203d7
+      commit: 5baed14d8829b822cc4e3838ad9687da7f1f9b4a
       areas:
+        - integrity
+        - system-access
+        - personal-data
+        - security
+        - performance
         - code
         - tests
-        - personal-data
-      reasons: "code: electron/project-file.cjs, electron/notes-store.cjs and
-        electron/bookmarks-store.cjs now reject non-array JSON stores with an
-        error instead of treating them as empty, changing the persistence
-        behavior across several modules. tests:
-        tests/project-annotations-history.test.cjs adds coverage for the
-        100-version limit, deletion, history moves, external edits and damaged
-        stores, while docs/SPEC.md updates REQ-022 to record that coverage.
-        personal-data: electron/notes-store.cjs, electron/bookmarks-store.cjs
-        and electron/project-file.cjs change how locally stored notes, bookmarks
-        and version history are handled when damaged so existing user data is
-        preserved instead of being replaced by empty collections."
+      reasons: Integrity — docs/SPEC.md updates REQ-022 with a command to run three
+        test suites. System-access — tests/project-annotations-history.test.cjs
+        creates temporary project files, renames a document and removes the test
+        directory. Personal-data — electron/project-file.cjs,
+        electron/notes-store.cjs and electron/bookmarks-store.cjs stop
+        operations to protect stored document history, notes and bookmarks from
+        being overwritten. Security — electron/project-file.cjs rejects an
+        unexpected JSON structure in the history index before using it for
+        version operations. Performance —
+        tests/project-annotations-history.test.cjs repeatedly saves documents
+        and reads every retained version in a full history. Code —
+        electron/project-file.cjs, electron/notes-store.cjs and
+        electron/bookmarks-store.cjs change how three storage components handle
+        invalid data. Tests — tests/project-annotations-history.test.cjs adds
+        checks for version limits, deletion, moves, external edits and damaged
+        files. Ordinary — the change can be reversed. It protects existing files
+        and deletes only temporary test data. It introduces no new use of
+        personal data, money movement or external release.
       important: false
-      by: achilleterzo/desktop-t0vidmr/3
-      model: ollama/deepseek-v4.1-flash:1214-cloud
+      by: achilleterzo/desktop-t0vidmr/2
+      model: openai/default
     checks:
       security:
         commit: 198d9d8cca45f40c07a3ca21008a72ded75de351
@@ -268,9 +282,6 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
-    branch: feedndev/xk4vqbbv-implement
-    base: 17dc699d92581dfc8221d822292645acd57b2921
-    commit: 5baed14d8829b822cc4e3838ad9687da7f1f9b4a
 areas:
   - area: tests
     source: paths
@@ -281,6 +292,10 @@ areas:
   - area: security
     source: classifier
   - area: code
+    source: classifier
+  - area: integrity
+    source: classifier
+  - area: performance
     source: classifier
 links: []
 questions: []
