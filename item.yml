@@ -20,6 +20,9 @@ stages:
         session: 01MAKMGDA4G6QJ93FNKGRRQ5JY
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/vgdmq03x-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: b9f0b9b5faaf5c1832bfffa93b113667e3208f2a
     delivery:
       in-short: Quando il file delle sessioni si rovina, le bozze vengono conservate
         in una copia e la persona viene avvisata con il percorso per
@@ -278,9 +281,6 @@ stages:
               both copies get the same timestamp.
         blocking:
           - L’avviso alla persona può sparire e nessun test se ne accorge
-    branch: feedndev/vgdmq03x-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: b9f0b9b5faaf5c1832bfffa93b113667e3208f2a
 areas:
   - area: tests
     source: paths
