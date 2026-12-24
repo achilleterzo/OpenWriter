@@ -348,6 +348,14 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
+    approval:
+      commit: 880b9dbd2ba245ea4abd64532d5c452d59dd5613
+      by: achilleterzo
+      party: person
+    decided:
+      by: achilleterzo
+      commit: 880b9dbd2ba245ea4abd64532d5c452d59dd5613
+      base: 453b20935b6a51cf947eb2aaf9510c6fa96dd799
 areas:
   - area: tests
     source: paths
