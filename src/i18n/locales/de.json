@@ -1637,7 +1637,7 @@
   "The file with your open tabs and drafts is damaged": "Die Datei mit Ihren geöffneten Tabs und Entwürfen ist beschädigt",
   "Your earlier tabs and drafts could not be loaded": "Ihre früheren Tabs und Entwürfe konnten nicht geladen werden",
   "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter kann die Datei mit Ihren Tabs und Entwürfen nicht lesen",
-  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.": "Damit ihr Inhalt erhalten bleibt, wird die Datei nicht überschrieben: Änderungen an Tabs und Entwürfen werden erst gespeichert, wenn sie gelesen werden kann. Speichern Sie Ihre Dokumente in Dateien.",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.\nFile: {file}": "Damit ihr Inhalt erhalten bleibt, wird die Datei nicht überschrieben: Änderungen an Tabs und Entwürfen werden erst gespeichert, wenn sie gelesen werden kann. Speichern Sie Ihre Dokumente in Dateien.\nDatei: {file}",
   "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Eine Kopie mit dem Text Ihrer Entwürfe wurde beiseitegelegt. Sie können sie mit einem Texteditor öffnen:\n{file}",
   "Show the file": "Datei anzeigen"
 }

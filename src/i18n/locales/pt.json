@@ -1637,7 +1637,7 @@
   "The file with your open tabs and drafts is damaged": "O ficheiro com os separadores abertos e os rascunhos está danificado",
   "Your earlier tabs and drafts could not be loaded": "Não foi possível carregar os separadores e os rascunhos anteriores",
   "OpenWriter cannot read the file with your tabs and drafts": "O OpenWriter não consegue ler o ficheiro com os separadores e os rascunhos",
-  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.": "Para preservar o conteúdo, o ficheiro não é substituído: as alterações nos separadores e rascunhos não são guardadas até que possa ser lido. Guarde os documentos em ficheiros.",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.\nFile: {file}": "Para preservar o conteúdo, o ficheiro não é substituído: as alterações nos separadores e rascunhos não são guardadas até que possa ser lido. Guarde os documentos em ficheiros.\nFicheiro: {file}",
   "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Foi posta de parte uma cópia com o texto dos rascunhos. Pode abri-la com um editor de texto:\n{file}",
   "Show the file": "Mostrar o ficheiro"
 }

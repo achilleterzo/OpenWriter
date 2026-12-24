@@ -1637,7 +1637,7 @@
   "The file with your open tabs and drafts is damaged": "El archivo con las pestañas abiertas y los borradores está dañado",
   "Your earlier tabs and drafts could not be loaded": "No se pudieron cargar tus pestañas y borradores anteriores",
   "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter no puede leer el archivo con tus pestañas y borradores",
-  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.": "Para conservar su contenido, el archivo no se sobrescribe: los cambios en pestañas y borradores no se guardan hasta que se pueda leer. Guarda tus documentos en archivos.",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.\nFile: {file}": "Para conservar su contenido, el archivo no se sobrescribe: los cambios en pestañas y borradores no se guardan hasta que se pueda leer. Guarda tus documentos en archivos.\nArchivo: {file}",
   "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Se ha apartado una copia con el texto de tus borradores. Puedes abrirla con un editor de texto:\n{file}",
   "Show the file": "Mostrar el archivo"
 }

@@ -35,6 +35,7 @@ const { planImageMove, applyImageMove } = require('./document-images.cjs')
 const { findImages, rewriteImageDestinations } = require('./markdown-images.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
 const { createSessionsStore } = require('./sessions-store.cjs')
+const { createSessionsWarning } = require('./sessions-warning.cjs')
 const { createFontsStore } = require('./fonts.cjs')
 const { parsePdf, MARKER } = require('./pdf-import.cjs')
 const textFiles = require('./text-file.cjs')
@@ -464,26 +465,19 @@ async function openDocument() {
   return readDocument(chosen)
 }
 
-const sessionsStore = createSessionsStore({ file: path.join(app.getPath('userData'), 'sessions.json'), onProblem: warnAboutSessions })
-
-// Il file delle schede aperte e delle bozze non si è potuto leggere: la persona deve saperlo, e sapere dov'è il testo.
-async function warnAboutSessions({ kind, file, copy }) {
-  logCrash(`sessioni: ${kind} ${copy || file}`)
-  await app.whenReady()
-  const message = {
-    damaged: t('The file with your open tabs and drafts is damaged'),
-    replaced: t('Your earlier tabs and drafts could not be loaded'),
-    unreadable: t('OpenWriter cannot read the file with your tabs and drafts'),
-  }[kind]
-  const detail = kind === 'unreadable'
-    ? t('To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.')
-    : t('A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}', { file: copy })
-  const options = { type: 'warning', buttons: [t('Show the file'), t('Close')], defaultId: 1, cancelId: 1, message, detail, noLink: true }
-  const owner = currentWindow()
-  const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options)
-  if (response === 0) shell.showItemInFolder(copy || file)
-  if (copy) sessionsStore.dismiss()
-}
+let sessionsStore
+const sessionsWarning = createSessionsWarning({
+  dialog,
+  shell,
+  t,
+  dismiss: () => sessionsStore.dismiss(),
+  pendingCopy: () => sessionsStore.pendingCopy(),
+  log: logCrash,
+  whenReady: () => app.whenReady(),
+  currentWindow,
+})
+const warnAboutSessions = sessionsWarning.warn
+sessionsStore = createSessionsStore({ file: path.join(app.getPath('userData'), 'sessions.json'), onProblem: warnAboutSessions })
 
 // Una sessione (schede aperte, bozze, vista laterale) per ogni progetto; senza progetto usa la chiave '__none__'.
 // La sessione è per finestra: la prima su un progetto usa il percorso, le altre sullo stesso progetto aggiungono il numero della loro posizione.
@@ -3292,8 +3286,7 @@ app.whenReady().then(async () => {
   const first = await openWindow()
   ambient.run({ window: first, context: lastEntry.context }, buildMenu)
   // Un avviso non ancora chiuso la volta scorsa (per esempio un danno scoperto mentre l'app si chiudeva).
-  const setAside = sessionsStore.pendingCopy()
-  if (setAside) warnAboutSessions({ kind: 'replaced', copy: setAside }).catch((error) => console.error(error.message))
+  sessionsWarning.warnPendingCopy().catch((error) => console.error(error.message))
   // Il ponte e il server HTTP degli agenti li serve questo processo, sempre.
   mcpBridge.start()
   if (loadPreferences()['openwriter.mcpHttp'] === 'on') startMcpHttp().catch((error) => console.error('Server MCP HTTP non avviato:', error.message))

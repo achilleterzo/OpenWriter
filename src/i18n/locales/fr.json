@@ -1637,7 +1637,7 @@
   "The file with your open tabs and drafts is damaged": "Le fichier de vos onglets ouverts et brouillons est endommagé",
   "Your earlier tabs and drafts could not be loaded": "Vos onglets et brouillons précédents n'ont pas pu être chargés",
   "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter ne peut pas lire le fichier de vos onglets et brouillons",
-  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.": "Pour conserver son contenu, le fichier n'est pas écrasé : les modifications des onglets et brouillons ne sont pas enregistrées tant qu'il est illisible. Enregistrez vos documents dans des fichiers.",
+  "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.\nFile: {file}": "Pour conserver son contenu, le fichier n'est pas écrasé : les modifications des onglets et brouillons ne sont pas enregistrées tant qu'il est illisible. Enregistrez vos documents dans des fichiers.\nFichier : {file}",
   "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Une copie contenant le texte de vos brouillons a été mise de côté. Vous pouvez l'ouvrir avec un éditeur de texte :\n{file}",
   "Show the file": "Afficher le fichier"
 }
