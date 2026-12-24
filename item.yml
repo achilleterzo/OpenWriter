@@ -9,8 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
-    rounds: 0
+    state: todo
+    rounds: 1
     workers:
       - instance: achilleterzo/desktop-t0vidmr/2
         session: 01MAKJCT4DTTDVB33QVDECY496
@@ -200,6 +200,128 @@ stages:
               unreadable one is left untouched and tabs and drafts are not saved
               until it can be read."
         blocking: []
+      tests:
+        commit: b02b4dfa2134b14db6fe61e0221fcad4f9ea0f35
+        by: achilleterzo/desktop-t0vidmr/1
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
+        inShort: >-
+          Ho solo **letto il codice**: i test qui non erano autorizzati a
+          girare, quindi non ho rotto nulla per prova.
+
+
+          Il recupero del testo delle bozze è ben coperto: file rovinato o
+          illeggibile, copia conservata, avviso in attesa.
+
+
+          Restano scoperti:
+
+
+          - **l’avviso mostrato alla persona**: potrebbe sparire senza che
+          nessun test se ne accorga;
+
+          - le bozze di un progetto spostato in un’altra cartella;
+
+          - in modo minore, la prova che le vecchie copie non vengono
+          sovrascritte, che dipende dall’orologio.
+        findings:
+          - severity: high
+            title: L’avviso alla persona può sparire e nessun test se ne accorge
+            where: electron/main.cjs:467
+            exploit: >-
+              La richiesta chiede di **avvisare la persona**, ma i test si
+              fermano al nuovo modulo `electron/sessions-store.cjs`: controllano
+              solo che chiami la funzione ricevuta in prova.
+
+
+              Questi guasti passerebbero tutti:
+
+
+              - togliere `onProblem: warnAboutSessions` alla riga 467;
+
+              - svuotare `warnAboutSessions` (la finestra di avviso, righe
+              470-486);
+
+              - togliere il nuovo avviso ripetuto all’avvio (righe 3294-3296);
+
+              - far tornare `loadSession` e `saveSession` a leggere il file come
+              prima, cancellando le bozze.
+
+
+              Visto **leggendo**: cercando in `tests/`, nessun file carica
+              `main.cjs`. I test non si sono potuti eseguire qui (comando non
+              autorizzato).
+            fix: "Move the warning into a module without Electron imports (inject dialog,
+              shell, t, dismiss) and test: each kind produces a message with the
+              copy path, button 0 reveals the file, dismiss only runs after the
+              dialog closes, a pending copy is shown again at startup. Also add
+              a check that main.cjs wires the store to that warning and uses it
+              for load and save."
+          - severity: medium
+            title: Nessun test per le sessioni di un progetto spostato
+            where: electron/sessions-store.cjs:85
+            exploit: >-
+              La funzione `update` riscrive le sessioni quando un progetto
+              cambia cartella, e **nessun test la chiama**.
+
+
+              Se smettesse di scrivere, le schede e le bozze di un progetto
+              spostato non lo seguirebbero. Se con un file illeggibile lo
+              sovrascrivesse o desse errore, nessuno lo noterebbe.
+
+
+              Visto leggendo `tests/sessions-store.test.cjs`, l’unico test sulle
+              sessioni.
+            fix: "Add tests for update(): it rewrites all sessions through the change
+              function; with an unreadable file it does not throw and leaves the
+              file as it is; with a damaged file the copy is set aside and
+              nothing is written over it."
+          - severity: low
+            title: La prova che una copia precedente non viene sovrascritta dipende
+              dall’orologio
+            where: tests/sessions-store.test.cjs:74
+            exploit: >-
+              Il test fa due danni di fila e si aspetta due copie. Il nome della
+              copia contiene l’ora al millesimo di secondo, quindi di norma i
+              due nomi sono **già diversi**.
+
+
+              Togliendo il controllo sui nomi già usati (riga 24 di
+              `electron/sessions-store.cjs`), il test fallirebbe solo se i due
+              danni cadessero nello stesso millesimo. Dedotto leggendo, non
+              eseguito.
+            fix: Freeze the clock in this test (node:test mock.timers with the Date API) so
+              both copies get the same timestamp.
+        blocking:
+          - L’avviso alla persona può sparire e nessun test se ne accorge
+    returned: changes
+    findings: >-
+      L’avviso alla persona può sparire e nessun test se ne accorge (high),
+      electron/main.cjs:467: La richiesta chiede di **avvisare la persona**, ma
+      i test si fermano al nuovo modulo `electron/sessions-store.cjs`:
+      controllano solo che chiami la funzione ricevuta in prova.
+
+
+      Questi guasti passerebbero tutti:
+
+
+      - togliere `onProblem: warnAboutSessions` alla riga 467;
+
+      - svuotare `warnAboutSessions` (la finestra di avviso, righe 470-486);
+
+      - togliere il nuovo avviso ripetuto all’avvio (righe 3294-3296);
+
+      - far tornare `loadSession` e `saveSession` a leggere il file come prima,
+      cancellando le bozze.
+
+
+      Visto **leggendo**: cercando in `tests/`, nessun file carica `main.cjs`. I
+      test non si sono potuti eseguire qui (comando non autorizzato). Fix: Move
+      the warning into a module without Electron imports (inject dialog, shell,
+      t, dismiss) and test: each kind produces a message with the copy path,
+      button 0 reveals the file, dismiss only runs after the dialog closes, a
+      pending copy is shown again at startup. Also add a check that main.cjs
+      wires the store to that warning and uses it for load and save.
 areas:
   - area: tests
     source: paths
