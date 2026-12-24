@@ -90,7 +90,7 @@ stages:
       note: La proposta è destinata a dev come richiesto. Per un file senza cronologia
         disponibile resta possibile salvare con un nome nuovo.
     classified:
-      commit: 9f319359adff7d2d205a7d486214c01848adca2e
+      commit: bfb195df2261e17e269f5dc7933551f8dd756b9d
       areas:
         - integrity
         - system-access
@@ -100,29 +100,28 @@ stages:
         - code
         - tests
       reasons: "integrity: tests/document-write.test.cjs changes expected behaviour: a
-        failed copy of an outside version now stops the save, and the 'versions
-        off, just overwrite' test is replaced. system-access:
-        electron/document-write.cjs, electron/text-file.cjs and
-        electron/main.cjs change how files are read and replaced on disk, and
-        preload.cjs exposes a new document:preserve-external call.
-        personal-data: electron/main.cjs now stores a copy of the user's
-        document text in the project history even with automatic versions off,
-        also for the text reader and Save As. security: electron/main.cjs adds
-        an IPC handler that takes a file path and content from the page and
-        writes them to history, and text:save accepts a new expectedText value
-        that decides whether a copy is required. performance:
-        electron/text-file.cjs now reads the existing file on every save, and
-        src/App.jsx writes a history copy each time an open document is found
-        changed outside. code: new shared module
-        electron/preserve-before-replace.cjs, with changes to writeDocument,
-        writeTextFile and the IPC interface across several files. tests: saving
-        behaviour changes, with new and revised tests in
-        tests/document-write.test.cjs and tests/text-file.test.cjs. Ordinary,
-        not important: it keeps a local copy of the user's own documents before
-        overwriting, which the item asked for; it charges nothing, sends nothing
-        out, deletes or converts nothing and publishes nothing, and another
-        change can undo it."
-      important: false
+        failed copy of an outside version must now stop the save, where the old
+        test expected the save to go on. system-access: electron/main.cjs,
+        preload.cjs, document-write.cjs, text-file.cjs and
+        preserve-before-replace.cjs change how files on disk are read and
+        replaced, and the IPC calls that reach them. personal-data:
+        electron/document-save.cjs stores the text of the user's documents and
+        text files in project history, even with automatic versions off.
+        security: preload.cjs and main.cjs pass new renderer input (reload
+        options, expected text) to handlers that read files and write copies of
+        their contents, including text files that may hold secrets. performance:
+        document-save.cjs, main.cjs and App.jsx add disk reads and history
+        writes on each save, conflict and reload of a file changed outside.
+        code: new shared modules electron/document-save.cjs,
+        preserve-before-replace.cjs and src/lib/documentSave.js, used across
+        several files. tests: saving behaviour changes, with tests in
+        tests/document-save, document-write, text-file and ipc-contract.
+        Important (deletion): history holds at most 100 versions per document,
+        and the automatic safety copy now ranks like a hand-saved one
+        (electron/project-file.cjs), so when the history is full of hand-saved
+        versions, saving can permanently discard the oldest of them to make
+        room, with no way to get it back."
+      important: true
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
     checks:
