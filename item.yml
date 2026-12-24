@@ -36,6 +36,9 @@ stages:
         session: 01MAMAK1E10JZVDNWD3CPFZPT9
         party: achilleterzo
         model: ollama/deepseek-v4.1-flash:1214-cloud
+    branch: feedndev/4mck1gvx-implement
+    base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
+    commit: f1cc6a6156b5cd8a40c5d859ee87053e0a81636c
     delivery:
       in-short: Questa modifica fa sì che aprire e salvare un documento di testo senza
         modificarlo restituisca esattamente lo stesso contenuto, compresi i
@@ -395,9 +398,6 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    branch: feedndev/4mck1gvx-implement
-    base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
-    commit: f1cc6a6156b5cd8a40c5d859ee87053e0a81636c
 areas:
   - area: tests
     source: paths
