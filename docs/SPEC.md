@@ -90,9 +90,9 @@ Ogni requisito ha un numero, per citarlo nei task e nelle revisioni.
 - **REQ-021** Note, segnalibri, memoria e impostazioni di progetto, se rovinati, fermano l'operazione con un messaggio invece di essere riscritti.
   - Si verifica così: Rovinare il file di una nota di prova e aprire il documento.
   - Visto in: `electron/notes-store.cjs:55`, `electron/project-file.cjs:96`
-- **REQ-022** Automated tests cover external changes, document writes and session recovery.
-  - Verification: Run the document write, external change and session recovery tests.
-  - See `tests/document-write.test.cjs`, `tests/external-changes.test.cjs`, `tests/sessions-store.test.cjs` and `tests/sessions-warning.test.cjs`.
+- **REQ-022** Automated tests cover external changes, document writes, session recovery, the 100-version limit, history moves and deletion, and protection against damaged history, note and bookmark files.
+  - Verification: Run `node --test tests/project-annotations-history.test.cjs tests/document-write.test.cjs tests/external-changes.test.cjs tests/sessions-store.test.cjs tests/sessions-warning.test.cjs`.
+  - See `tests/project-annotations-history.test.cjs`, `tests/document-write.test.cjs`, `tests/external-changes.test.cjs`, `tests/sessions-store.test.cjs` and `tests/sessions-warning.test.cjs`.
 - **REQ-023** Il programma è disponibile in sei lingue: inglese, italiano, francese, spagnolo, tedesco e portoghese.
   - Si verifica così: Cambiare lingua nelle impostazioni.
   - Visto in: `README.md:85`
