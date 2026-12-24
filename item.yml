@@ -75,61 +75,39 @@ stages:
         electron/main.cjs; the line is kept. Dependencies were reinstalled with
         npm ci because main changed the lockfile; this item adds none.
     classified:
-      commit: 7bf5c031587ecb1daefe6995923d528ed761614a
+      commit: 9f319359adff7d2d205a7d486214c01848adca2e
       areas:
         - integrity
-        - dependencies
-        - auto-update
         - system-access
         - personal-data
         - security
         - performance
         - code
         - tests
-      reasons: >-
-        integrity: .feedndev/project.yml e .feedndev/practices/OpenWriter.md
-        configurano feedndev, package.json cambia il comando di lint, e
-        tests/document-write.test.cjs inverte il risultato atteso quando la
-        copia fallisce.
-
-        dependencies: package.json e package-lock.json aggiungono pacchetti (MCP
-        SDK, katex, mathjax-full, eslint, typescript).
-
-        auto-update: .github/workflows/build-desktop.yml cambia come si prepara
-        il numero di versione al rilascio, e package.json passa a 1.22.0.
-
-        system-access: electron/document-write.cjs, electron/text-file.cjs e
-        electron/main.cjs leggono, copiano e sovrascrivono file;
-        electron/preload.cjs espone nuovi canali.
-
-        personal-data: electron/main.cjs ora conserva nella cronologia il testo
-        cambiato da fuori anche con le versioni spente; nel resto del ramo
-        electron/browser-passwords.cjs e electron/global-memory.cjs conservano
-        nuovi dati.
-
-        security: il nuovo canale document:preserve-external in
-        electron/main.cjs riceve percorso e testo dalla finestra;
-        electron/mcp-oauth.cjs e electron/browser-passwords.cjs gestiscono
-        accessi e password.
-
-        performance: electron/document-write.cjs e electron/text-file.cjs
-        rileggono il file a ogni salvataggio, src/App.jsx copia a ogni modifica
-        esterna; il ramo cambia anche indice e ricerca.
-
-        code: nuovo modulo condiviso electron/preserve-before-replace.cjs e
-        molti nuovi moduli in electron/ e src/lib.
-
-        tests: cambiano il comportamento del salvataggio e le prove in
-        tests/document-write.test.cjs e tests/text-file.test.cjs, oltre a molte
-        altre nel ramo.
-
-        Importante (dati personali e rilascio): il materiale mostrato comprende
-        tutto il ramo rispetto a main, che conserva dati sulle persone in modi
-        nuovi (per esempio password del browser) e cambia la procedura di
-        pubblicazione. I soli tre commit di questa attività, da soli, sarebbero
-        ordinari: fanno quello che la richiesta chiede, cioè tenere una copia
-        prima di sovrascrivere.
-      important: true
+      reasons: "integrity: tests/document-write.test.cjs changes expected behaviour: a
+        failed copy of an outside version now stops the save, and the 'versions
+        off, just overwrite' test is replaced. system-access:
+        electron/document-write.cjs, electron/text-file.cjs and
+        electron/main.cjs change how files are read and replaced on disk, and
+        preload.cjs exposes a new document:preserve-external call.
+        personal-data: electron/main.cjs now stores a copy of the user's
+        document text in the project history even with automatic versions off,
+        also for the text reader and Save As. security: electron/main.cjs adds
+        an IPC handler that takes a file path and content from the page and
+        writes them to history, and text:save accepts a new expectedText value
+        that decides whether a copy is required. performance:
+        electron/text-file.cjs now reads the existing file on every save, and
+        src/App.jsx writes a history copy each time an open document is found
+        changed outside. code: new shared module
+        electron/preserve-before-replace.cjs, with changes to writeDocument,
+        writeTextFile and the IPC interface across several files. tests: saving
+        behaviour changes, with new and revised tests in
+        tests/document-write.test.cjs and tests/text-file.test.cjs. Ordinary,
+        not important: it keeps a local copy of the user's own documents before
+        overwriting, which the item asked for; it charges nothing, sends nothing
+        out, deletes or converts nothing and publishes nothing, and another
+        change can undo it."
+      important: false
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
     checks:
