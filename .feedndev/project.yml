@@ -1,0 +1,62 @@
+version: 2
+project: OpenWriter
+template: build@1
+owner: achilleterzo
+agents:
+  - achilleterzo
+modules:
+  - security@1
+  - performance@1
+  - quality@1
+  - tests@1
+areas:
+  auto-update:
+    description: >
+      The updater, code signing and release channels: what decides which code
+      runs on users' machines.
+    paths:
+      - "*:**/updater/**"
+      - "*:**/update*/**"
+      - "*:electron-builder*"
+      - "*:**/tauri.conf.json"
+      - "*:**/signing/**"
+    approves: person-if-important
+  system-access:
+    description: >
+      Access to the file system, the shell, native modules and operating system
+      integration.
+    paths:
+      - "*:**/native/**"
+      - "*:**/ipc/**"
+      - "*:**/preload*"
+      - "*:**/src-tauri/**"
+      - "*:**/main/**"
+    approves: agents
+  personal-data:
+    description: |
+      Storing, syncing or sending users' data and documents.
+    paths:
+      - "*:**/sync/**"
+      - "*:**/storage/**"
+      - "*:**/account*/**"
+      - "*:**/telemetry/**"
+    approves: person-if-important
+  security:
+    approves: agents
+  performance:
+    approves: agents
+  code:
+    approves: agents
+  tests:
+    approves: agents
+  integrity:
+    approves: person-if-important
+  dependencies:
+    approves: person-if-important
+practices:
+  OpenWriter: practices/OpenWriter.md
+steps:
+  spec:
+    approves: person-if-important
+language:
+  humans: it
