@@ -56,31 +56,19 @@ stages:
         behavior independently testable and by adding an explicit main-process
         wiring check. No dependency or lockfile changes were made.
     classified:
-      commit: b02b4dfa2134b14db6fe61e0221fcad4f9ea0f35
+      commit: b9f0b9b5faaf5c1832bfffa93b113667e3208f2a
       areas:
         - security
+        - performance
         - code
         - tests
         - integrity
         - system-access
         - personal-data
-      reasons: "security: electron/main.cjs and electron/sessions-store.cjs handle the
-        file holding unsaved drafts, keep extra copies of it, write its path to
-        the crash log and offer to reveal it in the file manager. code: new
-        module electron/sessions-store.cjs with a public interface that main.cjs
-        now uses for loading, saving and moving sessions. tests:
-        tests/sessions-store.test.cjs is added and the behaviour on a damaged or
-        unreadable sessions file changes. integrity: package.json changes the
-        lint check command, adding a syntax check of the new file; nothing is
-        removed or weakened. system-access: electron/sessions-store.cjs renames,
-        copies, writes and removes files in the user data folder, and main.cjs
-        opens a native dialog and the file manager. personal-data:
-        electron/sessions-store.cjs changes how users' drafts are stored,
-        setting aside copies of damaged or unloaded session files. Ordinary: no
-        money, publishing or data sent out; the copies stay on the same computer
-        and preserve text already stored there, as the item asked; the damaged
-        file is removed only after a copy is made, so nothing is lost and the
-        change can be undone by another one."
+      reasons: "security: electron/sessions-warning.cjs writes file paths to the crash
+        log, shows them in a dialog and passes to showItemInFolder a path that
+        sessions-store.cjs reads back from sessions.json.notice;
+        sessions-store.cjs also keeps extra copies of draft text on disk"
       important: false
       by: achilleterzo/desktop-t0vidmr/2
       model: anthropic/claude-sonnet-5-6
@@ -295,6 +283,8 @@ areas:
   - area: system-access
     source: classifier
   - area: personal-data
+    source: classifier
+  - area: performance
     source: classifier
 links: []
 questions: []
