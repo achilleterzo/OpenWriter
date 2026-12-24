@@ -25,6 +25,14 @@ export const SafeCode = Code.extend({
       pad: { default: '', rendered: false, parseHTML: () => '' },
     }
   },
+  parseMarkdown: (token, helpers) => {
+    const raw = String(token.raw || '')
+    const fence = /^(\`+)/.exec(raw)?.[1] || '`'
+    const inner = raw.startsWith(fence) && raw.endsWith(fence) ? raw.slice(fence.length, -fence.length) : String(token.text || '')
+    const padded = /^  [\s\S]*  $/.test(inner) && inner.trim()
+    const text = padded ? inner.trim() : (token.text || '')
+    return helpers.applyMark('code', [{ type: 'text', text }], { fence, pad: padded ? '  ' : '' })
+  },
   renderMarkdown(node, helpers) {
     const fence = node.attrs?.fence || '`'
     const pad = node.attrs?.pad || ''

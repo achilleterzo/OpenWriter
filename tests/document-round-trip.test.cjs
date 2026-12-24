@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 // The editor without a window, with the same extensions the document pane uses.
-const load = () => Promise.all([import('@tiptap/core'), import('../src/lib/documentSchema.js'), import('marked')])
+const load = () => Promise.all([import('@tiptap/core'), import('../src/lib/documentSchema.js'), import('marked'), import('../src/lib/safeWriteExtensions.js')])
 
 async function roundTrip(markdown) {
   const [{ Editor }, { documentExtensions }] = await load()
@@ -24,18 +24,28 @@ async function seen(markdown) {
   // A reader of its own: the editor adds its tokenizers to the shared one.
   const marked = new Marked()
   const entities = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' }
+  const blockTags = /(?:address|article|aside|blockquote|caption|dd|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|li|main|nav|ol|p|section|table|tbody|td|tfoot|th|thead|tr|ul)/i
   return marked.parse(markdown.replace(/\r\n?/g, '\n'), { gfm: true })
     .split(/(<pre>[\s\S]*?<\/pre>)/)
     .map((part) => (part.startsWith('<pre>') ? part : part
-      .replace(/<\/?p(?: [^>]*)?>/g, ' ')
+      // Paragraph endings are structural: a blank line must not compare equal to a space.
+      .replace(/<\/p>\s*<p(?: [^>]*)?>/g, '\u241E')
+      .replace(/<\/?p(?: [^>]*)?>/g, '')
       .replace(/<br\s*\/?>/g, '<br>')
       .replace(/\s+/g, ' ')
-      .replace(/ ?(<[^>]+>) ?/g, '$1')
+      // Only block tags may lose adjacent whitespace. Inline tags carry word boundaries.
+      .replace(new RegExp(`\\s*(<\\/?${blockTags.source}(?:\\s[^>]*)?>)\\s*`, 'gi'), '$1')
+      .replace(/(\[\^[^\]]+\]:[^\u241E]*)\u241E/g, '$1 ')
       .trim()))
     .join('')
     .replace(/&(?:lt|gt|quot|#39|amp);/g, (entity) => entities[entity])
     .trim()
 }
+
+test('the comparison keeps inline spaces and paragraph boundaries', async () => {
+  assert.notEqual(await seen('a **b** c'), await seen('a**b**c'))
+  assert.notEqual(await seen('a\n\nb'), await seen('a b'))
+})
 
 const folder = path.join(__dirname, 'fixtures', 'documents')
 
@@ -68,7 +78,15 @@ const exact = {
   'a link definition is not dropped': ['text\n\n[unused]: https://example.org', 'text\n\n[unused]: https://example.org'],
   'a byte order mark does not break the front matter': ['\uFEFF---\na: 1\n---\n\ntext', '---\na: 1\n---\n\ntext'],
   'a list item that starts with code keeps it inside': ['- ```\n  x\n  ```', '- ```\n  x\n  ```'],
+  'a multiline inline comment keeps a line starting with a dash': ['[//]: # (first\n- second)', '[//]: # (first\n- second)'],
+  'inline code keeps spaces at both edges': ['`  a  `', '`  a  `'],
 }
+
+test('text that starts like a block is escaped before it is written', async () => {
+  const [, , , { escapeBlockStarts }] = await load()
+  assert.equal(escapeBlockStarts('title\n===\nnext'), 'title\n\\===\nnext')
+  assert.equal(escapeBlockStarts('text\n|---|\n1. continuation'), 'text\n\\|---|\n1\\. continuation')
+})
 
 for (const [title, [input, expected]] of Object.entries(exact)) {
   test(`open and save: ${title}`, async () => {
@@ -77,3 +95,11 @@ for (const [title, [input, expected]] of Object.entries(exact)) {
     else assert.equal(written, expected)
   })
 }
+
+test('overflowingTable ignores protected pipes and stops at following blocks', async () => {
+  const [, , , { overflowingTable }] = await load()
+  assert.equal(overflowingTable('| a |\n|---|\n| a\\|b |'), null)
+  assert.equal(overflowingTable('| a |\n|---|\n| `a|b` |'), null)
+  assert.equal(overflowingTable('| a |\n|---|\n| 1 | 2 |\n> quote | x |'), '| a |\n|---|\n| 1 | 2 |')
+  assert.equal(overflowingTable('| a |\n|---|\n| 1 | 2 |\n# title | x |'), '| a |\n|---|\n| 1 | 2 |')
+})

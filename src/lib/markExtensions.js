@@ -23,6 +23,10 @@ function normalizeInline(content) {
   const parts = []
   for (const node of content) {
     if (node.type !== 'text' || !node.marks?.length || !node.text) { parts.push({ node, edge: false }); continue }
+    // Code spans use their edge spaces as content. CommonMark removes one padding
+    // space while reading a span such as `` `  a  ` ``, so dropping the code mark
+    // here would move those spaces outside the span and lose them on the next save.
+    if (node.marks.some((mark) => mark.type === 'code')) { parts.push({ node, edge: false }); continue }
     const lead = /^\s*/.exec(node.text)[0]
     const trail = /\s*$/.exec(node.text)[0]
     const core = node.text.slice(lead.length, node.text.length - trail.length)
@@ -60,7 +64,9 @@ function chooseCodeDelimiters(nodes) {
     if (end === start) continue
     const run = result.slice(start, end)
     const attrs = codeDelimiters(run.map((node) => node.text).join(''))
-    for (const node of run) node.marks = node.marks.map((mark) => (mark.type === 'code' ? { ...mark, attrs } : mark))
+    for (const node of run) node.marks = node.marks.map((mark) => (mark.type === 'code'
+      ? { ...mark, attrs: { ...attrs, ...(mark.attrs?.pad ? { pad: mark.attrs.pad } : {}) } }
+      : mark))
     start = end - 1
   }
   return result
