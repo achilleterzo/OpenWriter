@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bot, Cpu, FileSymlink, Info, Palette, Plug, Puzzle, SlidersHorizontal, Wand2, Hammer, Zap, KeyRound } from 'lucide-react'
+import { Bot, Cpu, FileSymlink, Info, Palette, Plug, Puzzle, SlidersHorizontal, Wand2, Hammer, Zap, KeyRound, ShieldCheck, Wrench } from 'lucide-react'
 import AboutSettings from './AboutSettings.jsx'
 import AssociationSettings from './AssociationSettings.jsx'
 import AiProviderSettings from './AiProviderSettings.jsx'
@@ -15,7 +15,7 @@ import SettingsShell from './SettingsShell.jsx'
 import SkillsManager from './SkillsManager.jsx'
 import { t } from '../i18n/index.js'
 
-// Impostazioni dell'applicazione. Le schede generale, aspetto, AI, strumenti, azioni rapide, skill e servizi le ha anche la finestra di un progetto (ProjectSettings.jsx),
+// Impostazioni dell'applicazione. Le schede generale, aspetto, AI, strumenti, azioni rapide, skill, servizi, permessi e avanzate le ha anche la finestra di un progetto (ProjectSettings.jsx),
 // con le scelte che valgono solo per quel progetto; il resto è solo qui. Per aggiungere una sezione basta una nuova voce.
 const sections = [
   { id: 'general', label: t('General'), icon: SlidersHorizontal },
@@ -24,11 +24,13 @@ const sections = [
   { id: 'tools', label: t('Tools'), icon: Hammer },
   { id: 'actions', label: t('Quick actions'), icon: Zap },
   { id: 'skills', label: t('Skills'), icon: Wand2 },
-  { id: 'services', label: t('Services'), icon: Puzzle },
   { id: 'passwords', label: t('Passwords'), icon: KeyRound },
   { id: 'associations', label: t('Associations'), icon: FileSymlink },
   { id: 'models', label: t('Local models'), icon: Cpu },
   { id: 'agents', label: t('Agents (MCP)'), icon: Plug },
+  { id: 'services', label: t('Services'), icon: Puzzle },
+  { id: 'permissions', label: t('Permissions'), icon: ShieldCheck },
+  { id: 'advanced', label: t('Advanced'), icon: Wrench },
   { id: 'about', label: t('About'), icon: Info },
 ]
 
@@ -49,6 +51,7 @@ export default function SettingsScreen({ initialSection = 'general', project, on
         </section>
       )}
       {section === 'services' && <ServicesSettings />}
+      {(section === 'permissions' || section === 'advanced') && <AssistantToolsSettings key={section} view={section} />}
       {section === 'passwords' && <PasswordsSettings />}
       {section === 'associations' && <AssociationSettings />}
       {section === 'models' && <LocalModelsSettings />}

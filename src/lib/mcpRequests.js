@@ -54,7 +54,7 @@ async function webBrowsingAllowed(api) {
 
 // La scheda che l'utente ha in primo piano (`user_tab`): con l'Isolamento web acceso l'agente lavora di norma in una sessione separata, quindi per guardare la scheda
 // dell'utente (la sua sessione, i suoi accessi) serve il suo consenso, chiesto in un dialogo: «Consenti» vale per questa richiesta, «Consenti per questa pagina»
-// e «Consenti sempre per questo dominio» restano salvati (vedi agentTabAccess.js) finché l'utente non li toglie dalle Impostazioni > Strumenti. Con l'isolamento spento
+// e «Consenti sempre per questo dominio» restano salvati (vedi agentTabAccess.js) finché l'utente non li toglie dalle Impostazioni > Permessi. Con l'isolamento spento
 // l'agente la vede direttamente. In ogni caso la barra di stato dice che un agente l'ha guardata.
 
 async function userTab(tool, { api, toolBridge, setStatus }) {

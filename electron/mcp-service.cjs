@@ -1,11 +1,10 @@
 /**
  * Il client MCP visto dall'assistente: unisce archivio dei server (mcp-servers-store.cjs) e client (mcp-client.cjs).
- * Decide quali strumenti il modello vede (server in uso, fidati, con credenziali, e solo quelli accesi dall'utente), come si chiamano,
- * quando serve chiedere conferma prima di una chiamata e quanto può essere lungo un risultato.
+ * Decide che cosa il modello vede (per ogni server in uso, fidato e con credenziali, due strumenti: elenca e chiama, sui soli strumenti accesi dall'utente),
+ * quando chiedere il permesso di usare un server e quanto può essere lungo un risultato.
  */
-const MAX_TOOLS_PER_SERVER = 30
+const MAX_LISTED_TOOLS = 200
 const MAX_RESULT_CHARS = 20000
-const MAX_DESCRIPTION_CHARS = 1000
 const MAX_SCHEMA_CHARS = 6000
 const MAX_NAME_CHARS = 64
 
@@ -17,13 +16,10 @@ function toolName(slug, tool) {
   return `${slug}__${safePart(tool)}`.slice(0, MAX_NAME_CHARS)
 }
 
-/**
- * Chiede conferma prima di una chiamata quando lo strumento non si dichiara di sola lettura (`readOnlyHint`),
- * e sempre quando il server è impostato su «chiedi ogni volta». L'indicazione la dà il server stesso: non è una garanzia.
- */
-const needsConfirmation = (server, tool) => server.alwaysAsk === true || tool.readOnly !== true
-
 function createMcpService({ store, client, confirm, oauth = null, openExternal = async () => {}, log = () => {} }) {
+  // I permessi «per questa sessione»: progetto + conversazione + server, finché l'app resta aperta.
+  const granted = new Set()
+  const grantKey = (project, session, entry) => `${project}|${session}|${entry.key}|${entry.hash}`
   // Rinnovi del token in corso, per server: due richieste insieme ne aspettano uno solo.
   const refreshing = new Map()
 
@@ -54,16 +50,66 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
   async function toolsOf(entry) {
     const cached = listed.get(entry.key)
     if (cached && cached.hash === entry.hash && Date.now() - cached.at < 5 * 60 * 1000) return cached.tools
-    const tools = await client.listTools(entry)
+    let tools
+    try {
+      tools = await client.listTools(entry)
+    } catch (error) {
+      // Ogni collegamento lascia il suo esito: le impostazioni mostrano se il server risponde.
+      store.setStatus?.(entry.server.id, { error: error.message || 'The server could not be reached' })
+      throw error
+    }
     listed.set(entry.key, { hash: entry.hash, at: Date.now(), tools })
+    store.setStatus?.(entry.server.id, { tools: tools.map((tool) => ({ name: tool.name, description: tool.description.slice(0, 300), readOnly: tool.readOnly })) })
     return tools
   }
 
-  return {
-    needsConfirmation,
+  // Chiede il permesso di usare il server (se non l'ha già), chiama lo strumento e accorcia il risultato.
+  // Non si chiede con «sempre», con «questa sessione» già dato o con «Approva per me»; il servizio impostato su «chiedi ogni volta» chiede sempre; «mai» blocca tutto.
+  async function authorize(entry, tool, args, { project, autoApprove, session }) {
+    const permission = store.permission(project, entry.key, entry.hash)
+    const denied = 'The user turned this service off for this project. Do not retry; tell the user it can be turned on again in the project settings, Services.'
+    if (permission === 'never') throw new Error(denied)
+    const everyTime = entry.server.alwaysAsk === true
+    if (!everyTime && (autoApprove || permission === 'always' || granted.has(grantKey(project, session, entry)))) return
+    const answer = await confirm({ server: entry.server.name, tool: tool.name, args, everyTime })
+    if (answer === 'never') {
+      store.setPermission(project, entry.key, entry.hash, 'never')
+      throw new Error(denied)
+    }
+    if (!answer) throw new Error('The user did not allow this call. Do not retry it; ask the user how to proceed if the task needs it.')
+    if (everyTime) return
+    if (answer === 'session') granted.add(grantKey(project, session, entry))
+    if (answer === 'always') store.setPermission(project, entry.key, entry.hash, 'always')
+  }
 
+  async function runTool(entry, tool, args, options) {
+    await authorize(entry, tool, args, options)
+    const { text, isError } = await client.callTool(entry, tool.name, args)
+    const clipped = text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n[…result cut at ${MAX_RESULT_CHARS} characters]` : text
+    if (isError) throw new Error(clipped || 'The tool reported an error')
+    return clipped || '(no output)'
+  }
+
+  // L'elenco a richiesta degli strumenti accesi di un servizio: tutti (nome e riga di descrizione), quelli che corrispondono a una ricerca, o i parametri di uno.
+  function listServiceTools(entry, available, { query, tool: wanted } = {}) {
+    const chosen = available.filter((item) => entry.server.enabledTools.includes(item.name))
+    if (wanted !== undefined && wanted !== null && wanted !== '') {
+      const found = chosen.find((item) => item.name === String(wanted))
+      if (!found) throw new Error(`No tool named "${wanted}" in this service: call the list without "tool" to see them.`)
+      const schema = JSON.stringify(found.inputSchema)
+      return `${found.name}${found.readOnly ? ' (only reads)' : ' (may change things)'}\n${found.description}\nParameters (JSON schema): ${schema.length > MAX_SCHEMA_CHARS ? `${schema.slice(0, MAX_SCHEMA_CHARS)}…` : schema}`
+    }
+    const words = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    const matching = words.length ? chosen.filter((item) => words.every((word) => `${item.name} ${item.description}`.toLowerCase().includes(word))) : chosen
+    if (!matching.length) return `No tool matches "${query}". The service has ${chosen.length} tools: call the list without "query" to see them all.`
+    const lines = matching.slice(0, MAX_LISTED_TOOLS).map((item) => `- ${item.name}${item.readOnly ? '' : ' (may change things)'}: ${item.description.replace(/\s+/g, ' ').slice(0, 160)}`)
+    return `${matching.length} of ${chosen.length} tools:\n${lines.join('\n')}\nFor the parameters of one, call this list with "tool". To use one, call the "call_tool" of this service.`
+  }
+
+  return {
     /**
      * Gli strumenti da offrire al modello per il progetto: { tools: [{ name, description, inputSchema, server, readOnly }], problems: [{ server, state | error }] }.
+     * Ogni servizio è un nome («servizio__») con due strumenti: elenca e chiama. I suoi strumenti entrano nel contesto solo quando il modello li chiede.
      * Un server che non parte non blocca gli altri: finisce tra i problemi.
      */
     async tools(project) {
@@ -74,45 +120,60 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
       for (const entry of store.active(project).map(prepare)) {
         const { server } = entry
         if (!server.enabledTools.length) continue
+        if (store.permission(project, entry.key, entry.hash) === 'never') { problems.push({ server: server.name, state: 'denied' }); continue }
         if (entry.state !== 'ready') { problems.push({ server: server.name, state: entry.state }); continue }
-        let available
-        try { available = await toolsOf(entry) } catch (error) { problems.push({ server: server.name, error: error.message }); continue }
+        try { await toolsOf(entry) } catch (error) { problems.push({ server: server.name, error: error.message }); continue }
         let slug = slugOf(server.name)
         for (let n = 2; slugs.has(slug); n += 1) slug = `${slugOf(server.name).slice(0, 17)}_${n}`
         slugs.add(slug)
-        for (const tool of available.filter((item) => server.enabledTools.includes(item.name)).slice(0, MAX_TOOLS_PER_SERVER)) {
-          let name = toolName(slug, tool.name)
-          for (let n = 2; table.has(name); n += 1) name = `${toolName(slug, tool.name).slice(0, MAX_NAME_CHARS - 3)}_${n}`
-          const oversized = JSON.stringify(tool.inputSchema).length > MAX_SCHEMA_CHARS
-          table.set(name, { entry, tool })
-          tools.push({
-            name,
-            server: server.name,
-            readOnly: tool.readOnly,
-            description: `[${server.name}] ${tool.description}`.slice(0, MAX_DESCRIPTION_CHARS),
-            inputSchema: oversized ? { type: 'object', additionalProperties: true } : tool.inputSchema,
-          })
-        }
+        const listName = toolName(slug, 'list_tools')
+        const callName = toolName(slug, 'call_tool')
+        table.set(listName, { entry, meta: 'list' })
+        table.set(callName, { entry, meta: 'call' })
+        tools.push({
+          name: listName,
+          server: server.name,
+          readOnly: true,
+          description: `[${server.name}] Lists the tools of this service; pass "query" to search them, or "tool" to get the description and parameters of one. Then use ${callName}.`,
+          inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words to search in the tools' }, tool: { type: 'string', description: 'Name of one tool, for its parameters' } } },
+        }, {
+          name: callName,
+          server: server.name,
+          readOnly: false,
+          description: `[${server.name}] Calls a tool of this service by name (see ${listName}).`,
+          inputSchema: { type: 'object', properties: { tool: { type: 'string', description: 'Name of the tool' }, arguments: { type: 'object', description: 'Its parameters', additionalProperties: true } }, required: ['tool'] },
+        })
+      }
+      // Servizi del computer con strumenti accesi che questo progetto non usa: l'assistente lo sa e può dirlo all'utente, invece di sembrare che non esistano.
+      for (const server of store.list(project).global) {
+        if (server.effectiveTools.length && !store.active(project).some((entry) => entry.server.id === server.id)) problems.push({ server: server.name, state: 'not-used' })
       }
       tables.set(project, table)
       return { tools, problems }
     },
 
-    /** Chiama uno strumento offerto: chiede conferma quando serve; un rifiuto è un errore leggibile dal modello. */
-    async call(project, name, args) {
+    /** Elenca o chiama gli strumenti di un servizio; `session` è la conversazione, per il permesso «questa sessione». Un rifiuto è un errore leggibile dal modello. */
+    async call(project, name, args, { autoApprove = false, session = '' } = {}) {
       let found = tables.get(project)?.get(name)
       if (!found) { await this.tools(project); found = tables.get(project)?.get(name) }
       if (!found) throw new Error(`Tool not available: ${name}`)
-      const { entry, tool } = found
-      if (!entry.server.enabledTools.includes(tool.name)) throw new Error(`Tool not available: ${name}`)
-      if (needsConfirmation(entry.server, tool)) {
-        const allowed = await confirm({ server: entry.server.name, tool: tool.name, args, readOnly: tool.readOnly, alwaysAsk: entry.server.alwaysAsk })
-        if (!allowed) throw new Error('The user did not allow this call. Do not retry it; ask the user how to proceed if the task needs it.')
-      }
-      const { text, isError } = await client.callTool(entry, tool.name, args)
-      const clipped = text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n[…result cut at ${MAX_RESULT_CHARS} characters]` : text
-      if (isError) throw new Error(clipped || 'The tool reported an error')
-      return clipped || '(no output)'
+      const { entry, meta } = found
+      const given = args && typeof args === 'object' ? args : {}
+      if (meta === 'list') return listServiceTools(entry, await toolsOf(entry), given)
+      const tool = (await toolsOf(entry)).find((item) => item.name === String(given.tool ?? ''))
+      // La selezione si rilegge a ogni chiamata: uno strumento spento nel frattempo non si chiama.
+      const current = store.active(project).find((item) => item.key === entry.key)
+      if (!tool || !current?.server.enabledTools.includes(tool.name)) throw new Error(`Tool not available: ${given.tool}. Use the list tool of this service to see the ones you can call.`)
+      return runTool({ ...entry, server: current.server }, tool, given.arguments && typeof given.arguments === 'object' ? given.arguments : {}, { project, autoApprove, session })
+    },
+
+    /** Il permesso scelto dalle impostazioni ('ask' | 'always' | 'never'): toglie anche quello dato per la sessione. */
+    setPermission(project, id, value) {
+      const entry = store.resolve(project, id)
+      if (!entry) throw new Error('Server not found')
+      if (!project) throw new Error('No project open')
+      for (const key of granted) if (key.startsWith(`${project}|`) && key.includes(`|${entry.key}|`)) granted.delete(key)
+      return store.setPermission(project, entry.key, entry.hash, value)
     },
 
     /** Prova un server e ne elenca gli strumenti, per le impostazioni. Un server di progetto non confermato non si avvia. */
@@ -125,6 +186,17 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
       const tools = await toolsOf(entry)
       log(`mcp: provato ${entry.key}, ${tools.length} strumenti`)
       return tools.map((tool) => ({ name: tool.name, description: tool.description.slice(0, 300), readOnly: tool.readOnly }))
+    },
+
+    /**
+     * Controlla se un server risponde, senza mai lanciare un errore: l'esito (con l'elenco degli strumenti) si salva e si restituisce.
+     * Un server non confermato o senza credenziali non si avvia: non è «spento», aspetta l'utente.
+     */
+    async check(project, id) {
+      const entry = store.resolve(project, id)
+      if (!entry || entry.state !== 'ready') return false
+      try { await this.test(project, id) } catch { /* l'esito è già registrato da toolsOf */ }
+      return true
     },
 
     /** Accesso OAuth: apre il browser e salva i token (cifrati) a consenso dato. */
@@ -156,4 +228,4 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
   }
 }
 
-module.exports = { createMcpService, toolName, needsConfirmation, slugOf, MAX_TOOLS_PER_SERVER, MAX_RESULT_CHARS }
+module.exports = { createMcpService, toolName, slugOf, MAX_RESULT_CHARS }

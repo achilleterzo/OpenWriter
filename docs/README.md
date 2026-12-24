@@ -12,6 +12,10 @@ What each area does, written for the user and moved out of the root [README](../
 
 Designs agreed before they are built: [Workspaces](design/workspaces.md) (a filter that limits the project list, the Home and the knowledge reachable by the assistant and the agents); [Core and windows](design/core-and-windows.md) (proposal: one process with the services as a core and the windows as views, shared chat runs, changes visible between windows).
 
+## Architecture decisions
+
+The principles the project is built on and the decisions that constrain later work, one short record each: [Architecture decision records](adr/README.md).
+
 ## Technology Stack
 
 The project is built with Electron, React, Vite, Tailwind CSS, and Tiptap.
@@ -64,6 +68,7 @@ When a folder is opened, an `.ow` directory is created or reused at the project 
   context.md
   skills/
   memory.json
+  folders.json
   chat/
     attachments/
   image-descriptions/
@@ -155,6 +160,13 @@ npm run build
 npm start
 ```
 
+### Checks
+
+- `npm run lint` runs ESLint on `electron/`, `src/` and `tests/` ([eslint.config.js](../eslint.config.js)): syntax errors, names that do not exist or are never used, the rules of React hooks. It allows no warnings. A hook dependency that is left out on purpose carries an `eslint-disable-next-line react-hooks/exhaustive-deps -- <reason>` comment. `no-control-regex` is off on purpose (the cleaning regexes strip control characters), and empty `catch {}` blocks are allowed.
+- `npm run lint` also runs the type check (`npm run typecheck`, `tsc -p tsconfig.json`) on the files listed in `include` of [tsconfig.json](../tsconfig.json): plain JavaScript with JSDoc types and `// @ts-check` at the top, in strict mode, no compilation. Today these are the pure modules `src/lib/merge3.js`, `src/lib/externalChanges.js`, `electron/document-write.cjs` and `electron/atomic-write.cjs`. To bring another file under the check, annotate it (parameters, return value, `@template` for generic helpers), add `// @ts-check` and list it in `include`.
+- `tests/ipc-contract.test.cjs` (part of the unit tests) keeps the three sides of the IPC in line by reading the code: every `ipcRenderer.invoke` in the preload has an `ipcMain.handle`, every handler is called by the preload (the only exception, `embed:reply`, is listed in the test), every `send` has an `ipcMain.on`, every event the preload listens to is sent by the main process, and every `electronAPI.x` (and `electronAPI.group.y`) used in `src/` exists in the preload. Channels built at run time are not read. When you add a channel, add it to the preload and to the main process in the same change.
+- `npm run test:unit` runs the unit tests (`node --test`); `npm test` also builds the renderer.
+
 ## Project Structure
 
 Documentation pages under `docs/reference/`, in their real directory hierarchy. Each entry links to its documentation page and, in parentheses, to the physical source file it documents.
@@ -163,6 +175,7 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
   - [main.cjs.md](reference/electron/main.cjs.md) ([main.cjs](../electron/main.cjs)) — Window, menus, IPC, documents, projects, sessions
   - [preload.cjs.md](reference/electron/preload.cjs.md) ([preload.cjs](../electron/preload.cjs)) — Secure bridge exposed as `window.electronAPI`
   - [atomic-write.cjs.md](reference/electron/atomic-write.cjs.md) ([atomic-write.cjs](../electron/atomic-write.cjs)) — Atomic writes with retries
+  - [document-write.cjs.md](reference/electron/document-write.cjs.md) ([document-write.cjs](../electron/document-write.cjs)) — Atomic document save that keeps an outside edit in the history
   - [ai-providers.cjs.md](reference/electron/ai-providers.cjs.md) ([ai-providers.cjs](../electron/ai-providers.cjs)) — AI provider connection layer
   - [project-file.cjs.md](reference/electron/project-file.cjs.md) ([project-file.cjs](../electron/project-file.cjs)) — `.ow` directory and document history
   - [project-owner.cjs.md](reference/electron/project-owner.cjs.md) ([project-owner.cjs](../electron/project-owner.cjs)) — Nearest `.ow` rule, sub-projects, loose documents
@@ -193,12 +206,17 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
   - [semantic-embedder-worker.cjs.md](reference/electron/semantic-embedder-worker.cjs.md) ([semantic-embedder-worker.cjs](../electron/semantic-embedder-worker.cjs)) — Thread that runs the embedding model
   - [semantic-embedder.cjs.md](reference/electron/semantic-embedder.cjs.md) ([semantic-embedder.cjs](../electron/semantic-embedder.cjs)) — Turns texts into embedding vectors (WebAssembly)
   - [memory-store.cjs.md](reference/electron/memory-store.cjs.md) ([memory-store.cjs](../electron/memory-store.cjs)) — Project memory entries and file references
+  - [folder-marks.cjs.md](reference/electron/folder-marks.cjs.md) ([folder-marks.cjs](../electron/folder-marks.cjs)) — Marks on folders: reference kinds and exclusion from search
+  - [decision-status.cjs.md](reference/electron/decision-status.cjs.md) ([decision-status.cjs](../electron/decision-status.cjs)) — Superseded and deprecated decision records in searches
+  - [relations.cjs.md](reference/electron/relations.cjs.md) ([relations.cjs](../electron/relations.cjs)) — Explicit relations between documents, decisions and memory entries
+  - [global-memory.cjs.md](reference/electron/global-memory.cjs.md) ([global-memory.cjs](../electron/global-memory.cjs)) — Global memory, by workspace
   - [skills-store.cjs.md](reference/electron/skills-store.cjs.md) ([skills-store.cjs](../electron/skills-store.cjs)) — Writing skills: global and project libraries
   - [project-tools.cjs.md](reference/electron/project-tools.cjs.md) ([project-tools.cjs](../electron/project-tools.cjs)) — File tools for the assistant (listing, reading, creating; the search lives in `project-search.cjs`)
   - [project-search.cjs.md](reference/electron/project-search.cjs.md) ([project-search.cjs](../electron/project-search.cjs)) — Text and regular-expression search shared by the assistant and the MCP server
   - [markdown-plain.cjs.md](reference/electron/markdown-plain.cjs.md) ([markdown-plain.cjs](../electron/markdown-plain.cjs)) — Plain text of a document, for anchoring quotations
   - [markdown-tokens.cjs.md](reference/electron/markdown-tokens.cjs.md) ([markdown-tokens.cjs](../electron/markdown-tokens.cjs)) — Markdown tokenizer with the editor's extensions
   - [markdown-images.cjs.md](reference/electron/markdown-images.cjs.md) ([markdown-images.cjs](../electron/markdown-images.cjs)) — Images of a document found and rewritten through the tokens
+  - [export-documents.cjs.md](reference/electron/export-documents.cjs.md) ([export-documents.cjs](../electron/export-documents.cjs)) — Several Markdown documents into one PDF or DOCX (assistant tool)
   - [markdown-embed.cjs.md](reference/electron/markdown-embed.cjs.md) ([markdown-embed.cjs](../electron/markdown-embed.cjs)) — Self-contained Markdown export with embedded images
   - [markdown-extract.cjs.md](reference/electron/markdown-extract.cjs.md) ([markdown-extract.cjs](../electron/markdown-extract.cjs)) — The reverse: base64 images become files beside the document
   - [openai-chat.cjs.md](reference/electron/openai-chat.cjs.md) ([openai-chat.cjs](../electron/openai-chat.cjs)) — Codec of the OpenAI-compatible chat protocol: request body, messages and stream reading
@@ -262,10 +280,12 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
     - [footnoteExtensions.js.md](reference/src/lib/footnoteExtensions.js.md) ([footnoteExtensions.js](../src/lib/footnoteExtensions.js)) — Footnote references and definitions
     - [imageExtension.js.md](reference/src/lib/imageExtension.js.md) ([imageExtension.js](../src/lib/imageExtension.js)) — Tiptap image node, also inside a link
     - [imagePaths.js.md](reference/src/lib/imagePaths.js.md) ([imagePaths.js](../src/lib/imagePaths.js)) — Document-relative image paths and link resolution
+    - [externalChanges.js.md](reference/src/lib/externalChanges.js.md) ([externalChanges.js](../src/lib/externalChanges.js)) — Merge of outside changes by blocks
     - [inlineDiff.js.md](reference/src/lib/inlineDiff.js.md) ([inlineDiff.js](../src/lib/inlineDiff.js)) — Word-level differences for the review
     - [keepSelectionExtension.js.md](reference/src/lib/keepSelectionExtension.js.md) ([keepSelectionExtension.js](../src/lib/keepSelectionExtension.js)) — Selection kept visible without focus
     - [layout.js.md](reference/src/lib/layout.js.md) ([layout.js](../src/lib/layout.js)) — Panel widths and persistence
     - [lineDiff.js.md](reference/src/lib/lineDiff.js.md) ([lineDiff.js](../src/lib/lineDiff.js)) — Line-level diff
+    - [merge3.js.md](reference/src/lib/merge3.js.md) ([merge3.js](../src/lib/merge3.js)) — Three-way merge of blocks
     - [listItemExtension.js.md](reference/src/lib/listItemExtension.js.md) ([listItemExtension.js](../src/lib/listItemExtension.js)) — List items indented by their marker
     - [markdownSyntax.js.md](reference/src/lib/markdownSyntax.js.md) ([markdownSyntax.js](../src/lib/markdownSyntax.js)) — Destination, text and title of links and images, written correctly
     - [markExtensions.js.md](reference/src/lib/markExtensions.js.md) ([markExtensions.js](../src/lib/markExtensions.js)) — Safe writing of the Markdown marks
@@ -273,6 +293,8 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
     - [mcpRequests.js.md](reference/src/lib/mcpRequests.js.md) ([mcpRequests.js](../src/lib/mcpRequests.js)) — Agent requests applied to the open editor, and to the workspace (opening a document or a project, a task for the assistant)
     - [pathCompare.js.md](reference/src/lib/pathCompare.js.md) ([pathCompare.js](../src/lib/pathCompare.js)) — Platform-aware path comparison in the interface
     - [pendingChangesExtension.js.md](reference/src/lib/pendingChangesExtension.js.md) ([pendingChangesExtension.js](../src/lib/pendingChangesExtension.js)) — Assistant edits marked for review
+    - [rejectedEdits.js.md](reference/src/lib/rejectedEdits.js.md) ([rejectedEdits.js](../src/lib/rejectedEdits.js)) — Edits the user rejected, so the assistant does not redo them
+    - [rejectedStore.js.md](reference/src/lib/rejectedStore.js.md) ([rejectedStore.js](../src/lib/rejectedStore.js)) — The shared store of rejections, kept in the preferences
     - [preferences.js.md](reference/src/lib/preferences.js.md) ([preferences.js](../src/lib/preferences.js)) — Interface preferences in the app data
     - [projectIcons.js.md](reference/src/lib/projectIcons.js.md) ([projectIcons.js](../src/lib/projectIcons.js)) — Project icons: reading, caching, choosing
     - [animatedIcon.js.md](reference/src/lib/animatedIcon.js.md) ([animatedIcon.js](../src/lib/animatedIcon.js)) — Decodes animated GIF/WebP icons of the Home graph and picks the frame by time
@@ -285,6 +307,8 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
     - [graphLayout.js.md](reference/src/lib/graphLayout.js.md) ([graphLayout.js](../src/lib/graphLayout.js)) — Physics of the Home network of projects
     - [graphRenderer.js.md](reference/src/lib/graphRenderer.js.md) ([graphRenderer.js](../src/lib/graphRenderer.js)) — WebGL2 drawing of the Home network
     - [queryExpansion.js.md](reference/src/lib/queryExpansion.js.md) ([queryExpansion.js](../src/lib/queryExpansion.js)) — Synonyms of a search asked to the language model
+    - [folderMarks.js.md](reference/src/lib/folderMarks.js.md) ([folderMarks.js](../src/lib/folderMarks.js)) — How the interface shows the folder marks: label, icon and colour
+    - [toolLoop.js.md](reference/src/lib/toolLoop.js.md) ([toolLoop.js](../src/lib/toolLoop.js)) — Reasoning, step limit and automatic continuation: project choices over the general ones
     - [searchStages.js.md](reference/src/lib/searchStages.js.md) ([searchStages.js](../src/lib/searchStages.js)) — Rules for the stages of a search that arrives little by little: a stage never removes what is shown
     - [synonymCache.js.md](reference/src/lib/synonymCache.js.md) ([synonymCache.js](../src/lib/synonymCache.js)) — Remembers the synonyms already asked to the model
     - [quickActions.js.md](reference/src/lib/quickActions.js.md) ([quickActions.js](../src/lib/quickActions.js)) — Chat quick actions and their defaults

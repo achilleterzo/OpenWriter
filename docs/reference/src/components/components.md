@@ -8,9 +8,10 @@ React UI components. Each file has its own reference page under [`docs/reference
 - [AnchorsPanel.jsx](pages/AnchorsPanel.jsx.md) — Panel listing the HTML anchors of the document, with a jump to each
 - [AiChatPanel.jsx](pages/AiChatPanel.jsx.md) — Assistant panel: conversation, composer, tools, attachments
 - [AgentTabAccessDialog.jsx](pages/AgentTabAccessDialog.jsx.md) — Window of the pages and domains external agents may look at in the user's tab: search, add in advance, remove
+- [ExportDocumentsDialog.jsx](pages/ExportDocumentsDialog.jsx.md) — Window of File > Export several documents…: pick and order project documents, export them as one PDF or Word file
 - [AiProviderSettings.jsx](pages/AiProviderSettings.jsx.md) — AI provider settings: keys, models, parameters, research assistant
 - [AssistantToolsFields.jsx](pages/AssistantToolsFields.jsx.md) — Groups shared by the general and the project Tools tabs: tool switches, Web isolation with the allowed tabs
-- [AssistantToolsSettings.jsx](pages/AssistantToolsSettings.jsx.md) — Settings section Tools: assistant tool groups, approval of edits, Web isolation and allowed tabs, tool-chain limits
+- [AssistantToolsSettings.jsx](pages/AssistantToolsSettings.jsx.md) — Settings sections Tools (assistant tool groups), Permissions (approval of edits, Web isolation and allowed tabs, tool-chain limits) and Advanced (notifications)
 - [AppearanceSettings.jsx](pages/AppearanceSettings.jsx.md) — Theme, accent color, typography, and live preview
 - [BookmarksPanel.jsx](pages/BookmarksPanel.jsx.md) — Bookmarks: named points of the document and of the project
 - [BrowserPane.jsx](pages/BrowserPane.jsx.md) — Browser tab and reading view
@@ -26,6 +27,7 @@ React UI components. Each file has its own reference page under [`docs/reference
 - [FontPicker.jsx](pages/FontPicker.jsx.md) — Editor font choice and Google Fonts catalog
 - [GeneralSettings.jsx](pages/GeneralSettings.jsx.md) — General settings: language, project folder, spell check
 - [HistoryPanel.jsx](pages/HistoryPanel.jsx.md) — Document history: versions, labels, diff, restore
+- [SearchLabelSelector.jsx](pages/SearchLabelSelector.jsx.md) — List of folder types set into the search field of the Home
 - [WorkspaceSelector.jsx](pages/WorkspaceSelector.jsx.md) — Selector of the active workspace
 - [WorkspaceDialog.jsx](pages/WorkspaceDialog.jsx.md) — Creates or edits a workspace, with a switch for each project
 - [TextPane.jsx](pages/TextPane.jsx.md) — Text reader: edits any text file, with line numbers, find and replace
@@ -73,4 +75,3 @@ React UI components. Each file has its own reference page under [`docs/reference
 - [ToolbarMenu.jsx](pages/ToolbarMenu.jsx.md) — Toolbar button opening a menu of choices
 - [VersionDiffDialog.jsx](pages/VersionDiffDialog.jsx.md) — Window comparing a version with the current text
 - [WebReferencesPanel.jsx](pages/WebReferencesPanel.jsx.md) — Web pages saved as references of the project
-
