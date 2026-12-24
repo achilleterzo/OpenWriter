@@ -6,7 +6,7 @@ import { addAgentTabEntry, normalizeAgentTabEntry, readAgentTabAccess, revokeAge
 const fieldClass = 'w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-accent-400'
 const iconButton = 'shrink-0 text-slate-400 transition hover:text-accent-400'
 
-// Finestra dei permessi sulla scheda dell'utente (Impostazioni > Strumenti, sotto l'Isolamento web): l'elenco delle pagine e dei domini che gli agenti esterni
+// Finestra dei permessi sulla scheda dell'utente (Impostazioni > Permessi, sotto l'Isolamento web): l'elenco delle pagine e dei domini che gli agenti esterni
 // possono guardare senza chiedere, con un filtro per trovarne uno e un campo per aggiungerne in anticipo (vedi agentTabAccess.js). `onChange` riceve l'elenco
 // aggiornato, così la sezione che l'ha aperta può mostrare i totali.
 export default function AgentTabAccessDialog({ onClose, onChange }) {

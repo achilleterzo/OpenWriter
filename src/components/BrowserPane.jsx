@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ContextMenuContext, modKey } from './ContextMenu.jsx'
 import { subscribeAppearance } from '../appearance.js'
-import { ArrowLeft, ArrowRight, BookOpen, Camera, Check, Clock, Copy, Crop, Download, ExternalLink, FileDown, KeyRound, Loader2, Minus, Moon, Paperclip, Plus, RotateCw, ShieldCheck, Star, Sun, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Camera, Check, Clock, Copy, Crop, Download, ExternalLink, FileDown, FileText, KeyRound, Loader2, Minus, Moon, Paperclip, Plus, RotateCw, ShieldCheck, Star, Sun, X } from 'lucide-react'
 import { FloatingButton, FloatingDivider } from './FloatingToolbar.jsx'
 import { articleFileName, articleToMarkdown, extractArticle, readerDocument } from '../lib/readerMode.js'
 import { saveFromController } from '../lib/webReferences.js'
@@ -60,7 +60,7 @@ function Suggestions({ items, highlight, hasQuery, hasHistory, onPick, onRemove,
 }
 
 // Scheda browser basata su <webview> isolato. Registra un controller con cui l'assistente può navigare e leggere la pagina.
-export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved, onScreenshot, onRegion, onOpenTab, onAskAboutText, onStatus, webRefsVersion = 0, onWebRefsChanged }) {
+export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved, onConvertPdf, onScreenshot, onRegion, onOpenTab, onAskAboutText, onStatus, webRefsVersion = 0, onWebRefsChanged }) {
   const viewRef = useRef(null)
   // Una scheda ripristinata dopo un riavvio si apre alla pagina in cui era.
   const initialUrl = useRef(tab.initialUrl || 'about:blank')
@@ -372,7 +372,7 @@ export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved,
     setFrame(box)
     setFrameSet(true)
   }
-  async function useFrame(kind) {
+  async function attachFrame(kind) {
     const area = frameOverlay.current?.getBoundingClientRect()
     if (!frame || !area) return
     const rect = { x: Math.min(frame.x0, frame.x1), y: Math.min(frame.y0, frame.y1), width: Math.abs(frame.x1 - frame.x0), height: Math.abs(frame.y1 - frame.y0) }
@@ -537,6 +537,8 @@ export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved,
     : tab.hidden
       ? 'pointer-events-none fixed left-0 top-0 -z-10 flex h-[720px] w-[1100px] flex-col opacity-0'
       : 'pointer-events-none fixed left-[-12000px] top-0 flex h-[720px] w-[1100px] flex-col'
+  // PDF locale mostrato nella scheda (file:///…pdf): percorso del file, per il pulsante «Converti in Markdown».
+  const localPdf = /^file:\/\/\/[^?#]*\.pdf(?:#.*)?$/i.test(address) ? decodeURI(address.replace(/#.*$/, '').replace(/^file:\/\/\//i, '')) : null
   return (
     <div className={place} {...(!active && tab.hidden ? { inert: true, 'aria-hidden': 'true' } : {})}>
       <form className="relative flex items-center gap-1 border-b border-slate-800 bg-slate-950/40 p-2" onSubmit={submit}>
@@ -560,6 +562,7 @@ export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved,
           onKeyDown={onAddressKeyDown}
         />
         <button type="button" aria-label={t('History')} title={t('History')} aria-expanded={suggestOpen} className={`${buttonClass} ${suggestOpen ? 'bg-slate-800 text-accent-400' : ''}`} onMouseDown={(event) => event.preventDefault()} onClick={() => { if (suggestOpen) { closeSuggestions(); inputRef.current?.blur() } else { inputRef.current?.focus() } }}><Clock size={16} /></button>
+        {localPdf && onConvertPdf && <button type="button" aria-label={t('Convert to Markdown')} title={t('Convert to Markdown')} className={buttonClass} onClick={() => onConvertPdf(localPdf)}><FileText size={16} /></button>}
         <button type="button" aria-label={t('Open in the system browser')} title={t('Open in the system browser')} className={buttonClass} onClick={() => { const url = viewRef.current?.getURL?.(); if (/^https?:\/\//i.test(url || '')) window.electronAPI.openLink(url) }}><ExternalLink size={16} /></button>
         {/* Scheda isolata di un agente: le password salvate non si usano qui, al posto della chiave c'è il segno dell'isolamento. */}
         {tab.isolated
@@ -619,10 +622,10 @@ export default function BrowserPane({ tab, active, onRegister, onTitle, onSaved,
                 onPointerDown={(event) => event.stopPropagation()}
                 onPointerUp={(event) => event.stopPropagation()}
               >
-                <FloatingButton label={t('Attach to chat')} disabled={frameBusy} active onClick={() => useFrame('send')}>{frameBusy ? <Loader2 size={15} className="animate-spin" /> : <Paperclip size={15} />}</FloatingButton>
+                <FloatingButton label={t('Attach to chat')} disabled={frameBusy} active onClick={() => attachFrame('send')}>{frameBusy ? <Loader2 size={15} className="animate-spin" /> : <Paperclip size={15} />}</FloatingButton>
                 <FloatingDivider />
-                <FloatingButton label={t('Copy the image')} disabled={frameBusy} onClick={() => useFrame('copy')}>{frameDone === 'copy' ? <Check size={15} /> : <Copy size={15} />}</FloatingButton>
-                <FloatingButton label={t('Save the image')} disabled={frameBusy} onClick={() => useFrame('save')}>{frameDone === 'save' ? <Check size={15} /> : <Download size={15} />}</FloatingButton>
+                <FloatingButton label={t('Copy the image')} disabled={frameBusy} onClick={() => attachFrame('copy')}>{frameDone === 'copy' ? <Check size={15} /> : <Copy size={15} />}</FloatingButton>
+                <FloatingButton label={t('Save the image')} disabled={frameBusy} onClick={() => attachFrame('save')}>{frameDone === 'save' ? <Check size={15} /> : <Download size={15} />}</FloatingButton>
                 <FloatingDivider />
                 <FloatingButton label={t('Cancel')} danger onClick={closeFrame}><X size={15} /></FloatingButton>
               </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bot, Camera, Check, FolderCog, Hammer, Palette, Puzzle, SlidersHorizontal, Wand2, Wrench, X, Zap } from 'lucide-react'
+import { Bot, Camera, Check, FolderCog, Hammer, Palette, Puzzle, SlidersHorizontal, Wand2, Wrench, X, Zap, ShieldCheck } from 'lucide-react'
 import { ProjectAvatar } from './ProjectIcon.jsx'
 import SkillsManager from './SkillsManager.jsx'
 import { ProjectQuickActions } from './QuickActionsSettings.jsx'
@@ -19,7 +19,8 @@ import { t } from '../i18n/index.js'
 import { generalWebIsolation, resolveWebIsolation } from '../lib/webIsolation.js'
 import { getPreference } from '../lib/preferences.js'
 import Switch from './Switch.jsx'
-import { FieldGroup, SwitchRow, ToolSwitches, WebIsolationFields } from './AssistantToolsFields.jsx'
+import { ToolLoopFields, FieldGroup, SwitchRow, ToolSwitches, WebIsolationFields } from './AssistantToolsFields.jsx'
+import { resolveToolLoop, toolLoopChoice } from '../lib/toolLoop.js'
 
 const electronAPI = window.electronAPI
 const languages = ['Italiano', 'English', 'Español', 'Français', 'Deutsch', 'Português']
@@ -99,6 +100,7 @@ const sections = [
   { id: 'actions', label: t('Quick actions'), icon: Zap },
   { id: 'skills', label: t('Skills'), icon: Wand2 },
   { id: 'services', label: t('Services'), icon: Puzzle },
+  { id: 'permissions', label: t('Permissions'), icon: ShieldCheck },
   { id: 'advanced', label: t('Advanced'), icon: Wrench },
 ]
 
@@ -113,16 +115,17 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
   const [generalTemperature, setGeneralTemperature] = useState('')
   // Strumenti accesi nelle impostazioni generali: il progetto li eredita finché non ne cambia uno.
   const [generalTools, setGeneralTools] = useState({})
+  // Le impostazioni generali dei passaggi con gli strumenti, che il progetto eredita allo stesso modo.
+  const [generalLoop, setGeneralLoop] = useState({})
   const generalApprove = getPreference('openwriter.autoApprove') === 'on'
   const generalIsolation = generalWebIsolation()
   const [info, setInfo] = useState({ available: false })
   const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
 
   useEffect(() => {
     electronAPI.getSpellcheck().then(setSpellcheck)
-    electronAPI.ai.getSettings().then((ai) => { setGeneralTools(ai.tools || {}); setGeneralTemperature(levelOf(ai.provider, ai.providers?.[ai.provider]?.temperature)) }).catch(() => {})
+    electronAPI.ai.getSettings().then((ai) => { setGeneralTools(ai.tools || {}); setGeneralLoop(ai); setGeneralTemperature(levelOf(ai.provider, ai.providers?.[ai.provider]?.temperature)) }).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -131,7 +134,7 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
     ;electronAPI.getProjectSettingsFor(projectPath).then((settings) => {
       setInfo(settings)
       // Senza un nome scelto, il campo parte dal nome della cartella (che resta il nome finché non lo si cambia).
-      setForm({ name: settings.name || folderOf(settings, projectPath), language: settings.ai.language, documentLanguage: settings.ai.documentLanguage || '', temperature: settings.ai.temperature ?? '', autoApprove: settings.ai.autoApprove || '', webIsolation: settings.ai.webIsolation || '', tools: settings.ai.tools || {}, context: settings.ai.context, autoVersions: settings.options.autoVersions, searchIndex: settings.options.searchIndex !== false, sharedKnowledge: settings.options.sharedKnowledge !== false, inherit: settings.inherit === true, spellcheck: settings.spellcheck.languages, editor: settings.editor })
+      setForm({ name: settings.name || folderOf(settings, projectPath), language: settings.ai.language, documentLanguage: settings.ai.documentLanguage || '', temperature: settings.ai.temperature ?? '', autoApprove: settings.ai.autoApprove || '', webIsolation: settings.ai.webIsolation || '', toolReasoning: settings.ai.toolReasoning || '', maxToolSteps: settings.ai.maxToolSteps || '', autoContinue: settings.ai.autoContinue || '', autoContinueSeconds: settings.ai.autoContinueSeconds || '', tools: settings.ai.tools || {}, context: settings.ai.context, autoVersions: settings.options.autoVersions, searchIndex: settings.options.searchIndex !== false, sharedKnowledge: settings.options.sharedKnowledge !== false, inherit: settings.inherit === true, spellcheck: settings.spellcheck.languages, editor: settings.editor })
     }).catch((reason) => setError(reason.message))
   }, [project, projectPath, reloadToken])
 
@@ -140,6 +143,7 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
   useEffect(() => {
     electronAPI.getProject().then((open) => setIsOpenProject(Boolean(open && samePath(projectPath, String(open))))).catch(() => {})
   }, [projectPath])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- conta solo `form.editor`: gli altri campi del modulo non cambiano l'anteprima
   useEffect(() => { if (isOpenProject && form) setProjectEditor(form.editor) }, [isOpenProject, form?.editor])
   useEffect(() => () => {
     if (isOpenProject) electronAPI.getProjectSettings().then((saved) => setProjectEditor(saved.available ? saved.editor : null)).catch(() => {})
@@ -157,22 +161,20 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
   const isolationOn = resolveWebIsolation(form?.webIsolation, generalIsolation)
 
   function update(changes) {
-    setSaved(false)
     setForm((current) => ({ ...current, ...changes }))
   }
 
   async function save() {
     try {
       // Il nome uguale a quello della cartella non si salva: il progetto continua a seguire la cartella (se la si rinomina o sposta).
-      const payload = ({ name: form.name.trim() === folderOf(info, projectPath) ? '' : form.name, ai: { context: form.context, language: form.language, documentLanguage: form.documentLanguage, temperature: form.temperature, autoApprove: form.autoApprove, webIsolation: form.webIsolation, tools: form.tools }, options: { autoVersions: form.autoVersions, searchIndex: form.searchIndex, sharedKnowledge: form.sharedKnowledge }, ...(info.parent ? { inherit: form.inherit } : {}), spellcheck: { languages: form.spellcheck }, editor: form.editor })
+      const payload = ({ name: form.name.trim() === folderOf(info, projectPath) ? '' : form.name, ai: { context: form.context, language: form.language, documentLanguage: form.documentLanguage, temperature: form.temperature, autoApprove: form.autoApprove, webIsolation: form.webIsolation, toolReasoning: form.toolReasoning, maxToolSteps: form.maxToolSteps, autoContinue: form.autoContinue, autoContinueSeconds: form.autoContinueSeconds, tools: form.tools }, options: { autoVersions: form.autoVersions, searchIndex: form.searchIndex, sharedKnowledge: form.sharedKnowledge }, ...(info.parent ? { inherit: form.inherit } : {}), spellcheck: { languages: form.spellcheck }, editor: form.editor })
       const result = await electronAPI.saveProjectSettingsFor(projectPath, payload)
       // Se è il progetto aperto, il carattere cambia subito.
       const open = await electronAPI.getProject()
       if (!projectPath || (open && samePath(projectPath, String(open)))) setProjectEditor(result.editor)
       onChanged?.()
-      setInfo(result)
-      setSaved(true)
-      setError('')
+      // Salvato: la finestra si chiude. Con un errore resta aperta e lo mostra.
+      onClose?.()
     } catch (reason) {
       setError(reason.message)
     }
@@ -192,7 +194,6 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
   const saveActions = (
     <>
       {error && <span className="min-w-0 truncate text-sm text-rose-400" title={error}>{error}</span>}
-      {saved && <span className="flex shrink-0 items-center gap-1 text-sm text-emerald-400"><Check size={15} /> {t('Saved')}</span>}
       <button type="button" className="shrink-0 rounded-md bg-accent-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-accent-500" onClick={save}>{t('Save settings')}</button>
     </>
   )
@@ -322,6 +323,10 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
         <FieldGroup legend={t('Tools')} help={t('Each switch starts from the general settings (Settings → Tools); changing it applies to this project only.')}>
           <ToolSwitches isOn={toolOn} onChange={setTool} />
         </FieldGroup>
+        </div>
+      )}
+      {section === 'permissions' && (
+        <div className="grid grid-cols-1 gap-5">
         <FieldGroup legend={t('Web isolation')}>
           <WebIsolationFields
             inProject
@@ -331,8 +336,9 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
             help={t('The assistant and external agents (MCP) browse in a separate, empty session, without your cookies, sign-ins or saved passwords. Off: they browse with your browser\'s session, including the sites where you are signed in. Applies to the tabs they open from now on.')}
           />
         </FieldGroup>
-        <FieldGroup legend={t('Edits and steps')} help={t('The reasoning with the tools, the step limit and the automatic continuation are the same for every project: Settings → Tools.')}>
-          <SwitchRow checked={approveOn} onChange={(value) => update({ autoApprove: value === generalApprove ? '' : value ? 'on' : 'off' })} label={t('Approve the assistant\'s edits for me')} help={t('“Approve for me”: when the work is done the assistant\'s edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history.')} />
+        <FieldGroup legend={t('Edits and steps')} help={t('Each choice starts from the general settings (Settings → Permissions); changing it applies to this project only.')}>
+          <SwitchRow checked={approveOn} onChange={(value) => update({ autoApprove: value === generalApprove ? '' : value ? 'on' : 'off' })} label={t('Approve the assistant\'s edits for me')} help={t('“Approve for me”: when the work is done the assistant\'s edits are accepted and saved, and the documents it opened are closed again. The previous version stays in the history. Calls to services that may change things are also made without asking, except for services set to ask before every call.')} />
+          <ToolLoopFields values={resolveToolLoop(generalLoop, form)} onChange={(key, value) => update({ [key]: toolLoopChoice(generalLoop, key, value) })} />
         </FieldGroup>
         </div>
       )}

@@ -192,6 +192,7 @@ export default function SkillsManager({ scope, projectPath = null, onChanged }) 
       setError(reason.message)
     }
   }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `reload` legge solo `scope` e `projectPath`
   useEffect(() => { reload() }, [scope, projectPath])
 
   if (error && !data) return <p className="text-sm text-rose-400">{error}</p>

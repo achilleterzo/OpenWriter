@@ -38,13 +38,18 @@ Non-React helpers used by the editor and the assistant.
 - [animatedIcon.js](animatedIcon.js.md) — Decodes animated GIF/WebP icons of the Home graph and picks the frame by time
 - [snippetMarkdown.js](snippetMarkdown.js.md) — Reads the Markdown of a search excerpt into styled pieces, keeping the found words highlighted
 - [textSearch.js](textSearch.js.md) — Search and replace in a plain text (text reader)
+- [aiCheck.js](aiCheck.js.md) — Request of the AI-likeness check (button and /ai-check)
+- [chatCommands.js](chatCommands.js.md) — Slash commands of the chat box: names, filtering, kinds
 - [chatResume.js](chatResume.js.md) — Resumes an interrupted assistant turn from its last saved step
+- [sessionState.js](sessionState.js.md) — Session state of a conversation (shadow mode): format, patches, compaction
 - [graphLayoutStore.js](graphLayoutStore.js.md) — Remembers the positions of the projects in the Home network between launches
 - [graphProjection.js](graphProjection.js.md) — Perspective projection of the project network, so it can be turned in space (yaw and pitch)
 - [svgIcon.js](svgIcon.js.md) — Gives SVG project icons an explicit size so the graph frames them like the list
 - [graphLayout.js](graphLayout.js.md) — Physics of the Home network of projects
 - [graphRenderer.js](graphRenderer.js.md) — WebGL2 drawing of the Home network
 - [queryExpansion.js](queryExpansion.js.md) — Synonyms of a search asked to the language model
+- [folderMarks.js](folderMarks.js.md) — How the interface shows the folder marks: label, icon and colour
+- [toolLoop.js](toolLoop.js.md) — Reasoning, step limit and automatic continuation: project choices over the general ones
 - [synonymCache.js](synonymCache.js.md) — Remembers the synonyms already asked to the model
 - [webReferences.js](webReferences.js.md) — Save and refresh web pages as references of the project
 - [searchExtension.js](searchExtension.js.md) — Tiptap extension powering live find highlight and match counting

@@ -50,6 +50,7 @@ export default function ImageViewer({ src, alt, onClose }) {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `zoomCentered` aggiorna la vista con una funzione e legge il riquadro al momento: il valore della prima volta basta
   }, [onClose])
 
   // Il fuoco passa al visualizzatore, così nessun altro tasto raggiunge l'editor sottostante; alla chiusura torna dov'era.

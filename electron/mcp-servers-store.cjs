@@ -3,7 +3,8 @@
  *
  * Dove sta cosa:
  *  - server globali: `mcp-servers.json` nei dati dell'app, sul computer;
- *  - server di un progetto: `<progetto>/.ow/mcp.json` ({ servers, use }): solo configurazione, mai credenziali;
+ *  - server di un progetto: `<progetto>/.ow/mcp.json` ({ servers, off, on }): solo configurazione, mai credenziali. I server globali valgono in ogni
+ *    progetto salvo quelli spenti (`off`); `on` riaccende in un sotto-progetto ciò che un progetto che lo contiene ha spento;
  *  - credenziali (variabili d'ambiente e intestazioni): cifrate con safeStorage in `mcp-secrets.json`, legate all'id del server, sul computer;
  *  - fiducia: `mcp-trust.json`, fuori dal progetto: per ogni server di un progetto l'impronta di ciò che l'utente ha confermato.
  *
@@ -77,18 +78,43 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
   const globalFile = path.join(directory, 'mcp-servers.json')
   const secretsFile = path.join(directory, 'mcp-secrets.json')
   const trustFile = path.join(directory, 'mcp-trust.json')
+  // Il permesso che l'utente ha dato a un server in un progetto: { «progetto|chiave del server»: { hash, value: 'always' | 'never' } }; senza voce si chiede al primo uso. Solo sul computer,
+  // mai nel progetto (un file di progetto potrebbe portarsi dietro consensi non dati dall'utente). «Sempre» decade se cambia ciò che fa partire il server; «Mai» resta.
+  const permissionsFile = path.join(directory, 'mcp-permissions.json')
   const projectFile = (project) => path.join(project, '.ow', 'mcp.json')
+  // Ultimo esito del collegamento a ciascun server: { ok, at, error?, tools: [{ name, description, readOnly }] }. Sul computer, mai nel progetto:
+  // serve a mostrare nelle impostazioni gli strumenti già letti e se il server risponde, senza riavviarlo a ogni apertura.
+  const statusFile = path.join(directory, 'mcp-status.json')
+  const readStatus = (id) => {
+    const value = readJson(statusFile, {})[id]
+    if (!value || typeof value !== 'object') return null
+    const tools = (Array.isArray(value.tools) ? value.tools : []).slice(0, 500).map((tool) => ({ name: plain(tool?.name, 128), description: plain(tool?.description, 300), readOnly: tool?.readOnly === true })).filter((tool) => tool.name)
+    return { ok: value.ok === true, at: Number(value.at) || 0, ...(value.error ? { error: plain(value.error, 500) } : {}), tools }
+  }
 
   const readServers = (file) => {
     const data = readJson(file, {})
     return (Array.isArray(data.servers) ? data.servers : []).map(cleanServer).filter(Boolean).slice(0, MAX_SERVERS)
   }
-  const readUse = (project) => {
+  const readIds = (project, key) => {
     const data = readJson(projectFile(project), {})
-    return [...new Set((Array.isArray(data.use) ? data.use : []).map((item) => String(item)))].slice(0, MAX_SERVERS)
+    return [...new Set((Array.isArray(data[key]) ? data[key] : []).map((item) => String(item)))].slice(0, MAX_SERVERS)
   }
+  // Gli strumenti che il progetto sceglie per un server del computer, al posto della selezione generale: { idServer: [nome] }.
+  const readTools = (project) => {
+    const data = readJson(projectFile(project), {})
+    const result = {}
+    for (const [id, list] of Object.entries(data.tools && typeof data.tools === 'object' && !Array.isArray(data.tools) ? data.tools : {}).slice(0, MAX_SERVERS)) {
+      if (Array.isArray(list)) result[id] = [...new Set(list.map((item) => plain(item, 128)).filter(Boolean))].slice(0, 200)
+    }
+    return result
+  }
+  // La scelta del progetto più vicino vince su quella dei progetti che lo contengono.
+  const toolsFor = (project) => Object.assign({}, ...getChain(project).map(readTools))
   const writeProject = (project, patch) => {
-    const next = { servers: readServers(projectFile(project)), use: readUse(project), ...patch }
+    const next = { servers: readServers(projectFile(project)), off: readIds(project, 'off'), on: readIds(project, 'on'), tools: readTools(project), ...patch }
+    if (!Object.keys(next.tools).length) delete next.tools
+    if (!next.on.length) delete next.on
     fs.mkdirSync(path.dirname(projectFile(project)), { recursive: true })
     writeFileAtomic(projectFile(project), `${JSON.stringify(next, null, 2)}\n`)
   }
@@ -132,13 +158,34 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
     }
     return [...found.values()]
   }
-  const usedGlobalIds = (project) => [...new Set(getChain(project).flatMap(readUse))]
+  // I server globali spenti per una catena di progetti: la scelta del più vicino vince.
+  const offIn = (chain) => {
+    const off = new Set()
+    for (const origin of chain) {
+      for (const id of readIds(origin, 'off')) off.add(id)
+      for (const id of readIds(origin, 'on')) off.delete(id)
+    }
+    return off
+  }
+  const usedGlobalIds = (project) => {
+    const off = offIn(getChain(project))
+    return readServers(globalFile).map((server) => server.id).filter((id) => !off.has(id))
+  }
 
-  const withState = (server, origin) => ({
+  const permissionKey = (project, key) => `${path.resolve(project)}|${key}`
+  const permissionOf = (project, key, hash) => {
+    const saved = project ? readJson(permissionsFile, {})[permissionKey(project, key)] : null
+    if (saved?.value === 'never') return 'never'
+    return saved?.value === 'always' && saved.hash === hash ? 'always' : 'ask'
+  }
+  // `project`: quello per cui si guarda il permesso (un server ereditato o del computer ha il suo in ogni progetto).
+  const withState = (server, origin, project) => ({
     ...server,
+    permission: permissionOf(project, `${origin ? 'p' : 'g'}:${server.id}`, launchHash(server)),
     scope: origin ? 'project' : 'global',
     ...(origin ? { origin, trusted: isTrusted(origin, server) } : { trusted: true }),
     missingCredentials: missingCredentials(server),
+    status: readStatus(server.id),
     ...(server.auth === 'oauth' ? { signedIn: Boolean(readSecrets(server.id).oauth.refreshToken || readSecrets(server.id).oauth.accessToken), hasClientSecret: Boolean(readSecrets(server.id).oauth.clientSecret) } : {}),
   })
 
@@ -155,8 +202,12 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
     /** Per le impostazioni: i server globali, quelli del progetto (anche ereditati) e quali globali il progetto usa. */
     list(project = null) {
       return {
-        global: readServers(globalFile).map((server) => withState(server, null)),
-        project: project ? projectServers(project).map((server) => ({ ...withState(server, server.origin), inherited: server.inherited })) : [],
+        global: readServers(globalFile).map((server) => {
+          const own = project ? toolsFor(project)[server.id] : undefined
+          // `enabledTools`: la selezione generale; `projectTools`: quella del progetto (null se non ne ha una); `effectiveTools`: quella che vale.
+          return { ...withState(server, null, project), projectTools: own || null, effectiveTools: own || server.enabledTools }
+        }),
+        project: project ? projectServers(project).map((server) => ({ ...withState(server, server.origin, project), inherited: server.inherited })) : [],
         use: project ? usedGlobalIds(project) : [],
         secureStorage: secrets.available(),
       }
@@ -204,7 +255,7 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
         fs.mkdirSync(directory, { recursive: true })
         writeFileAtomic(globalFile, `${JSON.stringify({ servers: list }, null, 2)}\n`)
       }
-      return withState(final, project)
+      return withState(final, project, project)
     },
 
     remove({ project = null, id }) {
@@ -215,6 +266,33 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
       if (project) writeProject(project, { servers: list })
       else writeFileAtomic(globalFile, `${JSON.stringify({ servers: list }, null, 2)}\n`)
       dropSecrets(id)
+      const statuses = readJson(statusFile, {})
+      if (id in statuses) { delete statuses[id]; writeFileAtomic(statusFile, JSON.stringify(statuses)) }
+      return true
+    },
+
+    /**
+     * Registra l'esito di un collegamento. Se fallisce si tengono gli strumenti già noti (il server può essere solo spento per un momento).
+     * `tools` (se dato) sostituisce l'elenco; `error` indica che il server non ha risposto.
+     */
+    setStatus(id, { tools, error = '' } = {}) {
+      const all = readJson(statusFile, {})
+      const previous = readStatus(id)
+      all[id] = { ok: !error, at: Date.now(), ...(error ? { error: String(error) } : {}), tools: Array.isArray(tools) ? tools : previous?.tools || [] }
+      fs.mkdirSync(directory, { recursive: true })
+      writeFileAtomic(statusFile, JSON.stringify(all))
+      return readStatus(id)
+    },
+
+    /** Il permesso di usare un server in un progetto: 'ask' | 'always' | 'never'. */
+    permission(project, key, hash) { return permissionOf(project, key, hash) },
+
+    setPermission(project, key, hash, value) {
+      const all = readJson(permissionsFile, {})
+      if (value === 'always' || value === 'never') all[permissionKey(project, key)] = { hash, value }
+      else delete all[permissionKey(project, key)]
+      fs.mkdirSync(directory, { recursive: true })
+      writeFileAtomic(permissionsFile, JSON.stringify(all))
       return true
     },
 
@@ -228,10 +306,22 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
       writeSecrets(id, { ...current, oauth })
     },
 
-    /** Quali server globali usa il progetto. */
+    /** Gli strumenti di un server del computer scelti dal progetto; `null` toglie la scelta e torna a valere quella generale. */
+    setProjectTools(project, id, names) {
+      if (!readServers(globalFile).some((server) => server.id === id)) throw new Error('Server not found')
+      const tools = readTools(project)
+      if (names === null) delete tools[id]
+      else tools[id] = [...new Set((Array.isArray(names) ? names : []).map((item) => plain(item, 128)).filter(Boolean))].slice(0, 200)
+      writeProject(project, { tools })
+      return true
+    },
+
+    /** Quali server globali usa il progetto: si ricordano quelli tolti, così uno aggiunto poi al computer vale da subito anche qui. */
     setUse(project, ids) {
-      const known = new Set(readServers(globalFile).map((server) => server.id))
-      writeProject(project, { use: [...new Set((Array.isArray(ids) ? ids : []).map(String).filter((id) => known.has(id)))] })
+      const known = readServers(globalFile).map((server) => server.id)
+      const wanted = new Set((Array.isArray(ids) ? ids : []).map(String))
+      const inherited = offIn(getChain(project).filter((origin) => path.resolve(origin) !== path.resolve(project)))
+      writeProject(project, { off: known.filter((id) => !wanted.has(id)), on: known.filter((id) => wanted.has(id) && inherited.has(id)) })
     },
 
     /** L'utente ha visto comando o indirizzo per intero e conferma: vale finché l'impronta non cambia. */
@@ -252,7 +342,7 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
     active(project) {
       const used = new Set(usedGlobalIds(project))
       return [
-        ...readServers(globalFile).filter((server) => used.has(server.id)).map((server) => toEntry(server, null)),
+        ...readServers(globalFile).filter((server) => used.has(server.id)).map((server) => toEntry({ ...server, enabledTools: toolsFor(project)[server.id] || server.enabledTools }, null)),
         ...projectServers(project).map((server) => toEntry(server, server.origin)),
       ]
     },

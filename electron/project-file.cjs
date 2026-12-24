@@ -12,6 +12,15 @@ const { cleanModelChoice } = require('./model-choice.cjs')
 const TOOL_GROUPS = ['files', 'create', 'memory', 'notes', 'edit', 'ask', 'vision', 'web']
 // Approvazione delle modifiche: '' = come nelle impostazioni generali, 'on' = approvate in automatico, 'off' = da rivedere.
 const cleanAutoApprove = (value) => (value === 'on' || value === 'off' ? value : '')
+// I passaggi con gli strumenti scelti dal progetto (ragionamento, limite, ripresa automatica): '' segue le impostazioni generali.
+const cleanSteps = (value, min, max) => (Number(value) >= 1 ? Math.min(max, Math.max(min, Math.round(Number(value)))) : '')
+const TOOL_LOOP = {
+  toolReasoning: (value) => (['same', 'reduced', 'none'].includes(value) ? value : ''),
+  maxToolSteps: (value) => cleanSteps(value, 1, 50),
+  autoContinue: cleanAutoApprove,
+  autoContinueSeconds: (value) => cleanSteps(value, 5, 300),
+}
+const toolLoopOf = (ai) => Object.fromEntries(Object.entries(TOOL_LOOP).map(([key, clean]) => [key, clean(ai?.[key])]))
 // Solo le scelte esplicite del progetto: ciò che manca eredita le impostazioni generali.
 const cleanTools = (value) => {
   const out = {}
@@ -236,7 +245,7 @@ function createProjectFile({ getProjectPath, getMainPath = () => null }) {
       // Sopra questo progetto c'è un altro progetto (`.ow`)? Se sì, si può scegliere di ereditarne il contesto.
       parent: parentProject(),
       inherit: settings.inherit === true,
-      ai: { context, extraContext: readExtraContext(), language: String(settings.ai.language || ''), documentLanguage: String(settings.ai.documentLanguage || ''), temperature: cleanTemperature(settings.ai.temperature), autoApprove: cleanAutoApprove(settings.ai.autoApprove), webIsolation: cleanAutoApprove(settings.ai.webIsolation), tools: cleanTools(settings.ai.tools), model: cleanModelChoice(settings.ai.model) },
+      ai: { context, extraContext: readExtraContext(), language: String(settings.ai.language || ''), documentLanguage: String(settings.ai.documentLanguage || ''), temperature: cleanTemperature(settings.ai.temperature), autoApprove: cleanAutoApprove(settings.ai.autoApprove), webIsolation: cleanAutoApprove(settings.ai.webIsolation), ...toolLoopOf(settings.ai), tools: cleanTools(settings.ai.tools), model: cleanModelChoice(settings.ai.model) },
       options: { autoVersions: settings.options.autoVersions !== false, searchIndex: settings.options.searchIndex !== false, sharedKnowledge: settings.options.sharedKnowledge !== false },
       spellcheck: { languages: cleanLanguages(settings.spellcheck.languages) },
       editor: cleanEditor(settings.editor),
@@ -257,6 +266,7 @@ function createProjectFile({ getProjectPath, getMainPath = () => null }) {
     if (ai && 'autoApprove' in ai) settings.ai.autoApprove = cleanAutoApprove(ai.autoApprove)
     // Isolamento web delle schede degli agenti: '' segue le impostazioni generali, 'on'/'off' è la scelta del progetto.
     if (ai && 'webIsolation' in ai) settings.ai.webIsolation = cleanAutoApprove(ai.webIsolation)
+    for (const [key, clean] of Object.entries(TOOL_LOOP)) if (ai && key in ai) settings.ai[key] = clean(ai[key])
     if (ai && 'tools' in ai) settings.ai.tools = cleanTools(ai.tools)
     // Anche la scelta del modello si salva da sola (setModelChoice): il modulo delle impostazioni non la porta con sé.
     if (ai && 'model' in ai) settings.ai.model = cleanModelChoice(ai.model)

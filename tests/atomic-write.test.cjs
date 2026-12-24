@@ -55,13 +55,35 @@ test('un vecchio file .tmp della persona non viene sovrascritto', () => {
   }
 })
 
+test('a name collision leaves the existing file intact and uses a new name', (t) => {
+  const directory = temporaryDirectory()
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const target = path.join(directory, 'document.json')
+  const open = fs.openSync
+  let existing
+  t.mock.method(fs, 'openSync', (file, flags, mode) => {
+    if (!existing) {
+      existing = file
+      fs.writeFileSync(existing, 'original')
+    }
+    return open(file, flags, mode)
+  })
+
+  writeFileAtomic(target, 'saved')
+  assert.notEqual(existing, target)
+  assert.equal(fs.readFileSync(existing, 'utf8'), 'original')
+  assert.equal(fs.readFileSync(target, 'utf8'), 'saved')
+})
+
 test('se la rinomina resta bloccata non scrive direttamente sulla destinazione', () => {
   const directory = temporaryDirectory()
   const target = path.join(directory, 'document.json')
   fs.writeFileSync(target, 'versione precedente')
   const originalRename = fs.renameSync
   const originalWait = Atomics.wait
+  let attempts = 0
   fs.renameSync = () => {
+    attempts += 1
     const error = new Error('file occupato')
     error.code = 'EPERM'
     throw error
@@ -69,10 +91,19 @@ test('se la rinomina resta bloccata non scrive direttamente sulla destinazione',
   Atomics.wait = () => 'ok'
 
   try {
-    assert.throws(() => writeFileAtomic(target, 'versione nuova'), /file occupato/)
+    let recoveryPath
+    assert.throws(() => writeFileAtomic(target, 'versione nuova'), (error) => {
+      assert.match(error.message, /file occupato/)
+      assert.equal(error.code, 'EPERM')
+      recoveryPath = error.path
+      assert.ok(error.message.includes(recoveryPath))
+      return true
+    })
+    assert.equal(attempts, 6)
     assert.equal(fs.readFileSync(target, 'utf8'), 'versione precedente')
     const leftovers = fs.readdirSync(directory).filter((name) => name !== 'document.json')
     assert.equal(leftovers.length, 1)
+    assert.equal(recoveryPath, path.join(directory, leftovers[0]))
     assert.equal(fs.readFileSync(path.join(directory, leftovers[0]), 'utf8'), 'versione nuova')
   } finally {
     fs.renameSync = originalRename

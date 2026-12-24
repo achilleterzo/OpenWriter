@@ -4,6 +4,7 @@ const net = require('node:net')
 const path = require('node:path')
 const { spawn } = require('node:child_process')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { t } = require('./i18n.cjs')
 
 /**
  * Trasporto HTTP del server MCP per i client che non possono avviare un processo (vedi mcp-server.cjs, opzione --http).
@@ -41,12 +42,33 @@ function createMcpHttp({ directory, serverPath, packaged, execPath }) {
 
   const newToken = () => crypto.randomBytes(24).toString('hex')
 
+  // Porte ammesse: quelle non privilegiate (sotto la 1024 servono permessi speciali su Unix) fino all'ultima.
+  const validPort = (value) => Number.isInteger(value) && value >= 1024 && value <= 65535
+  // La porta è libera su 127.0.0.1? (la si prova davvero: un server già in ascolto, anche di un altro programma, la occupa)
+  const portIsFree = (port) => new Promise((resolve) => {
+    const probe = net.createServer()
+    probe.once('error', () => resolve(false))
+    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)))
+  })
+
   async function ensureState({ renewToken = false } = {}) {
     let state = readState()
     if (!state) state = { port: await freePort(), token: newToken() }
     else if (renewToken) state = { ...state, token: newToken() }
     writeState(state)
     return state
+  }
+
+  // Cambia la porta (che resta quella scelta tra un avvio e l'altro, come il token). Se il server gira, lo riavvia chi chiama. Lancia se la porta non è ammessa o è occupata.
+  async function setPort(value) {
+    const port = Number(value)
+    if (!validPort(port)) throw new Error(t('The port must be a whole number between 1024 and 65535'))
+    const state = readState()
+    if (state?.port === port) return status()
+    // Un server nostro in ascolto sulla vecchia porta non occupa la nuova: si prova subito.
+    if (!(await portIsFree(port))) throw new Error(t('Port {port} is already in use by another program', { port }))
+    writeState({ port, token: state?.token || newToken() })
+    return status()
   }
 
   function status() {
@@ -112,7 +134,7 @@ function createMcpHttp({ directory, serverPath, packaged, execPath }) {
     terminate()
   }
 
-  return { start, stop, status }
+  return { start, stop, status, setPort, validPort }
 }
 
 module.exports = { createMcpHttp }

@@ -5,7 +5,7 @@ import { exportableHtml } from '../lib/exportHtml.js'
 const electronAPI = window.electronAPI
 
 // Gestisce i comandi di menu relativi ai documenti, applicandoli alla scheda attiva.
-export default function useDocumentFileCommands({ activeTab, getEditor, workspace, onStatusChange, onSelectAll }) {
+export default function useDocumentFileCommands({ activeTab, getEditor, workspace, onStatusChange, onSelectAll, onExportDocuments }) {
   useEffect(() => {
     if (!electronAPI) return undefined
 
@@ -21,6 +21,7 @@ export default function useDocumentFileCommands({ activeTab, getEditor, workspac
           return undefined
         }
 
+        if (command === 'export-documents') return onExportDocuments?.()
         if (command === 'extract-markdown-images') return workspace.extractImages(null, activeTab?.filePath || activeTab?.sourcePath || null)
 
         // Il lettore testuale salva il testo del suo campo; gli altri comandi di documento (esportazioni, stampa) non lo riguardano.
@@ -62,5 +63,5 @@ export default function useDocumentFileCommands({ activeTab, getEditor, workspac
       }
       return undefined
     })
-  }, [activeTab, getEditor, workspace, onStatusChange, onSelectAll])
+  }, [activeTab, getEditor, workspace, onStatusChange, onSelectAll, onExportDocuments])
 }

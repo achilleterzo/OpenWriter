@@ -60,7 +60,7 @@ function createMcpBridge({ directory, getWindow, getProjectPath, isEnabled = () 
   }
 
   function rejectAll(reason) {
-    for (const [id, entry] of pending) { clearTimeout(entry.timer); entry.reject(new Error(reason)) }
+    for (const entry of pending.values()) { clearTimeout(entry.timer); entry.reject(new Error(reason)) }
     pending.clear()
   }
 
