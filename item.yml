@@ -25,6 +25,9 @@ stages:
         session: 01MAKTJAD1NFZ4ZDT9QH01F0TQ
         party: achilleterzo
         model: openai/default
+    branch: feedndev/xk4vqbbv-implement
+    base: 6687427e08203e4638133909f1090d166466b60a
+    commit: 1fe50d417f4f79e79e4ad69691bd04e3d58203d7
     delivery:
       in-short: OpenWriter ora ferma le operazioni quando trova una cronologia, un
         archivio di note o di segnalibri nel formato sbagliato, così evita di
@@ -258,9 +261,6 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
-    branch: feedndev/xk4vqbbv-implement
-    base: 6687427e08203e4638133909f1090d166466b60a
-    commit: 1fe50d417f4f79e79e4ad69691bd04e3d58203d7
 areas:
   - area: tests
     source: paths
