@@ -1,12 +1,14 @@
 // @ts-check
 const fs = require('node:fs')
+const path = require('node:path')
+const crypto = require('node:crypto')
 
 // Su Windows rinominare un file sopra un altro può fallire (EPERM, EBUSY, EACCES) se in quel momento un altro processo lo tiene aperto:
 // antivirus, indicizzatore, sincronizzazione cloud, o il watcher di un server di sviluppo. Di solito dura un attimo.
 const RETRYABLE = new Set(['EPERM', 'EBUSY', 'EACCES'])
 const RETRY_DELAYS_MS = [20, 40, 80, 160, 320]
 
-/** Il codice di un errore di sistema (`ENOENT`, `EPERM`…), o '' se non ce l'ha. @param {unknown} error */
+/** System error code (`ENOENT`, `EPERM`…), or an empty string. @param {unknown} error */
 const errorCode = (error) => String(/** @type {{ code?: unknown }} */ (error)?.code ?? '')
 
 /** @param {number} milliseconds */
@@ -28,29 +30,80 @@ function renameWithRetry(from, to) {
   }
 }
 
+// The name does not grow with the destination name, so any name the file system accepts can still be saved.
+/** @param {string} file */
+function temporaryPathFor(file) {
+  return path.join(path.dirname(file), `.openwriter-${process.pid}-${crypto.randomBytes(12).toString('hex')}.tmp`)
+}
+
+// 'wx' never opens a file that already exists, such as one of the user's own.
 /**
- * Scrittura atomica: il contenuto va prima in `<file>.tmp` e poi sostituisce il file, così un crash a metà non lascia un file troncato.
- * Se la sostituzione resta bloccata dopo i tentativi, come ultima risorsa si scrive sul posto (non atomico, ma il lavoro non va perso).
- * `mode` (es. 0o600 per i segreti): i permessi con cui nasce il file temporaneo, quindi anche quelli del file finale (la rinomina li conserva);
- * non si restringono dopo la scrittura, quando il contenuto sarebbe già leggibile.
- *
+ * @param {string} file
+ * @param {number | undefined} mode
+ */
+function createTemporary(file, mode) {
+  for (;;) {
+    const temporary = temporaryPathFor(file)
+    try {
+      return { temporary, descriptor: fs.openSync(temporary, 'wx', mode) }
+    } catch (error) {
+      if (errorCode(error) !== 'EEXIST') throw error
+    }
+  }
+}
+
+/** @param {string} temporary */
+function removeTemporary(temporary) {
+  // A failure here must not hide the error that made the write fail.
+  try { fs.rmSync(temporary, { force: true }) } catch { /* the file stays */ }
+}
+
+// Writes and flushes through the descriptor that created the file: a read-only `mode` would forbid opening it again.
+/**
+ * @param {string} file
+ * @param {string | Uint8Array} content
+ * @param {number | undefined} mode
+ */
+function writeTemporary(file, content, mode) {
+  const { temporary, descriptor } = createTemporary(file, mode)
+  try {
+    try {
+      fs.writeFileSync(descriptor, content)
+      fs.fsyncSync(descriptor)
+    } finally {
+      fs.closeSync(descriptor)
+    }
+  } catch (error) {
+    removeTemporary(temporary)
+    throw error
+  }
+  return temporary
+}
+
+/**
+ * Atomic write: the content is flushed to a unique temporary file before it replaces the destination,
+ * so a sudden stop does not leave a truncated file. The destination is never written in place.
+ * The temporary file is removed on failure, except when the destination stays blocked: then it holds the only
+ * copy of the new content, and the error message carries its path.
+ * `mode` (e.g. 0o600 for secrets): the permissions the temporary file is created with, hence those of the final file
+ * (the rename keeps them); they are not narrowed after writing, when the content would already be readable.
  * @param {string} file
  * @param {string | Uint8Array} content
  * @param {{ mode?: number }} [options]
  */
 function writeFileAtomic(file, content, { mode } = {}) {
-  const temporary = `${file}.tmp`
-  if (mode !== undefined) {
-    // `mode` vale solo alla creazione: un .tmp rimasto da un arresto improvviso potrebbe avere permessi più larghi, quindi lo si ricrea.
-    try { fs.rmSync(temporary, { force: true }) } catch { /* se resta, wx sotto fallisce invece di scrivere il segreto */ }
-    fs.writeFileSync(temporary, content, { mode, flag: 'wx' })
-  } else fs.writeFileSync(temporary, content)
+  const temporary = writeTemporary(file, content, mode)
   try {
     renameWithRetry(temporary, file)
   } catch (error) {
-    if (!RETRYABLE.has(errorCode(error))) throw error
-    fs.writeFileSync(file, content, mode === undefined ? undefined : { mode })
-    try { fs.rmSync(temporary, { force: true }) } catch { /* resta un .tmp innocuo */ }
+    if (!RETRYABLE.has(errorCode(error))) {
+      removeTemporary(temporary)
+    } else if (error instanceof Error) {
+      // A system rename error normally includes the source path.
+      if (!error.message.includes(temporary)) error.message += ' (' + temporary + ')'
+      Object.assign(error, { path: temporary })
+    }
+    throw error
   }
 }
 

@@ -78,9 +78,9 @@ Ogni requisito ha un numero, per citarlo nei task e nelle revisioni.
 
 ## Qualità e sicurezza
 
-- **REQ-018** I documenti si scrivono prima in un file provvisorio e poi si sostituiscono. La scrittura non viene però forzata sul disco, quindi un blackout potrebbe ancora rovinare il file.
-  - Si verifica così: Leggere la funzione di scrittura: manca il comando che forza il salvataggio fisico.
-  - Visto in: `electron/atomic-write.cjs:41`
+- **REQ-018** OpenWriter creates a new temporary file in the same directory as the document and flushes its entire contents to disk before renaming it to replace the document. If the rename remains blocked, OpenWriter preserves the original and reports the location of the new copy in the error message. A power outage may leave the previous version in place because OpenWriter does not flush the directory.
+  - Verification: Run `node --test tests/atomic-write.test.cjs` to check the order of operations, the protection of existing files and recovery when the destination remains locked.
+  - See [Atomic file writes](reference/electron/atomic-write.cjs.md).
 - **REQ-019** OpenWriter preserves a damaged sessions file in the same directory as `sessions.damaged-<timestamp>.json` and warns the user. It retains the original bytes for invalid UTF-8, malformed JSON and invalid session structures. If reading or preserving the file fails, OpenWriter leaves the original intact.
   - Verification: Damage a test file, restart the application and save a new session. Reveal the copy through the warning and compare it byte for byte with the damaged file.
   - See `electron/sessions-store.cjs`, `electron/sessions-warning.cjs` and `tests/sessions-store.test.cjs`.
