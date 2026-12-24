@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/2
@@ -24,30 +24,30 @@ stages:
         session: 01MAKP3FYZS08P7825AB4EX1E4
         party: achilleterzo
         model: openai/gpt-5.6-luna
-    branch: feedndev/vgdmq03x-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 2c16312bd4454bbb25a38998f0c377e42bad5937
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKREXYJTVTQ5MAB71ZZ1S5D
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
     delivery:
-      in-short: Quando il file che ricorda schede e bozze si rovina, OpenWriter lo
-        mette da parte e avvisa la persona così il testo resta recuperabile.
-      done: Il file danneggiato viene conservato prima dei salvataggi successivi e il
-        suo testo resta recuperabile; la prova automatica copre questo caso e
-        l’avviso nativo indica la copia. La documentazione del nuovo modulo è
-        stata aggiunta agli indici previsti da CONTRIBUTING.md (regole per
-        tenere la documentazione allineata al codice), e il controllo sintattico
-        ora include il modulo dell’avviso. Nessuna deviazione dalla specifica o
-        dallo sketch approvato.
-      verify: >-
-        Eseguire 
-
-        pm run lint per il controllo sintattico, 
-
-        pm test per la suite completa e la build. La suite riporta 361 test
-        superati e 2 saltati già previsti.
-      note: The implementation preserves damaged session content before later saves,
-        reports the preserved copy through an injected native warning, and keeps
-        the notice across restarts until dismissed. Documentation and lint
-        coverage now include sessions-warning.cjs.
+      in-short: "Le bozze restano recuperabili quando il file delle sessioni si
+        rovina: OpenWriter conserva una copia del contenuto e avvisa la
+        persona."
+      done: Il caricamento e il salvataggio delle sessioni mettono da parte il file
+        corrotto prima di ripartire, usano una scrittura atomica e mostrano un
+        avviso con il percorso della copia. I test verificano che il testo della
+        bozza sia presente nella copia recuperata, che il file non venga
+        sovrascritto se non è leggibile e che l'avviso possa essere riaperto. Il
+        conflitto segnalato dal client in electron/main.cjs è stato risolto
+        conservando entrambe le importazioni necessarie.
+      verify: "Eseguito npm test: 364 test riusciti, 2 saltati perché richiedono il
+        pacchetto semantico opzionale; eseguiti anche npm run lint e npm run
+        build con esito positivo. I marker di conflitto sono assenti."
+      not-done: Nessuna parte dell'item è rimasta da fare.
+      note: The implementation preserves corrupted session data before replacement,
+        reports the problem through the existing user-facing dialog, and keeps
+        unreadable files untouched. The merge conflict in electron/main.cjs was
+        resolved by retaining both the session recovery imports and the shared
+        JSON reader import. No commit or push was performed.
     classified:
       commit: 2c16312bd4454bbb25a38998f0c377e42bad5937
       areas:
@@ -312,9 +312,9 @@ stages:
           un'approvazione.
         findings: []
         blocking: []
-    returned: merge
-    findings: "the change conflicts with main: electron/main.cjs; update it on the
-      current base"
+    branch: feedndev/vgdmq03x-implement
+    base: cdbc6864f5ebdc9dbb92e4e3ea2665f11d36ad74
+    commit: 33b007bf84f742f7c8d3aa94e908f72e6ad8119a
 areas:
   - area: tests
     source: paths
