@@ -20,6 +20,9 @@ stages:
         session: 01MAKN674D6PFMCAVBF2JAEXZE
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/4mck1gvx-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: dfeda480037e3da25bbfb6f61ea817322b920342
     delivery:
       in-short: Il salvataggio dei documenti ora viene verificato senza nascondere la
         perdita di spazi inline o di confini tra paragrafi. Sono state aggiunte
@@ -336,9 +339,6 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    branch: feedndev/4mck1gvx-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: dfeda480037e3da25bbfb6f61ea817322b920342
 areas:
   - area: tests
     source: paths
