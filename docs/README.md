@@ -322,7 +322,7 @@ Web browsing by the assistant is off by default; when it is on, the searches and
 
 ## Releases
 
-Pushing a tag such as `v0.2.0` starts the GitHub Actions `Build Desktop App` workflow. The workflow updates the version in `package.json`, creates the Windows installer, Linux AppImage, and macOS DMG, and attaches them to a GitHub Release.
+Pushing a tag such as `v0.2.0` starts the GitHub Actions `Build Desktop App` workflow. The workflow updates the version in `package.json`, creates the Windows installer, Linux AppImage and DEB packages, and the macOS DMG, and attaches them to a GitHub Release.
 
 The workflow can also be started manually by choosing a patch, minor, or major version bump.
 
