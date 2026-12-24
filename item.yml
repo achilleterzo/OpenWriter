@@ -10,7 +10,7 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -33,42 +33,45 @@ stages:
         session: 01MAM0W0KG03NNNCE3SSCXNPXS
         party: achilleterzo
         model: ollama/deepseek-v4.1-flash:1214-cloud
-    branch: feedndev/9kcfytzg-implement
-    base: 17dc699d92581dfc8221d822292645acd57b2921
-    commit: 93f4d4c714e2bd441ae5c126cd7862ed808b3d29
+      - instance: achilleterzo/desktop-t0vidmr/2
+        session: 01MAM1WRQ21HEBCZ960P71SGQJ
+        party: achilleterzo
+        model: openai/default
     delivery:
-      in-short: Il salvataggio dei documenti ora completa e verifica una copia su
-        disco prima di sostituire il file, così un'interruzione di corrente non
-        lascia il documento troncato. Se il sistema impedisce la sostituzione,
-        il file originale resta intatto e la copia nuova viene conservata per il
-        recupero. Va anche risolto il conflitto con il ramo principale,
-        mantenendo le regole che proteggono le modifiche fatte da altri
-        programmi.
-      done: La scrittura atomica crea accanto al documento un file provvisorio con
-        nome unico e casuale, lo forza su disco prima della rinomina e non
-        ripiega mai sulla scrittura diretta nel file originale. Se la rinomina
-        resta bloccata, l'originale non viene toccato e l'errore riporta il
-        percorso della copia nuova da recuperare. I test in
-        tests/atomic-write.test.cjs verificano la forzatura prima della
-        rinomina, la convivenza con un file .tmp già esistente, la collisione di
-        nome, l'assenza del ripiego diretto e la rimozione del provvisorio sugli
-        errori. Risolto inoltre il conflitto di unione in
-        docs/reference/electron/document-write.cjs.md, unendo le garanzie della
-        scrittura atomica con le regole aggiornate di conservazione delle
-        modifiche esterne provenienti da main.
-      verify: Eseguire npm run test:unit (493 test superati, 2 saltati), npm run lint
-        e npm run build. I casi specifici dell'item sono in
-        tests/atomic-write.test.cjs e tests/document-write.test.cjs.
-      not-done: Nessun punto dell'item resta da fare. Dopo un blocco definitivo della
-        rinomina il file provvisorio viene lasciato intenzionalmente accanto al
-        documento per il recupero, come previsto dalla scrittura atomica.
-      note: All conflict markers were removed from
-        docs/reference/electron/document-write.cjs.md; the reference now
-        combines this branch's atomic-write guarantees with main's updated
-        preservation rules. The full unit suite (493 passed, 2 skipped),
-        lint/typecheck, focused atomic-write and document-save tests, and the
-        production build pass. The sandbox prevented staging the resolved file
-        in Git, so the client must stage it before committing.
+      in-short: Prima di sostituire un documento, il programma scrive su disco una
+        copia completa. Una nuova prova rileva se il programma chiede al disco
+        di salvare i dati troppo presto. Dopo un blackout può restare la
+        versione precedente.
+      done: >-
+        La prova controlla che la scrittura e la sincronizzazione usino lo
+        stesso file aperto, che tutto il testo sia presente al momento della
+        sincronizzazione e che il programma rinomini proprio quel file. Le nove
+        prove in 	ests/atomic-write.test.cjs coprono anche la protezione dei
+        file esistenti e il recupero della copia quando la sostituzione resta
+        bloccata.
+
+
+        I nomi delle prove, gli errori simulati e il requisito sul salvataggio
+        in docs/SPEC.md sono in inglese formale. La risoluzione del conflitto
+        conserva il requisito aggiornato sul recupero delle sessioni
+        danneggiate.
+      verify: "Eseguire\ 
+
+        ode --test tests/atomic-write.test.cjs per le nove prove sul
+        salvataggio. Invertendo in memoria scrittura e sincronizzazione in
+        \electron/atomic-write.cjs, la prima prova fallisce perché trova il file
+        vuoto.
+
+
+        Su Windows sono passati\ 
+
+        pm test per le prove e la compilazione e\ 
+
+        pm run lint per i controlli del codice e dei tipi."
+      note: The existing implementation already flushes the complete file before
+        renaming it. The directory is not flushed, so a power outage may leave
+        the previous version in place. The regression test checks operation
+        order and file contents without simulating a physical power outage.
     classified:
       commit: 93f4d4c714e2bd441ae5c126cd7862ed808b3d29
       areas:
@@ -348,21 +351,9 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
-    returned: changes
-    findings: >-
-      - tests/atomic-write.test.cjs:13 only checks that fsync precedes rename.
-      All nine tests still pass when fsync runs before the content is written,
-      leaving the new data vulnerable to a power cut. Assert that the complete
-      write precedes fsync on the same temporary descriptor and that its file is
-      then renamed.
-
-      - tests/atomic-write.test.cjs:13,43,78,115,135,152-158 introduce Italian
-      test names and failure descriptions. Translate them into formal English as
-      required by the repository practices.
-
-      - docs/SPEC.md:81-83 introduces the revised save requirement, verification
-      instructions and reference in Italian. Use formal English for the changed
-      specification text as required by the repository practices.
+    branch: feedndev/9kcfytzg-implement
+    base: 453b20935b6a51cf947eb2aaf9510c6fa96dd799
+    commit: 880b9dbd2ba245ea4abd64532d5c452d59dd5613
 areas:
   - area: tests
     source: paths
