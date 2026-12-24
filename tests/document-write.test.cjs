@@ -7,6 +7,17 @@ const { writeDocument, diskConflict } = require('../electron/document-write.cjs'
 
 const directory = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ow-write-'))
 
+test('a failed disk read blocks replacement even before the previous text is known', (t) => {
+  const dir = directory()
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'a.md')
+  fs.writeFileSync(file, 'outside')
+  t.mock.method(fs, 'readFileSync', () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }) })
+  assert.throws(() => writeDocument(file, 'editor', { mustKeepPrevious: true }), { code: 'EXTERNAL_BACKUP_FAILED' })
+  t.mock.restoreAll()
+  assert.equal(fs.readFileSync(file, 'utf8'), 'outside')
+})
+
 test('scrittura documento: un file nuovo si crea senza versione precedente e senza file temporanei', () => {
   const dir = directory()
   const file = path.join(dir, 'a.md')

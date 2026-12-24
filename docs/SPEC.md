@@ -85,7 +85,7 @@ Ogni requisito ha un numero, per citarlo nei task e nelle revisioni.
   - Si verifica così: Con una copia di prova, rovinare sessions.json e riaprire il programma.
   - Visto in: `electron/main.cjs:483`, `electron/main.cjs:554`
 - **REQ-020** La copia del file cambiato da fuori si fa sempre, anche con le versioni automatiche spente. Vale anche per un file già esistente scelto con «salva con nome» e per i file aperti nel lettore di testo.
-  - Si verifica così: Spegnere le versioni automatiche, cambiare un file da fuori, salvarlo e ritrovare il testo cambiato nella cronologia.
+  - Si verifica così: Spegnere le versioni automatiche, cambiare un file da fuori e ritrovare il testo nella cronologia già prima di accettare o rifiutare le modifiche. Ripetere con la cronologia piena e controllare che il testo resti disponibile dopo il salvataggio.
   - Visto in: `electron/main.cjs:2869`, `electron/document-write.cjs:27`, `docs/guide/documents-and-editor.md:35`
 - **REQ-021** Note, segnalibri, memoria e impostazioni di progetto, se rovinati, fermano l'operazione con un messaggio invece di essere riscritti.
   - Si verifica così: Rovinare il file di una nota di prova e aprire il documento.

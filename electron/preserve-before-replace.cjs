@@ -1,4 +1,6 @@
 // @ts-check
+const fs = require('node:fs')
+const { isUtf8 } = require('node:buffer')
 
 /** @param {unknown} cause */
 const backupFailure = (cause) => {
@@ -8,25 +10,43 @@ const backupFailure = (cause) => {
   return failure
 }
 
+/** Only a missing file is safe to create without a copy.
+ * @template T
+ * @param {() => T} read
+ * @returns {T | null}
+ */
+function readPrevious(read) {
+  try { return read() } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return null
+    throw backupFailure(error)
+  }
+}
+
+/** @param {string} file */
+function readMarkdown(file) {
+  const bytes = readPrevious(() => fs.readFileSync(file))
+  if (!bytes) return null
+  if (!isUtf8(bytes)) throw backupFailure(new Error('Invalid UTF-8'))
+  return bytes.toString('utf8')
+}
+
 /**
  * Preserves the previous text before a replacement. An unknown base is treated
  * as external: it is safer to keep a possible outside change than to replace it.
- * @param {{ previous: string, next: string, expected?: unknown, force?: boolean, keep?: ((previous: string) => void) | null, keepWhenNotExternal?: boolean, onOptionalFailure?: (error: unknown) => void }} options
- * @returns {boolean} whether the previous text was considered external
+ * @param {{ previous: string, next: string, expected?: unknown, force?: boolean, keep?: ((previous: string, external: boolean) => void) | null, keepWhenNotExternal?: boolean, onOptionalFailure?: (error: unknown) => void }} options
  */
 function preserveBeforeReplace({ previous, next, expected, force = false, keep = null, keepWhenNotExternal = false, onOptionalFailure = () => {} }) {
-  if (previous === next) return false
+  if (previous === next) return
   const external = force || typeof expected !== 'string' || previous !== expected
-  if (!external && !keepWhenNotExternal) return false
+  if (!external && !keepWhenNotExternal) return
   if (!keep) {
     if (external) throw backupFailure(null)
-    return false
+    return
   }
-  try { keep(previous) } catch (error) {
+  try { keep(previous, external) } catch (error) {
     if (external) throw backupFailure(error)
     onOptionalFailure(error)
   }
-  return external
 }
 
-module.exports = { backupFailure, preserveBeforeReplace }
+module.exports = { backupFailure, preserveBeforeReplace, readPrevious, readMarkdown }

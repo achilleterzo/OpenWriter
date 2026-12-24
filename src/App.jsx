@@ -33,6 +33,7 @@ import ToastHost from './components/ToastHost.jsx'
 import IndexProgress from './components/IndexProgress.jsx'
 import TextFormatStatus from './components/TextFormatStatus.jsx'
 import { notify } from './lib/toasts.js'
+import { saveResult } from './lib/documentSave.js'
 import PanelResizer from './components/PanelResizer.jsx'
 import SettingsScreen from './components/SettingsScreen.jsx'
 import ProjectSettings from './components/ProjectSettings.jsx'
@@ -627,16 +628,6 @@ export default function App() {
     // Un documento aperto e modificato da fuori si rilegge dal disco, se qui non ha modifiche non salvate né da rivedere; altrimenti si avvisa e si tiene la versione dell'editor.
     // Ciò che è successo a un documento cambiato fuori: resta scritto sulla scheda finché non lo si chiude o si salva (la riga di stato sparisce dopo pochi secondi).
     const notice = (id, kind, details = {}) => setTabs((list) => list.map((item) => (item.id === id ? { ...item, externalNotice: { kind, at: Date.now(), ...details } } : item)))
-    const preserveExternal = async (tab, content) => {
-      try {
-        await electronAPI.preserveExternalDocument({ filePath: tab.filePath, content })
-        return true
-      } catch (error) {
-        console.error('Copia della modifica esterna non riuscita', error)
-        reportBackupFailure()
-        return false
-      }
-    }
     const reloadChanged = async (paths) => {
       if (busy) {
         queued = { all: !paths || queued?.all, paths: [...(queued?.paths || []), ...(paths || [])] }
@@ -650,7 +641,12 @@ export default function App() {
         for (const candidate of candidates) {
          try {
           let document
-          try { document = await electronAPI.reopenDocument(candidate.filePath) } catch { continue }
+          try {
+            document = saveResult(await electronAPI.reopenDocument(candidate.filePath, {
+              expectedContent: candidate.synced ?? candidate.content,
+              heldElsewhere: candidate.heldElsewhere,
+            }), reportBackupFailure)
+          } catch { continue }
           if (document?.format !== 'markdown') continue
           const { tabs: currentTabs, editors: currentEditors } = latest.current
           const tab = currentTabs.find((item) => item.id === candidate.id)
@@ -661,14 +657,13 @@ export default function App() {
           // Il file è com'era quando lo abbiamo letto (o coincide con l'editor): niente da rileggere. Il confronto con l'editor da solo non basta, perché il Markdown riscritto dall'editor può differire dal file anche senza modifiche.
           const sameAsDisk = (left, right) => String(left).trimEnd() === String(right).trimEnd()
           if (sameAsDisk(tab.content, document.content) || sameAsDisk(current, document.content)) continue
-          const preserved = await preserveExternal(tab, document.content)
           if (tab.dirty || (live && getPending(live.state).length)) {
             // Con la base (il file com'era quando l'app lo ha letto o scritto) si fondono le due versioni per blocchi: ciò che è cambiato solo sul disco entra nell'editor
             // da rivedere (Accetta/Rifiuta), le modifiche dell'editor restano. Senza base (una bozza ripristinata) si tiene l'editor e si avvisa.
             const merge = live && typeof tab.synced === 'string' ? mergeExternalChange(live, tab.synced, document.content) : null
             const outcome = merge && !merge.identical ? applyExternalMerge(live, merge, trackEdit) : null
             if (merge && (merge.identical || outcome)) {
-              if (preserved) setTabs((list) => list.map((item) => (item.id === tab.id ? { ...item, synced: document.content } : item)))
+              setTabs((list) => list.map((item) => (item.id === tab.id ? { ...item, synced: document.content } : item)))
               if (outcome?.applied) {
                 notice(tab.id, 'merged', { count: outcome.applied, conflicts: outcome.conflicts })
                 setStatus(outcome.conflicts
@@ -682,7 +677,7 @@ export default function App() {
             continue
           }
           if (live) live.commands.setContent(document.content, { contentType: 'markdown', emitUpdate: false })
-          if (preserved) setTabs((list) => list.map((item) => (item.id === tab.id && !item.dirty ? { ...item, content: document.content, synced: document.content } : item)))
+          setTabs((list) => list.map((item) => (item.id === tab.id && !item.dirty ? { ...item, content: document.content, synced: document.content } : item)))
          } catch (error) {
           // Un documento che non si riesce a rileggere non deve fermare gli altri né passare sotto silenzio.
           console.error('Rilettura di un documento cambiato fuori non riuscita', error)
@@ -897,11 +892,14 @@ export default function App() {
     // Il processo principale confronta il file con la base (`synced`, ciò che l'app ha letto o scritto per ultimo) e, se un altro programma lo ha cambiato, non scrive:
     // la versione del disco si fonde con l'editor come per ogni modifica esterna, e a salvare si riprova dopo averla rivista.
     async writeMarkdown(tab, markdown, saveAs) {
-      const request = (expectedContent, preserveExternal = false) => electronAPI.saveMarkdown({ filePath: tab.filePath, markdown, saveAs, returnContent: true, ...(typeof expectedContent === 'string' && !saveAs ? { expectedContent } : {}), ...(preserveExternal ? { preserveExternal: true } : {}) })
+      const request = async (expectedContent) => saveResult(await electronAPI.saveMarkdown({
+        filePath: tab.filePath, markdown, saveAs, returnContent: true,
+        ...(typeof expectedContent === 'string' && !saveAs ? { expectedContent } : {}),
+      }), reportBackupFailure)
       let saved = await request(tab.synced)
       if (saved?.conflict) {
         if (await workspaceRef.current.resolveSaveConflict(tab.id, saved.content) !== 'retry') return null
-        saved = await request(saved.content, true)
+        saved = await request(saved.content)
         if (saved?.conflict) { setStatus(t('"{title}" was changed outside OpenWriter: it was not saved, to avoid overwriting the outside changes', { title: tab.title })); return null }
       }
       return saved
@@ -912,13 +910,6 @@ export default function App() {
       const { tabs: currentTabs, editors: currentEditors } = latest.current
       const tab = currentTabs.find((item) => item.id === id)
       const live = currentEditors[id]
-      try {
-        await electronAPI.preserveExternalDocument({ filePath: tab?.filePath, content: diskContent })
-      } catch (error) {
-        console.error('Copia della modifica esterna non riuscita', error)
-        reportBackupFailure()
-        return 'stop'
-      }
       const merge = tab && live && !live.isDestroyed && typeof tab.synced === 'string' ? mergeExternalChange(live, tab.synced, diskContent) : null
       const outcome = merge ? (merge.identical ? { applied: 0, conflicts: 0 } : applyExternalMerge(live, merge, trackEdit)) : null
       if (!outcome) {
@@ -941,13 +932,11 @@ export default function App() {
         const savedDoc = editor.state.doc
         const saved = await workspaceRef.current.writeMarkdown(tab, markdown, saveAs)
         if (!saved) return false
-        if (saved.backupFailed) { reportBackupFailure(); return false }
         workspaceRef.current.markSaved(id, saved.path, { changed: changedDuring(latest, id, markdown, savedDoc), synced: saved.content })
         return true
       } catch (error) {
         console.error(error)
         setStatus(t('The operation failed'))
-        if (error?.code === 'EXTERNAL_BACKUP_FAILED') reportBackupFailure()
         return false
       }
     },
@@ -1111,9 +1100,8 @@ export default function App() {
       if (!tab || tab.kind !== 'text' || !buffer) return false
       const text = buffer.getText()
       try {
-        const savedPath = await electronAPI.saveTextFile({ filePath: tab.textPath, text, eol: tab.eol, bom: tab.bom, saveAs, expectedText: typeof tab.savedText === 'string' && !saveAs ? tab.savedText : undefined })
+        const savedPath = saveResult(await electronAPI.saveTextFile({ filePath: tab.textPath, text, eol: tab.eol, bom: tab.bom, saveAs, expectedText: typeof tab.savedText === 'string' && !saveAs ? tab.savedText : undefined }), reportBackupFailure)
         if (!savedPath) return false
-        if (savedPath.backupFailed) { reportBackupFailure(); return false }
         buffer.markSaved(text)
         setTabs((current) => current.map((item) => (item.id === id ? { ...item, textPath: savedPath, title: baseName(savedPath), dirty: false, savedText: text, preview: false, savedEol: tab.eol, savedBom: tab.bom } : item)))
         setExplorerRefresh((value) => value + 1)
@@ -1440,13 +1428,8 @@ export default function App() {
       if (!force && getPending(editor.state).length) return false
       const markdown = editor.getMarkdown()
       const savedDoc = editor.state.doc
-      let saved
-      try { saved = await workspaceRef.current.writeMarkdown(tab, markdown, false) } catch (error) {
-        if (error?.code === 'EXTERNAL_BACKUP_FAILED') { reportBackupFailure(); return false }
-        throw error
-      }
+      const saved = await workspaceRef.current.writeMarkdown(tab, markdown, false)
       if (!saved) return false
-      if (saved.backupFailed) { reportBackupFailure(); return false }
       workspaceRef.current.markSaved(id, saved.path, { changed: changedDuring(latest, id, markdown, savedDoc), synced: saved.content })
       setStatus(t('Saved'))
       return true
@@ -1574,7 +1557,8 @@ export default function App() {
       if (!tab.convertTo || !editor || converting.current.has(tab.id)) continue
       converting.current.add(tab.id)
       electronAPI.saveMarkdown({ filePath: tab.convertTo, markdown: editor.getMarkdown(), saveAs: false, returnContent: true })
-        .then((saved) => {
+        .then((result) => {
+          const saved = saveResult(result, reportBackupFailure)
           if (saved) { workspaceRef.current.markSaved(tab.id, saved.path, { synced: saved.content }); setStatus(t('Converted to Markdown: {name}', { name: baseName(saved.path) })) }
           else setTabs((current) => current.map((item) => (item.id === tab.id ? { ...item, convertTo: undefined } : item)))
         })
@@ -1976,7 +1960,7 @@ export default function App() {
               : tab.kind === 'text'
               ? <TextPane key={tab.id} tab={tab} active={tab.id === activeTab?.id} findRequest={findRequest} lineNumbers={textLineNumbers} onToggleLineNumbers={toggleTextLineNumbers} onRegister={registerTextBuffer} onDirty={workspace.markDirty} onClean={workspace.markClean} onSave={async () => { if (await workspace.saveText(tab.id)) setStatus(t('Saved')) }} onInteract={workspace.promoteTab} onStatus={setStatus} />
               : tab.kind === 'browser'
-              ? <BrowserPane key={tab.id} tab={tab} onConvertPdf={convertPdfFromBrowser} active={tab.id === activeTab?.id} onRegister={registerBrowser} onTitle={workspace.setTitle} onStatus={setStatus} onScreenshot={() => setExplorerRefresh((value) => value + 1)} onRegion={sendRegionToChat} onOpenTab={(url, options) => workspace.openBrowser(url, { ...options, afterId: tab.id, isolated: Boolean(tab.isolated) })} onAskAboutText={(passage, newChat) => discussPassage(passage, { newChat })} onSaved={(saved) => { setExplorerRefresh((value) => value + 1); openFromExplorer(saved) }} webRefsVersion={webRefsVersion} onWebRefsChanged={() => setWebRefsVersion((value) => value + 1)} />
+              ? <BrowserPane key={tab.id} onBackupFailure={reportBackupFailure} tab={tab} onConvertPdf={convertPdfFromBrowser} active={tab.id === activeTab?.id} onRegister={registerBrowser} onTitle={workspace.setTitle} onStatus={setStatus} onScreenshot={() => setExplorerRefresh((value) => value + 1)} onRegion={sendRegionToChat} onOpenTab={(url, options) => workspace.openBrowser(url, { ...options, afterId: tab.id, isolated: Boolean(tab.isolated) })} onAskAboutText={(passage, newChat) => discussPassage(passage, { newChat })} onSaved={(saved) => { setExplorerRefresh((value) => value + 1); openFromExplorer(saved) }} webRefsVersion={webRefsVersion} onWebRefsChanged={() => setWebRefsVersion((value) => value + 1)} />
               : (mountedTabs.current.has(tab.id) || tab.dirty || tab.pending)
               ? <DocumentPane key={tab.id} tab={tab} project={project} onReopen={() => workspace.reopenTab(tab.id)} onOpenFull={() => workspace.openFull(tab.id)} onFocusOwner={tab.heldElsewhere ? () => electronAPI.documents?.focusOwner(tab.filePath) : null} onExtractImages={() => workspace.extractImages(tab.sourcePath)} onConvert={() => convertOriginal(tab.id)} onViewPdf={() => viewPdf(tab)} onSave={async () => { if (await workspace.saveWithReview(tab.id)) setStatus(t('Saved')) }} onOpenLink={openLink} onStatus={setStatus} active={tab.id === activeTab.id} findRequest={findRequest} onReady={registerEditor} onDirty={workspace.markDirty} onClean={workspace.markClean} onDismissNotice={() => workspace.dismissExternalNotice(tab.id)} onInteract={workspace.promoteTab} onPendingRestored={workspace.clearPendingData} onPendingChange={workspace.pendingChanged} onCheckAi={() => workspace.requestAiCheck(tab.id)} onNoteSelect={selectNote} onBookmarkSelect={selectBookmark} onDiscuss={discussPassage} />
               : null))}

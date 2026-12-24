@@ -5,6 +5,16 @@ const os = require('node:os')
 const path = require('node:path')
 const { decodeText, encodeText, readTextFile, writeTextFile, isBinaryName } = require('../electron/text-file.cjs')
 
+test('a non-UTF-8 target cannot be backed up as text', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-text-write-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'a.txt')
+  const original = Buffer.from([0xe9])
+  fs.writeFileSync(file, original)
+  assert.throws(() => writeTextFile(file, 'new', { forceKeepPrevious: true }), { code: 'EXTERNAL_BACKUP_FAILED' })
+  assert.deepEqual(fs.readFileSync(file), original)
+})
+
 test('decodeText: UTF-8 con o senza firma, e tipo di a capo', () => {
   assert.deepEqual(decodeText(Buffer.from('uno\ndue\n')), { text: 'uno\ndue\n', eol: 'lf', bom: false })
   assert.deepEqual(decodeText(Buffer.from('uno\r\ndue\r\n')), { text: 'uno\ndue\n', eol: 'crlf', bom: false })
