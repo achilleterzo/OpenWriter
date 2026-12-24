@@ -29,6 +29,9 @@ stages:
         session: 01MAKSYEDQ4Z23WTM8Q851X22T
         party: achilleterzo
         model: openai/default
+    branch: feedndev/9kcfytzg-implement
+    base: 6687427e08203e4638133909f1090d166466b60a
+    commit: 3b839be476216691c07e6982ab699fdb11e0b660
     delivery:
       in-short: Il programma scrive sul disco la nuova versione prima di sostituire il
         documento e rispetta i file già presenti. Se il documento resta
@@ -315,9 +318,6 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
-    branch: feedndev/9kcfytzg-implement
-    base: 6687427e08203e4638133909f1090d166466b60a
-    commit: 3b839be476216691c07e6982ab699fdb11e0b660
 areas:
   - area: tests
     source: paths
