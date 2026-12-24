@@ -53,7 +53,7 @@ test('scrittura documento: un errore della versione automatica ordinaria non fer
   fs.writeFileSync(file, 'vecchio')
   const original = console.error
   console.error = () => {}
-  try { writeDocument(file, 'nuovo', { keepPrevious: () => { throw new Error('cronologia rotta') } }) } finally { console.error = original }
+  try { writeDocument(file, 'nuovo', { keepPrevious: () => { throw new Error('cronologia rotta') }, expectedContent: 'vecchio' }) } finally { console.error = original }
   assert.equal(fs.readFileSync(file, 'utf8'), 'nuovo')
 })
 
@@ -65,6 +65,16 @@ test('scrittura documento: con versioni spente la copia esterna viene comunque r
   writeDocument(file, 'nuovo', { keepPrevious: (text) => kept.push(text), expectedContent: 'base' })
   assert.deepEqual(kept, ['vecchio'])
   assert.equal(fs.readFileSync(file, 'utf8'), 'nuovo')
+})
+
+test('scrittura documento: una base sconosciuta tratta il contenuto esistente come esterno', () => {
+  const dir = directory()
+  const file = path.join(dir, 'a.md')
+  fs.writeFileSync(file, 'testo trovato sul disco')
+  const kept = []
+  writeDocument(file, 'testo dell\'editor', { keepPrevious: (text) => kept.push(text) })
+  assert.deepEqual(kept, ['testo trovato sul disco'])
+  assert.equal(fs.readFileSync(file, 'utf8'), 'testo dell\'editor')
 })
 
 test('scrittura documento: una copia obbligatoria senza cronologia ferma il salvataggio', () => {

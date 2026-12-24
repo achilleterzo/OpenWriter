@@ -1,18 +1,10 @@
 // @ts-check
 const fs = require('node:fs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { backupFailure, preserveBeforeReplace } = require('./preserve-before-replace.cjs')
 
 /** Il codice di un errore di sistema, o '' se non ce l'ha. @param {unknown} error */
 const codeOf = (error) => String(/** @type {{ code?: unknown }} */ (error)?.code ?? '')
-/** @param {unknown} cause */
-const backupFailure = (cause) => {
-  /** @type {Error & { code: string, cause?: unknown }} */
-  const failure = /** @type {Error & { code: string, cause?: unknown }} */ (Object.assign(new Error('Could not preserve the outside version; the file was not changed'), { code: '' }))
-  failure.code = 'EXTERNAL_BACKUP_FAILED'
-  failure.cause = cause
-  return failure
-}
-
 /**
  * Scrive il Markdown di un documento dell'utente.
  * - Se il file è un collegamento simbolico si scrive sul file vero: la rinomina dell'atomica sostituirebbe il collegamento con un file normale.
@@ -22,27 +14,26 @@ const backupFailure = (cause) => {
  *
  * @param {string} file
  * @param {string} markdown
- * @param {{ keepPrevious?: ((previous: string) => void) | null, mustKeepPrevious?: boolean, expectedContent?: string }} [options]
+ * @param {{ keepPrevious?: ((previous: string) => void) | null, keepWhenNotExternal?: boolean, mustKeepPrevious?: boolean, expectedContent?: string }} [options]
  * @returns {string} il percorso su cui si è scritto davvero
  */
-function writeDocument(file, markdown, { keepPrevious, mustKeepPrevious = false, expectedContent } = {}) {
+function writeDocument(file, markdown, { keepPrevious, keepWhenNotExternal = false, mustKeepPrevious = false, expectedContent } = {}) {
   let target = file
   try { target = fs.realpathSync(file) } catch { /* il file non c'è ancora */ }
-  let required = mustKeepPrevious
+  let required = false
   if (keepPrevious || mustKeepPrevious) {
     try {
       const onDisk = fs.readFileSync(target, 'utf8')
-      const outside = mustKeepPrevious || (typeof expectedContent === 'string' && onDisk !== expectedContent && onDisk !== markdown)
-      required = outside
-      if (onDisk !== markdown && (keepPrevious || outside)) {
-        const savePrevious = keepPrevious
-        if (!savePrevious && outside) throw backupFailure(null)
-        if (savePrevious) try { savePrevious(onDisk) } catch (error) {
-          if (required) {
-            throw backupFailure(error)
-          }
-          console.error('Versione precedente non salvata:', error)
-        }
+      if (onDisk !== markdown) {
+        required = preserveBeforeReplace({
+          previous: onDisk,
+          next: markdown,
+          expected: expectedContent,
+          force: mustKeepPrevious,
+          keep: keepPrevious,
+          keepWhenNotExternal,
+          onOptionalFailure: (error) => console.error('Versione precedente non salvata:', error),
+        })
       }
     } catch (error) {
       if (codeOf(error) !== 'ENOENT') {

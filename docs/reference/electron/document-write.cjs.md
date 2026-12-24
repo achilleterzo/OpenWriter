@@ -2,7 +2,7 @@
 
 Source: [`electron/document-write.cjs`](../../../electron/document-write.cjs)
 
-`writeDocument(file, markdown, { keepPrevious, mustKeepPrevious, expectedContent })`: how a Markdown document of the user is written (`document:save-markdown` in [main.cjs](main.cjs.md)).
+`writeDocument(file, markdown, { keepPrevious, keepWhenNotExternal, mustKeepPrevious, expectedContent })`: how a Markdown document of the user is written (`document:save-markdown` in [main.cjs](main.cjs.md)). The shared preservation rule treats an unknown expected text as outside content and runs before replacement.
 
 - **Atomic, normally**: it goes through [`writeFileAtomic`](atomic-write.cjs.md), so a crash or a power cut halfway does not leave a truncated document. If the final rename stays blocked after the retries (antivirus, sync client…), `writeFileAtomic` writes in place as a last resort: the work is not lost, but that one write is not atomic.
 - **Outside edits are kept**: if the file on disk differs from the text about to be written (another program or an agent changed it while the editor held other edits), its content is first passed to `keepPrevious`, which stores it in the document history. `expectedContent` closes the race between the conflict check and the write. With `mustKeepPrevious`, a failure is reported and the file is left untouched; this is used for an external version detected after conflict resolution and for Save As over an existing file. Ordinary automatic versions remain optional.

@@ -180,6 +180,10 @@ async function restoreTabs(session) {
 }
 
 export default function App() {
+  const reportBackupFailure = () => {
+    notify('warning', t('Could not preserve the outside version; the file was not changed'))
+    setStatus(t('Could not preserve the outside version; the file was not changed'))
+  }
   const [ready, setReady] = useState(false)
   const [tabs, setTabs] = useState([])
   const [activeId, setActiveId] = useState(null)
@@ -629,8 +633,7 @@ export default function App() {
         return true
       } catch (error) {
         console.error('Copia della modifica esterna non riuscita', error)
-        notify('warning', t('Could not preserve the outside version; the file was not changed'))
-        setStatus(t('Could not preserve the outside version; the file was not changed'))
+        reportBackupFailure()
         return false
       }
     }
@@ -913,8 +916,7 @@ export default function App() {
         await electronAPI.preserveExternalDocument({ filePath: tab?.filePath, content: diskContent })
       } catch (error) {
         console.error('Copia della modifica esterna non riuscita', error)
-        notify('warning', t('Could not preserve the outside version; the file was not changed'))
-        setStatus(t('Could not preserve the outside version; the file was not changed'))
+        reportBackupFailure()
         return 'stop'
       }
       const merge = tab && live && !live.isDestroyed && typeof tab.synced === 'string' ? mergeExternalChange(live, tab.synced, diskContent) : null
@@ -939,12 +941,13 @@ export default function App() {
         const savedDoc = editor.state.doc
         const saved = await workspaceRef.current.writeMarkdown(tab, markdown, saveAs)
         if (!saved) return false
+        if (saved.backupFailed) { reportBackupFailure(); return false }
         workspaceRef.current.markSaved(id, saved.path, { changed: changedDuring(latest, id, markdown, savedDoc), synced: saved.content })
         return true
       } catch (error) {
         console.error(error)
         setStatus(t('The operation failed'))
-        if (error?.code === 'EXTERNAL_BACKUP_FAILED') notify('warning', t('Could not preserve the outside version; the file was not changed'))
+        if (error?.code === 'EXTERNAL_BACKUP_FAILED') reportBackupFailure()
         return false
       }
     },
@@ -1110,6 +1113,7 @@ export default function App() {
       try {
         const savedPath = await electronAPI.saveTextFile({ filePath: tab.textPath, text, eol: tab.eol, bom: tab.bom, saveAs, expectedText: typeof tab.savedText === 'string' && !saveAs ? tab.savedText : undefined })
         if (!savedPath) return false
+        if (savedPath.backupFailed) { reportBackupFailure(); return false }
         buffer.markSaved(text)
         setTabs((current) => current.map((item) => (item.id === id ? { ...item, textPath: savedPath, title: baseName(savedPath), dirty: false, savedText: text, preview: false, savedEol: tab.eol, savedBom: tab.bom } : item)))
         setExplorerRefresh((value) => value + 1)
@@ -1436,8 +1440,13 @@ export default function App() {
       if (!force && getPending(editor.state).length) return false
       const markdown = editor.getMarkdown()
       const savedDoc = editor.state.doc
-      const saved = await workspaceRef.current.writeMarkdown(tab, markdown, false)
+      let saved
+      try { saved = await workspaceRef.current.writeMarkdown(tab, markdown, false) } catch (error) {
+        if (error?.code === 'EXTERNAL_BACKUP_FAILED') { reportBackupFailure(); return false }
+        throw error
+      }
       if (!saved) return false
+      if (saved.backupFailed) { reportBackupFailure(); return false }
       workspaceRef.current.markSaved(id, saved.path, { changed: changedDuring(latest, id, markdown, savedDoc), synced: saved.content })
       setStatus(t('Saved'))
       return true

@@ -1,6 +1,7 @@
 const path = require('node:path')
 const fs = require('node:fs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { preserveBeforeReplace } = require('./preserve-before-replace.cjs')
 
 /**
  * File di testo qualsiasi (codice, configurazioni, registri, dati…) per il lettore testuale: si leggono e si salvano senza interpretarli, e senza cambiarli oltre
@@ -95,20 +96,13 @@ function writeTextFile(filePath, text, { keepPrevious = null, expectedText, forc
       const original = fs.readFileSync(filePath)
       if (Buffer.compare(original, encoded) !== 0) {
         previous = decodeText(original).text
-        const external = forceKeepPrevious || (typeof expectedText !== 'string' ? true : previous !== expectedText)
-        if (external) {
-          if (!keepPrevious) {
-            const error = new Error('Could not preserve the outside version; the file was not changed')
-            error.code = 'EXTERNAL_BACKUP_FAILED'
-            throw error
-          }
-          try { keepPrevious(previous) } catch (cause) {
-            const error = new Error('Could not preserve the outside version; the file was not changed')
-            error.code = 'EXTERNAL_BACKUP_FAILED'
-            error.cause = cause
-            throw error
-          }
-        }
+        preserveBeforeReplace({
+          previous,
+          next: String(text),
+          expected: expectedText,
+          force: forceKeepPrevious,
+          keep: keepPrevious,
+        })
       }
     } catch (error) {
       if (error.code === 'ENOENT') { /* file nuovo */ }

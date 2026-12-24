@@ -35,6 +35,7 @@ const { planImageMove, applyImageMove } = require('./document-images.cjs')
 const { findImages, rewriteImageDestinations } = require('./markdown-images.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
 const { writeDocument, diskConflict } = require('./document-write.cjs')
+const { preserveBeforeReplace } = require('./preserve-before-replace.cjs')
 const { createFontsStore } = require('./fonts.cjs')
 const { parsePdf, MARKER } = require('./pdf-import.cjs')
 const textFiles = require('./text-file.cjs')
@@ -1227,12 +1228,15 @@ const formatInput = (value) => {
 // Le lettere accentate restano normali, salvo richiesta: l'accento combinato su una lettera con stile lo disegnano male molti programmi (il Blocco note, per esempio).
 const formatAccents = (value) => (value === 'combine' ? 'combine' : 'keep')
 const addRequiredHistoryVersion = (filePath, content) => {
-  if (!projectFile.listVersions(filePath).available) {
-    const error = new Error('Could not preserve the outside version; the file was not changed')
-    error.code = 'EXTERNAL_BACKUP_FAILED'
-    throw error
-  }
-  projectFile.addVersion(filePath, content, { auto: true })
+  preserveBeforeReplace({
+    previous: String(content),
+    next: `${String(content)}\u0000`,
+    force: true,
+    keep: () => {
+      if (!projectFile.listVersions(filePath).available) throw new Error('History is unavailable')
+      projectFile.addVersion(filePath, content, { auto: true })
+    },
+  })
 }
 ipcMain.handle('text-format:styles', () => unicodeText.styleMenu())
 ipcMain.handle('text-format:stylize', (_event, { text, style, accents } = {}) => unicodeText.stylize(formatInput(text), [].concat(style ?? []).map(String), { accents: formatAccents(accents) }))
@@ -1249,13 +1253,18 @@ ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs, e
     target = result.filePath
     userTextPaths.add(path.resolve(target))
   }
-  textFiles.writeTextFile(target, String(text ?? ''), {
-    eol: eol === 'crlf' ? 'crlf' : 'lf',
-    bom: Boolean(bom),
-    expectedText,
-    keepPrevious: (previous) => addRequiredHistoryVersion(target, previous),
-    forceKeepPrevious: Boolean(saveAs),
-  })
+  try {
+    textFiles.writeTextFile(target, String(text ?? ''), {
+      eol: eol === 'crlf' ? 'crlf' : 'lf',
+      bom: Boolean(bom),
+      expectedText,
+      keepPrevious: (previous) => addRequiredHistoryVersion(target, previous),
+      forceKeepPrevious: Boolean(saveAs),
+    })
+  } catch (error) {
+    if (error?.code === 'EXTERNAL_BACKUP_FAILED') return { backupFailed: true }
+    throw error
+  }
   return target
 })
 // Conserva subito una versione letta dal disco quando viene rilevata una modifica esterna.
@@ -2886,14 +2895,21 @@ ipcMain.handle('document:save-markdown', async (event, { filePath, markdown, sav
   }
   // Prima di sovrascrivere, un file diverso da quello scritto per ultimo (modificato fuori dall'app) passa nella cronologia; la scrittura è atomica (vedi document-write.cjs).
   const mustKeepPrevious = Boolean(preserveExternal || (saveAs && fsSync.existsSync(markdownPath)))
-  writeDocument(markdownPath, markdown, {
-    keepPrevious: (projectFile.autoVersionsEnabled(markdownPath) || mustKeepPrevious) ? (previous) => {
-      if (mustKeepPrevious) addRequiredHistoryVersion(markdownPath, previous)
-      else projectFile.addVersion(markdownPath, previous, { auto: true })
-    } : null,
-    mustKeepPrevious,
-    expectedContent: !saveAs && typeof expectedContent === 'string' ? expectedContent : undefined,
-  })
+  try {
+    const autoVersions = projectFile.autoVersionsEnabled(markdownPath)
+    writeDocument(markdownPath, markdown, {
+      keepPrevious: (previous) => {
+        if (mustKeepPrevious) addRequiredHistoryVersion(markdownPath, previous)
+        else projectFile.addVersion(markdownPath, previous, { auto: true })
+      },
+      keepWhenNotExternal: autoVersions,
+      mustKeepPrevious,
+      expectedContent: !saveAs && typeof expectedContent === 'string' ? expectedContent : undefined,
+    })
+  } catch (error) {
+    if (error?.code === 'EXTERNAL_BACKUP_FAILED') return { backupFailed: true }
+    throw error
+  }
   // La cronologia non deve mai far fallire il salvataggio.
   try {
     if (projectFile.autoVersionsEnabled(markdownPath)) projectFile.addVersion(markdownPath, markdown, { auto: true })

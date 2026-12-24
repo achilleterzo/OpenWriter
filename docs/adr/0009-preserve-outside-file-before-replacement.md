@@ -8,7 +8,7 @@ The document writer used the automatic-version preference to decide whether an o
 
 ## Decision
 
-Before replacing an existing file that differs from the editor's last known text, OpenWriter always stores the outside text in the owning project's history, regardless of the automatic-version preference. Save As over an existing file is treated as an outside version too. The Markdown and text writers perform the copy before the atomic replacement; if the copy fails, they throw a specific error and leave the original file untouched. After conflict resolution, the renderer marks the disk version as requiring this mandatory copy on the retry.
+Before replacing an existing file that differs from the editor's last known text, OpenWriter always stores the outside text in the owning project's history, regardless of the automatic-version preference. Save As over an existing file is treated as an outside version too. The Markdown and text writers use one preservation function before the atomic replacement; an unknown expected text is treated as outside content. If the copy fails, the main process returns an explicit backup-failed result and leaves the original file untouched. After conflict resolution, the renderer marks the disk version as requiring this mandatory copy on the retry, and all save entry points show the same warning.
 
 ## Consequences
 
