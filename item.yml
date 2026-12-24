@@ -24,6 +24,9 @@ stages:
         session: 01MAKJSESSE8E6DB5ZH62QC12V
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/k36c6fva-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 6c447598cdc3b7b9ee2413f574d220f821779577
     delivery:
       in-short: Il salvataggio conserva sempre il testo che un altro programma ha
         cambiato, anche quando le versioni automatiche sono spente. Se la copia
@@ -47,9 +50,6 @@ stages:
         decision. No approved sketch was present for this item. Dependencies
         were restored with npm ci because node_modules was incomplete;
         package-lock.json was not changed.
-    branch: feedndev/k36c6fva-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 6c447598cdc3b7b9ee2413f574d220f821779577
 areas:
   - area: tests
     source: paths
