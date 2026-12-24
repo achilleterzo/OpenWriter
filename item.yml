@@ -28,6 +28,9 @@ stages:
         session: 01MAKSZ7Q48DAME2DHS0STEQ6F
         party: achilleterzo
         model: openai/default
+    branch: feedndev/4mck1gvx-implement
+    base: 6687427e08203e4638133909f1090d166466b60a
+    commit: 347b790edbbffd0ad98cb1a8e5e8b12569dde29a
     delivery:
       in-short: Una prova automatica controlla che il testo resti leggibile e completo
         dopo aver aperto e salvato documenti con tabelle, note, formule, titoli
@@ -344,9 +347,6 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    branch: feedndev/4mck1gvx-implement
-    base: 6687427e08203e4638133909f1090d166466b60a
-    commit: 347b790edbbffd0ad98cb1a8e5e8b12569dde29a
 areas:
   - area: tests
     source: paths
