@@ -12,6 +12,7 @@ stages:
   implement:
     state: todo
     rounds: 3
+    returned: merge
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKKR8ETXGB7N2CFF773NNF0
@@ -32,6 +33,8 @@ stages:
     branch: feedndev/xk4vqbbv-implement
     base: 17dc699d92581dfc8221d822292645acd57b2921
     commit: 5baed14d8829b822cc4e3838ad9687da7f1f9b4a
+    findings: "the change conflicts with main: docs/SPEC.md; update it on the
+      current base"
     delivery:
       in-short: "Controlla con prove automatiche la cronologia delle versioni, le note
         e i segnalibri dei documenti. Un file di questi dati rovinato ora ferma
@@ -282,9 +285,6 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
-    returned: merge
-    findings: "the change conflicts with main: docs/SPEC.md; update it on the
-      current base"
 areas:
   - area: tests
     source: paths
