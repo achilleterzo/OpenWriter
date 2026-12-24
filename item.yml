@@ -12,6 +12,7 @@ stages:
   implement:
     state: todo
     rounds: 2
+    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJDDW99WMRHDF67NZW00RP
@@ -24,6 +25,41 @@ stages:
     branch: feedndev/9kcfytzg-implement
     base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
     commit: 3456542f276a8acaabd1d8095742eac5143cbfb1
+    findings: >-
+      electron/atomic-write.cjs (flushFile): the temporary is reopened with "r+"
+      after being created with the caller mode, so a mode without the owner
+      write bit (0o444, which electron/text-file.cjs writeTextFile passes for a
+      read-only file) makes openSync fail with EACCES/EPERM. On Linux and macOS
+      the previous code saved such files; this is a regression. Write and fsync
+      through the same descriptor opened with "wx", and add a test with a
+      read-only mode.
+
+      electron/atomic-write.cjs (temporaryPathFor): the temporary name is the
+      destination name plus 31 to 37 characters, so a valid file name longer
+      than about 218 characters (fewer bytes-wise on Linux with accented or CJK
+      names) now fails with ENAMETOOLONG; the old suffix added only 4. Keep the
+      temporary name bounded independently of the destination name, and test a
+      long name.
+
+      electron/atomic-write.cjs (writeTemporary, writeFileAtomic): when writing
+      or flushing the temporary fails (for example ENOSPC), or the rename fails
+      with a non-retryable error, the unique temporary is left behind; a partial
+      or unflushed file is not a reliable recovery copy, and with unique names
+      every retry or autosave adds another hidden file in the user folder.
+      Remove the temporary in those cases, keep it only when the flushed content
+      could not be renamed because the destination stayed blocked, make the
+      comment and docs/reference/electron/atomic-write.cjs.md say so, and test
+      it.
+
+      Note, not blocking: docs/architecture practices say code comments are in
+      English, while this delivery translated the new comments into Italian to
+      match the existing file; a person should settle which rule wins rather
+      than translating back and forth.
+
+      Note, not blocking: npm test passes here (352 tests, 0 failures, build
+      succeeds), so the "not-done" section of the delivery note does not reflect
+      this checkout. The first two findings come from reading the code, not from
+      a run.
     delivery:
       in-short: Il salvataggio dei documenti ora conserva i dati anche quando il
         computer si spegne durante la scrittura o un file è occupato. La
@@ -309,42 +345,6 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
-    returned: changes
-    findings: >-
-      electron/atomic-write.cjs (flushFile): the temporary is reopened with "r+"
-      after being created with the caller mode, so a mode without the owner
-      write bit (0o444, which electron/text-file.cjs writeTextFile passes for a
-      read-only file) makes openSync fail with EACCES/EPERM. On Linux and macOS
-      the previous code saved such files; this is a regression. Write and fsync
-      through the same descriptor opened with "wx", and add a test with a
-      read-only mode.
-
-      electron/atomic-write.cjs (temporaryPathFor): the temporary name is the
-      destination name plus 31 to 37 characters, so a valid file name longer
-      than about 218 characters (fewer bytes-wise on Linux with accented or CJK
-      names) now fails with ENAMETOOLONG; the old suffix added only 4. Keep the
-      temporary name bounded independently of the destination name, and test a
-      long name.
-
-      electron/atomic-write.cjs (writeTemporary, writeFileAtomic): when writing
-      or flushing the temporary fails (for example ENOSPC), or the rename fails
-      with a non-retryable error, the unique temporary is left behind; a partial
-      or unflushed file is not a reliable recovery copy, and with unique names
-      every retry or autosave adds another hidden file in the user folder.
-      Remove the temporary in those cases, keep it only when the flushed content
-      could not be renamed because the destination stayed blocked, make the
-      comment and docs/reference/electron/atomic-write.cjs.md say so, and test
-      it.
-
-      Note, not blocking: docs/architecture practices say code comments are in
-      English, while this delivery translated the new comments into Italian to
-      match the existing file; a person should settle which rule wins rather
-      than translating back and forth.
-
-      Note, not blocking: npm test passes here (352 tests, 0 failures, build
-      succeeds), so the "not-done" section of the delivery note does not reflect
-      this checkout. The first two findings come from reading the code, not from
-      a run.
 areas:
   - area: tests
     source: paths
