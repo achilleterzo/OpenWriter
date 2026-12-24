@@ -52,7 +52,7 @@ stages:
         Existing automatic-version failures remain non-blocking, while mandatory
         outside-version preservation failures are blocking.
     classified:
-      commit: 6c447598cdc3b7b9ee2413f574d220f821779577
+      commit: dffaf042aca3272a3a315f8af2feae9ea9d2990a
       areas:
         - security
         - performance
@@ -60,15 +60,43 @@ stages:
         - tests
         - integrity
         - dependencies
-        - auto-update
         - system-access
         - personal-data
-      reasons: "NOTE: the diff supplied is against an old local main (9898de0) and
-        carries many earlier dev commits; the item's own commit 6c44759 only
-        touches the outside-change backup (electron/, src/App.jsx, tests, docs).
-        Areas cover the whole supplied diff, to err on the side of inclusion."
+      reasons: >-
+        The whole diff shown is classified; it also has earlier dev commits
+        besides the item's two (6c44759, dffaf04).
+
+        security: main.cjs adds a command that writes a given file's content to
+        history; earlier commits change agent, web and service permissions.
+
+        performance: document-write.cjs and text-file.cjs read the old file at
+        each save; earlier commits add search and indexing work.
+
+        code: new options, errors and interface command in document-write.cjs,
+        text-file.cjs, preload.cjs; many earlier modules.
+
+        tests: document-write and text-file tests check the new save behaviour.
+
+        integrity: document-write.test.cjs reverses expectations; adds .feedndev
+        config; lint command changed in package.json.
+
+        dependencies: earlier commits only: package.json and lock add katex,
+        mathjax-full, eslint, typescript.
+
+        system-access: main.cjs and the writers change how files are written and
+        when a save is refused.
+
+        personal-data: outside versions of documents are kept even with versions
+        off; earlier commits add global memory and chat session state.
+
+        Important (personal data): the item's own two commits do what was asked
+        and alone would be ordinary. The wider diff also keeps or sends chat and
+        memory data in new ways (global memory, chat summaries by a model,
+        global services on by default), with no approval listed here, so a
+        person should look. If only the item's two commits are up for approval,
+        treat as ordinary.
       important: true
-      by: achilleterzo/desktop-t0vidmr/2
+      by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
     checks:
       security:
