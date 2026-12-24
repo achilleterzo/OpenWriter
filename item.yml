@@ -17,7 +17,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: todo
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -36,6 +36,9 @@ stages:
         session: 01MAKRTQ8JA40V8PTGX84ADHTB
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/k36c6fva-implement
+    base: d00ef54f8299bf3834023a5e3fcd0f0300683e32
+    commit: 01bcc03966042172dc519fce3902ce949aee41db
     delivery:
       in-short: Il salvataggio conserva sempre il testo cambiato fuori dall'app prima
         di sostituirlo. Se quella copia non riesce, il file resta intatto e la
@@ -370,9 +373,9 @@ stages:
             mai
           - La regola «prima copia, poi sovrascrivi» è scritta due volte e dà
             risposte diverse
-    branch: feedndev/k36c6fva-implement
-    base: d00ef54f8299bf3834023a5e3fcd0f0300683e32
-    commit: 01bcc03966042172dc519fce3902ce949aee41db
+    returned: merge
+    findings: "the change conflicts with main: electron/main.cjs; update it on the
+      current base"
 areas:
   - area: tests
     source: paths
