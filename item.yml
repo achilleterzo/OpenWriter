@@ -28,6 +28,9 @@ stages:
         session: 01MAKREXYJTVTQ5MAB71ZZ1S5D
         party: achilleterzo
         model: openai/gpt-5.6-luna
+    branch: feedndev/vgdmq03x-implement
+    base: cdbc6864f5ebdc9dbb92e4e3ea2665f11d36ad74
+    commit: 33b007bf84f742f7c8d3aa94e908f72e6ad8119a
     delivery:
       in-short: "Le bozze restano recuperabili quando il file delle sessioni si
         rovina: OpenWriter conserva una copia del contenuto e avvisa la
@@ -312,9 +315,6 @@ stages:
           un'approvazione.
         findings: []
         blocking: []
-    branch: feedndev/vgdmq03x-implement
-    base: cdbc6864f5ebdc9dbb92e4e3ea2665f11d36ad74
-    commit: 33b007bf84f742f7c8d3aa94e908f72e6ad8119a
 areas:
   - area: tests
     source: paths
