@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 3
     workers:
       - instance: achilleterzo/desktop-t0vidmr/2
@@ -32,53 +32,29 @@ stages:
         session: 01MAKSXN7RREPVXBT1DD35R7SP
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
-    branch: feedndev/vgdmq03x-implement
-    base: ad777f30e8d0237b596b8f49326fd16fcd6e2bf1
-    commit: b34d1ce319488c0d49153a01eae9cbe2183dfcda
+      - instance: achilleterzo/desktop-t0vidmr/2
+        session: 01MAM0T66155DVY2291KACV8AW
+        party: achilleterzo
+        model: openai/default
     delivery:
-      in-short: Il programma salva in un unico file le schede aperte e le bozze non
-        ancora salvate. Se quel file si rovina, ora viene messo da parte e la
-        persona viene avvisata, invece di perdere il testo al salvataggio
-        successivo. Chi approva sappia che questa versione è stata riallineata
-        alle ultime novità del progetto e va ricontrollata; le copie messe da
-        parte restano sul computer finché la persona non le cancella.
-      done: >-
-        Ho unito il lavoro con le ultime novità del ramo principale e **risolto
-        tutti i conflitti**.
-
-
-        - In `electron/main.cjs` (il processo principale del programma) restano
-        sia i moduli nuovi delle sessioni sia la nuova scrittura dei documenti.
-
-        - In `package.json` vale il nuovo controllo del codice del ramo
-        principale, che copre anche i file nuovi.
-
-        - Nelle cinque traduzioni restano le voci del ramo principale più le sei
-        frasi del nuovo avviso. Ho lasciato cadere una frase che il ramo
-        principale non usa più.
-
-        - Ho aggiornato la specifica (`docs/SPEC.md`, il documento che dice cosa
-        deve fare il programma): il punto REQ-019 (file delle sessioni rovinato)
-        e il punto REQ-022 (quali parti hanno prove automatiche) descrivevano
-        ancora il comportamento vecchio.
-
-
-        Il comportamento del programma per questo lavoro non è cambiato.
-      verify: >-
-        `npm ci`, poi `npm run lint` e `npm test`. Controllo del codice pulito,
-        480 prove superate, 2 saltate, nessuna fallita, costruzione riuscita.
-
-
-        La prova che il testo resta recuperabile è in
-        `tests/sessions-store.test.cjs`. A mano: con una copia di prova,
-        rovinare `sessions.json`, riaprire il programma e ritrovare il testo
-        nella copia indicata dall'avviso.
-      not-done: Non ho provato a mano il programma aperto dopo la fusione.
-      note: "The resolved files are still listed as unmerged in the git index because
-        staging needed an approval that was not available; no conflict marker is
-        left in the working tree. The merged main is ad777f3; origin/main has
-        since gained 6687427, which only changes .feedndev/project.yml (the
-        branch still says humans: it), and this task did not edit that file."
+      in-short: Quando i dati delle schede aperte sono rovinati, il programma conserva
+        una copia e indica dove trovare le bozze. Un nuovo salvataggio lascia
+        intatta la copia, ma per recuperare il testo può servire aprirla a mano.
+      done: Il programma conserva il contenuto originale anche quando trova caratteri
+        illeggibili o schede che impedirebbero la riapertura. L’avviso accetta
+        solo copie di recupero nella cartella delle sessioni e la chiusura di un
+        avviso precedente lascia in attesa quello più recente. Il registro degli
+        arresti riporta solo il tipo di problema. Risolti entrambi i conflitti
+        con main e aggiornati i commenti e i requisiti interessati in inglese.
+      verify: Eseguire npm test per le prove automatiche e la compilazione, poi npm
+        run lint per i controlli statici. Le 18 prove specifiche si eseguono con
+        node --test tests/sessions-store.test.cjs
+        tests/sessions-warning.test.cjs. Una prova confronta la copia con il
+        file danneggiato byte per byte dopo un nuovo salvataggio.
+      note: Tutti i controlli sono passati su Windows. Le prove degli avvisi simulano
+        le finestre di dialogo di Electron. Se una sola sessione è malformata,
+        la copia conserva tutti i progetti e il programma riparte con le schede
+        vuote.
     classified:
       commit: b34d1ce319488c0d49153a01eae9cbe2183dfcda
       areas:
@@ -340,37 +316,9 @@ stages:
           un'approvazione.
         findings: []
         blocking: []
-    returned: changes
-    findings: >-
-      `electron/sessions-store.cjs:40` Decoding as UTF-8 silently replaces
-      invalid bytes inside draft strings with U+FFFD. Parsing succeeds and the
-      next save destroys the original bytes without a warning. Detect decoding
-      errors and test byte-for-byte recovery after a save.
-
-      `electron/sessions-store.cjs:47` Any JSON object passes validation. A
-      session with a draft under an object-valued `tabs` makes `src/App.jsx:140`
-      throw before startup completes. Validate the structure needed for
-      restoration and test that malformed sessions are preserved and reported.
-
-      `electron/sessions-store.cjs:91` The pending notice accepts arbitrary text
-      as a path. I reproduced an unrelated file reaching
-      `shell.showItemInFolder` through the warning. Restrict pending copies to
-      generated backup names in the sessions directory and test invalid paths.
-
-      `electron/sessions-warning.cjs:7` Logging the entire path through
-      `logCrash` records personal profile names and arbitrary notice contents in
-      the crash log. Log only the problem category and test that no path is
-      recorded.
-
-      `electron/sessions-store.cjs:97` Closing an earlier warning deletes the
-      pending notice for a newer copy. If the application exits before the
-      second warning is seen, the next startup omits it. Tie dismissal to the
-      displayed copy and test overlapping warnings.
-
-      `electron/sessions-store.cjs:6` The new module documentation and inline
-      comments are in Italian. Use formal English for repository comments,
-      including the new comments in `electron/main.cjs` and the changed
-      requirements in `docs/SPEC.md`.
+    branch: feedndev/vgdmq03x-implement
+    base: 17dc699d92581dfc8221d822292645acd57b2921
+    commit: 578cd3dc59af82b00495111e95d8b7e21223f59a
 areas:
   - area: tests
     source: paths
