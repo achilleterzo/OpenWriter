@@ -49,22 +49,17 @@ stages:
         changing production code. The full unit suite and production build both
         pass.
     classified:
-      commit: 198d9d8cca45f40c07a3ca21008a72ded75de351
+      commit: 22b27b4ad011c033d336f930666fa3fd8c944d68
       areas:
-        - tests
         - personal-data
         - system-access
-        - security
-      reasons: "tests: electron/bookmarks-store.cjs, notes-store.cjs and
-        project-file.cjs now reject non-array JSON instead of treating it as
-        empty, and tests/project-annotations-history.test.cjs is added to check
-        version limit, history moves and damaged files. personal-data: the same
-        three files change how the user's stored notes, bookmarks and version
-        history are read, deciding whether a damaged file is reported or treated
-        as empty. system-access: the same three files change how file contents
-        read from disk under .ow are handled (included in doubt; no new paths or
-        operations). security: the same three files change the validation of
-        on-disk input holding the user's personal data (included in doubt)."
+        - tests
+      reasons: "personal-data: electron/project-file.cjs, notes-store.cjs and
+        bookmarks-store.cjs change how the user's stored version history, notes
+        and bookmarks are read; a file holding valid JSON that is not a list now
+        raises an error instead of counting as empty, which protects it from
+        being overwritten"
+      important: false
       by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
     checks:
