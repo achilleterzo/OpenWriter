@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
@@ -20,30 +20,32 @@ stages:
         session: 01MAKN674D6PFMCAVBF2JAEXZE
         party: achilleterzo
         model: openai/gpt-5.6-luna
-    branch: feedndev/4mck1gvx-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: dfeda480037e3da25bbfb6f61ea817322b920342
+      - instance: achilleterzo/desktop-t0vidmr/4
+        session: 01MAKRFTX9NR3ZKVZKWCZV7MCB
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
     delivery:
-      in-short: Il salvataggio dei documenti ora viene verificato senza nascondere la
-        perdita di spazi inline o di confini tra paragrafi. Sono state aggiunte
-        regressioni per Markdown complesso e corretto il codice inline con spazi
-        ai bordi.
-      done: Il confronto automatico in tests/document-round-trip.test.cjs conserva gli
-        spazi vicino a grassetto, corsivo, link e codice, distingue due
-        paragrafi da uno spazio e verifica direttamente titoli setext, righe
-        delimitatrici, commenti multilinea e tabelle con pipe protette; questo
-        applica la richiesta del revisore sul confronto affidabile.
-        src/lib/markExtensions.js e src/lib/safeWriteExtensions.js preservano
-        gli spazi significativi del codice inline durante apertura e
-        salvataggio. npm test è passato con 371 test superati e 2 saltati perché
-        OW_SEMANTIC_PACK non è impostata; la build Vite è riuscita.
-      verify: Eseguire npm test. Per il solo controllo dedicato, eseguire node --test
-        tests/document-round-trip.test.cjs.
-      note: The comparison intentionally normalizes whitespace only next to
-        block-level HTML tags; inline tag boundaries remain observable.
-        Paragraph boundaries are represented by a marker between adjacent
-        paragraphs, while footnote-definition separators are normalized as
-        inline content to match the editor's raw extension.
+      in-short: L’apertura e il salvataggio dei documenti conservano anche le tabelle
+        con pipe nel codice e righe irregolari, senza perdere testo. I test ora
+        confrontano questi casi automaticamente; la suite completa e la build
+        sono verdi.
+      done: >-
+        Il controllo delle tabelle usa il lexer pubblico di marked per contare
+        intestazione e righe e per stabilire la fine della tabella, così non
+        duplica regole GFM divergenti. Sono stati corretti i test per le pipe
+        dentro i backtick e aggiunti casi di round-trip per una riga senza pipe
+        seguita da una riga con celle extra. Verifica: PROTOCOL.md 11
+        (validation) — eseguire 
+
+        pm test; la suite completa dei test e la build passano. Il confronto
+        specifico è in 	ests/document-round-trip.test.cjs.
+      verify: |-
+        Eseguire 
+        pm test; controllare anche 
+        ode --test tests/document-round-trip.test.cjs per i casi dedicati.
+      note: The implementation uses a fresh marked Lexer for each inspection to avoid
+        carrying lexer state between calls. No approved sketch was present for
+        this change.
     classified:
       commit: dfeda480037e3da25bbfb6f61ea817322b920342
       areas:
@@ -339,32 +341,9 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    returned: changes
-    findings: >-
-      Il controllo delle tabelle conta le celle diversamente dalla libreria
-      Markdown, e del testo si può ancora perdere (high),
-      src/lib/safeWriteExtensions.js:75: `overflowingTable` riscrive per conto
-      suo le regole delle tabelle di `marked` (la libreria che legge il
-      Markdown), e le due versioni non coincidono.
-
-
-      - `cellCount` ignora le `|` dentro il codice tra backtick. `marked` invece
-      divide la cella anche lì: conta come protetta solo la `|` preceduta da
-      `\`. Con intestazione di una colonna e riga `| \`x|y\` |`, la tabella non
-      viene tenuta come testo e la seconda parte va **persa al salvataggio**.
-
-      - Il controllo si ferma alla prima riga senza `|`, mentre per `marked` la
-      tabella continua: una riga successiva con celle in più non viene vista.
-
-
-      Il test `overflowingTable ignores protected pipes` dà per giusto il primo
-      caso, quindi chi lo corregge trova un test che difende la regola
-      sbagliata. L'ho verificato leggendo il codice di `marked`, non
-      eseguendolo. Fix: Do not re-implement the GFM table rules: derive
-      header/row cell counts from what marked itself does (split on every
-      unescaped pipe, code spans included; same end-of-table rule), e.g. reuse
-      its table rule/splitting on the matched raw. Change the test expectation
-      for a pipe inside backticks and add round-trip cases for both inputs.
+    branch: feedndev/4mck1gvx-implement
+    base: cdbc6864f5ebdc9dbb92e4e3ea2665f11d36ad74
+    commit: e7f4a445da798d50f64d4451b619899b2c6492fa
 areas:
   - area: tests
     source: paths
