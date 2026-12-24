@@ -53,20 +53,20 @@ stages:
         exactly. The first save may normalize heading markers, table padding and
         line endings.
     classified:
-      commit: dfeda480037e3da25bbfb6f61ea817322b920342
+      commit: 347b790edbbffd0ad98cb1a8e5e8b12569dde29a
       areas:
+        - dependencies
+        - personal-data
         - security
         - performance
         - code
         - tests
-        - dependencies
-        - personal-data
-      reasons: "security: src/lib/safeWriteExtensions.js and rawMarkdownExtensions.js
-        change how untrusted document text (HTML entities, link definitions,
-        tables, code) is parsed, shown in the editor and written back;
-        documentSchema.js now holds the link handling and tooltip"
+      reasons: "dependencies: src/lib/safeWriteExtensions.js imports
+        @tiptap/extension-code-block directly, which package.json does not
+        declare (no manifest or lock file is changed), so the project now relies
+        on a new direct package"
       important: false
-      by: achilleterzo/desktop-t0vidmr/2
+      by: achilleterzo/desktop-t0vidmr/1
       model: anthropic/claude-sonnet-5-6
     checks:
       security:
