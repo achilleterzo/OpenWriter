@@ -2,67 +2,72 @@
  * Corrections to how tiptap writes (and reads) Markdown where the default loses or changes text:
  * opening a document and saving it must not alter what it says (tests/document-round-trip.test.cjs).
  */
-import { Node, commands as coreCommands, createDocument } from '@tiptap/core'
+import { Node } from '@tiptap/core'
+import { Plugin } from '@tiptap/pm/state'
+import { DocAttrStep } from '@tiptap/pm/transform'
 import Code from '@tiptap/extension-code'
 import CodeBlock from '@tiptap/extension-code-block'
 import { Markdown } from '@tiptap/markdown'
 import { Table } from '@tiptap/extension-table'
 import { Lexer } from 'marked'
+import { markdownFragment } from './editorInsert.js'
 
-const originalMarkdown = new WeakMap()
+function markdownSource(value, options) {
+  return options?.contentType === 'markdown' && typeof value === 'string' ? value.replace(/^\uFEFF/, '') : null
+}
 
-// A leading BOM left in the text made the front matter read as a heading: remove it before parsing.
-// Keep the original Markdown so an unedited document is written back exactly as it was read.
+// The document attribute makes a change of spelling alone visible to update listeners,
+// the saved-document comparison and undo, even when the blocks are identical.
 export const DocumentMarkdown = Markdown.extend({
-  onBeforeCreate(event) {
-    const { content } = this.editor.options
-    let source = null
-    if (typeof content === 'string') {
-      source = content.replace(/^\uFEFF/, '')
-      this.editor.options.content = source
-    }
-    this.parent?.(event)
-
-    const editor = this.editor
-    const preserved = { source, doc: null }
-    originalMarkdown.set(editor, preserved)
-
-    const createDoc = editor.createDoc.bind(editor)
-    editor.createDoc = () => {
-      const doc = createDoc()
-      if (!preserved.doc) preserved.doc = doc
-      return doc
-    }
-
-    const getMarkdown = editor.getMarkdown?.bind(editor)
-    if (getMarkdown) {
-      editor.getMarkdown = () => {
-        const current = originalMarkdown.get(editor)
-        if (current?.source !== null && current?.doc && editor.state?.doc && editor.state.doc.eq(current.doc)) return current.source
-        return getMarkdown()
-      }
-    }
+  addGlobalAttributes() {
+    return [{ types: ['doc'], attributes: { markdownSource: { default: null, rendered: false } } }]
   },
-  addCommands() {
-    const parentCommands = this.parent?.() ?? {}
 
+  onBeforeCreate(event) {
+    const { editor } = this
+    const source = markdownSource(editor.options.content, editor.options)
+    if (source !== null) editor.options.content = source
+    this.parent(event)
+    if (source !== null) {
+      // The parent leaves a blank document as a string for the browser to parse.
+      const parsed = typeof editor.options.content === 'string' ? editor.schema.topNodeType.createAndFill().toJSON() : editor.options.content
+      editor.options.content = { ...parsed, attrs: { ...parsed.attrs, markdownSource: source } }
+    }
+
+    const serialize = editor.getMarkdown
+    editor.getMarkdown = () => editor.state.doc.attrs.markdownSource ?? serialize()
+  },
+
+  addCommands() {
+    const parent = this.parent()
     return {
-      ...parentCommands,
-      setContent: (content, options) => (props) => {
-        if (typeof content !== 'string' || options?.contentType !== 'markdown' || !this.editor.markdown) {
-          return (parentCommands.setContent ?? coreCommands.setContent)(content, options)(props)
-        }
-        const source = content.replace(/^\uFEFF/, '')
-        const parsed = this.editor.markdown.parse(source)
-        if (props.dispatch) {
-          const parseOptions = options.parseOptions || {}
-          const errorOnInvalidContent = options.errorOnInvalidContent ?? this.editor.options.enableContentCheck
-          const expected = createDocument(parsed, this.editor.schema, parseOptions, { errorOnInvalidContent })
-          originalMarkdown.set(this.editor, { source, doc: expected })
-        }
-        return coreCommands.setContent(parsed, options)(props)
+      ...parent,
+      setContent: (value, options) => (props) => {
+        const source = markdownSource(value, options)
+        const ok = parent.setContent(source ?? value, options)(props)
+        if (ok && props.dispatch) props.tr.setDocAttribute('markdownSource', source)
+        return ok
+      },
+      insertContentAt: (range, value, options) => (props) => {
+        const whole = range.from === 0 && range.to === props.tr.doc.content.size
+        const source = whole ? markdownSource(value, options) : null
+        const content = source === null ? value : markdownFragment(this.editor, source) ?? source
+        const ok = parent.insertContentAt(range, content, options)(props)
+        if (ok && whole && props.dispatch) props.tr.setDocAttribute('markdownSource', source)
+        return ok
       },
     }
+  },
+
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      appendTransaction(transactions, before, after) {
+        // Clear stale source in the same history entry as a visual edit.
+        if (after.doc.attrs.markdownSource === null || before.doc.content.eq(after.doc.content)) return
+        if (transactions.some(tr => tr.steps.some(step => step instanceof DocAttrStep && step.attr === 'markdownSource'))) return
+        return after.tr.setDocAttribute('markdownSource', null)
+      },
+    })]
   },
 })
 
@@ -78,7 +83,8 @@ export const SafeCode = Code.extend({
   parseMarkdown: (token, helpers) => {
     const text = String(token.text || '')
     const { fence, pad } = codeDelimiters(text)
-    return helpers.applyMark('code', [{ type: 'text', text }], { fence, pad })
+    const padded = token.raw === fence + ' ' + text + ' ' + fence
+    return helpers.applyMark('code', [{ type: 'text', text }], { fence, pad: padded ? ' ' : pad })
   },
   renderMarkdown(node, helpers) {
     const fence = node.attrs?.fence || '`'
@@ -121,7 +127,7 @@ const markCells = (node) => {
 export const SafeTable = Table.extend({
   renderMarkdown(node, helpers, context) {
     const escaped = { ...helpers, renderChildren: (...args) => helpers.renderChildren(...args).replace(/\|/g, '\\|') }
-    return this.parent?.(markCells(node), escaped, context)
+    return this.parent(markCells(node), escaped, context).trim()
   },
 })
 

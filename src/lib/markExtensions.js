@@ -67,6 +67,7 @@ function chooseCodeDelimiters(nodes) {
     while (isCode(result[end]) && nonCodeMarkKey(result[end]) === context) end += 1
     const run = result.slice(start, end)
     const attrs = codeDelimiters(run.map((node) => node.text).join(''))
+    if (run.every(node => node.marks.some(mark => mark.type === 'code' && mark.attrs?.pad))) attrs.pad = ' '
     for (const node of run) node.marks = node.marks.map((mark) => (mark.type === 'code'
       ? { ...mark, attrs: { ...mark.attrs, ...attrs, group: start } }
       : mark))

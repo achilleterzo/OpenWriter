@@ -7,17 +7,26 @@ const { performance } = require('node:perf_hooks')
 // The editor without a window, with the same extensions the document pane uses.
 const load = () => Promise.all([import('@tiptap/core'), import('../src/lib/documentSchema.js'), import('marked'), import('../src/lib/safeWriteExtensions.js')])
 
-async function roundTrip(markdown) {
+async function openEditor(content, contentType = 'markdown') {
   const [{ Editor }, { documentExtensions }] = await load()
-  const editor = new Editor({ element: null, extensions: documentExtensions(), content: markdown, contentType: 'markdown' })
+  const editor = new Editor({ element: null, extensions: documentExtensions(), content, contentType })
+  // Headless editors do not install the view plugins on their own.
+  editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }))
+  return editor
+}
+
+async function roundTrip(markdown) {
+  const editor = await openEditor(markdown)
+  const before = editor.state.doc
+  editor.commands.setTextSelection(1)
   const written = editor.getMarkdown()
+  assert.ok(editor.state.doc.eq(before), 'placing the cursor changed the document')
   editor.destroy()
   return written
 }
 
 async function serializeMarkdown(markdown) {
-  const [{ Editor }, { documentExtensions }] = await load()
-  const editor = new Editor({ element: null, extensions: documentExtensions(), content: markdown, contentType: 'markdown' })
+  const editor = await openEditor(markdown)
   const written = editor.markdown.serialize(editor.getJSON())
   editor.destroy()
   return written
@@ -67,22 +76,35 @@ test('the comparison keeps inline code whitespace', async () => {
 const folder = path.join(__dirname, 'fixtures', 'documents')
 
 for (const name of fs.readdirSync(folder).filter((file) => file.endsWith('.md'))) {
-  const original = fs.readFileSync(path.join(folder, name), 'utf8').replace(/\r\n/g, '\n')
+  const original = fs.readFileSync(path.join(folder, name), 'utf8')
 
   test(`first save keeps ${name} exactly as written`, async () => {
     assert.equal(await roundTrip(original), original)
   })
 
   test(`open and save keeps what ${name} says`, async () => {
-    const written = await roundTrip(original)
+    const written = await serializeMarkdown(original)
     assert.equal(await seen(written), await seen(original))
     // A definition nobody uses renders as nothing: it must still be in the file.
     for (const definition of original.match(/^\[[^\]^]+\]: .*$/gm) || []) assert.ok(written.includes(definition), definition)
   })
 
+  test(`a visual insertion survives a save and undo restores the exact source of ${name}`, async () => {
+    const editor = await openEditor(original)
+    const paragraph = editor.schema.nodes.paragraph.create(null, editor.schema.text('Added text.'))
+    editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, paragraph))
+    const edited = editor.getMarkdown()
+    assert.equal(await seen(edited), await seen(original + '\n\nAdded text.'))
+    assert.equal(await serializeMarkdown(edited), edited)
+    assert.equal(editor.commands.undo(), true)
+    assert.equal(editor.getMarkdown(), original)
+    editor.destroy()
+  })
+
   test(`saving ${name} again changes nothing`, async () => {
-    const written = await roundTrip(original)
+    const written = await serializeMarkdown(original)
     assert.equal(await roundTrip(written), written)
+    assert.equal(await serializeMarkdown(written), written)
   })
 }
 
@@ -129,9 +151,10 @@ test('text that starts like a block is escaped before it is written', async () =
 
 for (const [title, [input, expected]] of Object.entries(exact)) {
   test(`open and save: ${title}`, async () => {
-    const written = await roundTrip(input)
-    if (title.startsWith('a pipe')) assert.ok(written.includes(expected), written)
-    else assert.equal(written, expected)
+    for (const written of [await roundTrip(input), await serializeMarkdown(input)]) {
+      if (title.startsWith('a pipe')) assert.ok(written.includes(expected), written)
+      else assert.equal(written, expected)
+    }
   })
 }
 
@@ -154,6 +177,10 @@ test('open and save keeps inline code spaces inside table cells', async () => {
     assert.ok(written.includes(code), written)
     assert.equal(await seen(written), await seen(input))
     assert.equal(await roundTrip(written), written)
+    const serialized = await serializeMarkdown(input)
+    assert.ok(serialized.includes(code), serialized)
+    assert.equal(await seen(serialized), await seen(input))
+    assert.equal(await serializeMarkdown(serialized), serialized)
   }
 })
 
@@ -161,29 +188,94 @@ test('open and save keeps hard breaks in multiline headings', async () => {
   for (const input of ['title  \nnext\n====', 'title   \nnext\n====', 'title\\\nnext\n====']) {
     const written = await roundTrip(input)
     assert.equal(written, input)
-    assert.ok((await serializeMarkdown(input)).includes('<br>'), input)
+    const serialized = await serializeMarkdown(input)
+    assert.ok(serialized.includes('<br>'), input)
+    assert.equal(await seen(serialized), await seen(input))
     assert.equal(await seen(written), await seen(input))
     assert.equal(await roundTrip(written), written)
   }
 })
 
+test('imported HTML is converted to Markdown', async () => {
+  // Supply the text node of the imported paragraph to the headless DOM parser.
+  const previous = global.window
+  global.window = { DOMParser: class {
+    parseFromString(html) {
+      assert.equal(html, '<body><p>Imported</p></body>')
+      const text = { nodeType: 3, nodeValue: 'Imported', nextSibling: null }
+      return { body: { firstChild: text, childNodes: [text] } }
+    }
+  } }
+  try {
+    const editor = await openEditor('<p>Imported</p>', 'html')
+    assert.equal(editor.getMarkdown(), 'Imported')
+    editor.commands.setContent('_source_', { contentType: 'markdown' })
+    assert.equal(editor.getMarkdown(), '_source_')
+    editor.commands.setContent('<p>Imported</p>', { contentType: 'html' })
+    assert.equal(editor.getMarkdown(), 'Imported')
+    editor.destroy()
+  } finally {
+    if (previous === undefined) delete global.window
+    else global.window = previous
+  }
+})
+
+test('whole-source edits change the saved text even when the visible blocks are equal', async () => {
+  const editor = await openEditor('* item\n')
+  let updates = 0
+  editor.on('update', () => { updates += 1 })
+  const before = editor.state.doc
+  editor.chain().insertContentAt({ from: 0, to: before.content.size }, '- item\n', { contentType: 'markdown' }).run()
+  assert.ok(before.content.eq(editor.state.doc.content))
+  assert.equal(editor.getMarkdown(), '- item\n')
+  assert.equal(updates, 1)
+  assert.ok(!before.eq(editor.state.doc))
+  const { closeHistory } = await import('@tiptap/pm/history')
+  editor.view.dispatch(closeHistory(editor.state.tr.insertText('new ', 3)))
+  assert.match(editor.getMarkdown(), /new item/)
+  assert.equal(editor.commands.undo(), true)
+  assert.equal(editor.getMarkdown(), '- item\n')
+  assert.equal(editor.commands.undo(), true)
+  assert.equal(editor.getMarkdown(), '* item\n')
+  editor.destroy()
+})
+
+test('replacing the source preserves spacing and clears the previous source on empty input', async () => {
+  const editor = await openEditor('Old')
+  for (const source of ['| a |\n|---|\n| b |', '| a  |\n|---|\n| b  |', '\n\n', '', '  ']) {
+    editor.commands.insertContentAt({ from: 0, to: editor.state.doc.content.size }, source, { contentType: 'markdown' })
+    assert.equal(editor.getMarkdown(), source)
+  }
+  assert.equal(editor.state.doc.textContent, '')
+  editor.destroy()
+})
+
+test('assistant replacements preserve changes to Markdown punctuation', async () => {
+  const { trackEdit } = await import('../src/lib/pendingChangesExtension.js')
+  const { replaceDocumentMarkdown } = await import('../src/lib/editorInsert.js')
+  const editor = await openEditor('_word_')
+  assert.equal(trackEdit(editor, () => replaceDocumentMarkdown(editor, '*word*')), true)
+  assert.equal(editor.getMarkdown(), '*word*')
+  editor.destroy()
+})
+
 test('setContent keeps the new Markdown source unchanged until edited', async () => {
-  const [{ Editor }, { documentExtensions }] = await load()
-  const editor = new Editor({ element: null, extensions: documentExtensions(), content: '# Old\n\n- item\n', contentType: 'markdown' })
+  const editor = await openEditor('# Old\n\n- item\n')
   const next = '# New\n\n1. first\n\n| a |\n|---|\n| b   |\n'
   editor.commands.setContent(next, { contentType: 'markdown', emitUpdate: false })
   assert.equal(editor.getMarkdown(), next)
+  editor.view.dispatch(editor.state.tr.insertText('Edited ', 1))
+  assert.match(editor.getMarkdown(), /^# Edited New/)
   editor.destroy()
 })
 
 test('insertContent and insertContentAt keep Markdown command support', async () => {
-  const [{ Editor }, { documentExtensions }] = await load()
-  const first = new Editor({ element: null, extensions: documentExtensions(), content: 'Start\n', contentType: 'markdown' })
+  const first = await openEditor('Start\n')
   assert.equal(first.commands.insertContent('**bold** text', { contentType: 'markdown' }), true)
   assert.equal(first.getMarkdown(), '**bold** text\n\nStart')
   first.destroy()
 
-  const second = new Editor({ element: null, extensions: documentExtensions(), content: 'Start\n', contentType: 'markdown' })
+  const second = await openEditor('Start\n')
   const end = second.state.doc.content.size - 1
   assert.equal(second.commands.insertContentAt(end, ' [link](https://example.com)', { contentType: 'markdown' }), true)
   assert.equal(second.getMarkdown(), 'Start\n\n [link](https://example.com)')
@@ -218,6 +310,11 @@ test('repeated tables open and save unchanged without slowing down', async () =>
     const elapsed = performance.now() - started
     assert.equal(written, input)
     assert.ok(elapsed < 1500, `opening and saving ${count} tables took ${elapsed.toFixed(0)} ms`)
+    const startSerialization = performance.now()
+    const serialized = await serializeMarkdown(input)
+    assert.ok(performance.now() - startSerialization < 1500, `serializing ${count} tables took too long`)
+    assert.equal(await seen(serialized), await seen(input))
+    assert.equal(await serializeMarkdown(serialized), serialized)
   }
 })
 

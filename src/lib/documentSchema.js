@@ -44,7 +44,8 @@ const documentLink = (linkTitle) => Link.configure({ openOnClick: false }).exten
 export function documentExtensions({ resolveSource = (src) => src, linkTitle = (href) => href } = {}) {
   return [
     DocumentImage.configure({ allowBase64: true, resolveSource }),
-    StarterKit.configure({ heading: false, code: false, codeBlock: false, link: false, listItem: false, blockquote: false, paragraph: false, italic: false }),
+    // Moving the cursor after a final list, table or quotation must not insert a paragraph.
+    StarterKit.configure({ trailingNode: false, heading: false, code: false, codeBlock: false, link: false, listItem: false, blockquote: false, paragraph: false, italic: false }),
     SafeCodeBlock,
     MarkdownItalic,
     AlignedParagraph,

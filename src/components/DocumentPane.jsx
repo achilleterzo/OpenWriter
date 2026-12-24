@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { EditorContent, useEditor } from '@tiptap/react'
+import { replaceDocumentMarkdown } from '../lib/editorInsert.js'
 import { documentExtensions } from '../lib/documentSchema.js'
 import DocumentToolbar from './DocumentToolbar.jsx'
 import FindBar from './FindBar.jsx'
@@ -171,8 +172,7 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
     if (!current) return
     applyingSource.current = true
     try {
-      if (text.trim()) current.chain().insertContentAt({ from: 0, to: current.state.doc.content.size }, text, { contentType: 'markdown' }).run()
-      else current.chain().clearContent(true).run()
+      replaceDocumentMarkdown(current, text)
     } finally {
       applyingSource.current = false
     }
