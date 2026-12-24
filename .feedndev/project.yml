@@ -5,7 +5,8 @@ owner: achilleterzo
 agents:
   - achilleterzo
 modules:
-  - security@1
+  - use: security@1
+    releases: false
   - performance@1
   - quality@1
   - tests@1
