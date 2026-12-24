@@ -10,9 +10,8 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 3
-    returned: merge
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKKR8ETXGB7N2CFF773NNF0
@@ -30,63 +29,41 @@ stages:
         session: 01MAM11R7RGD1F0VWA9RTAJ9GT
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
-    branch: feedndev/xk4vqbbv-implement
-    base: 17dc699d92581dfc8221d822292645acd57b2921
-    commit: 5baed14d8829b822cc4e3838ad9687da7f1f9b4a
-    findings: "the change conflicts with main: docs/SPEC.md; update it on the
-      current base"
+      - instance: achilleterzo/desktop-t0vidmr/1
+        session: 01MAM1TKE0T5FX19YPT3E6B0WK
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
     delivery:
-      in-short: "Controlla con prove automatiche la cronologia delle versioni, le note
-        e i segnalibri dei documenti. Un file di questi dati rovinato ora ferma
-        l’operazione con un messaggio, invece di essere trattato come vuoto e
-        poi sovrascritto. Da sapere prima di approvare: se la cronologia è già
-        piena di sole versioni salvate a mano, conservare una modifica fatta da
-        fuori scarta la più vecchia di quelle."
+      in-short: Controlli automatici sulla cronologia delle versioni, sulle note e sui
+        segnalibri, cioè sulle copie di sicurezza di ciò che si scrive. Se uno
+        dei loro file è rovinato anche nella forma del contenuto, ora il
+        programma si ferma con un avviso invece di considerarlo vuoto e
+        riscriverlo. Il lavoro è stato riallineato con la versione principale
+        del progetto, senza cambiare il comportamento.
       done: >-
-        Dopo la revisione, con sopra l’ultima versione del ramo principale:
+        **Riallineato con la versione principale**: c'era un solo conflitto, in
+        `docs/SPEC.md` (il documento che dice cosa deve fare il programma). La
+        voce sui test automatici ora elenca sia quelli di questo lavoro sia
+        quelli sul recupero delle sessioni, cioè delle schede e bozze riaperte
+        all'avvio.
 
 
-        - i titoli e i dati di prova in
-        `tests/project-annotations-history.test.cjs` sono ora in inglese;
+        - Test sul limite di 100 versioni, sulla cancellazione di una versione,
+        sullo spostamento di cronologia, note e segnalibri e sui file rovinati.
 
-        - la prova sul testo cambiato da fuori passa dal vero salvataggio del
-        programma (`saveMarkdown`): la copia del testo esterno resta anche dopo
-        altri 100 salvataggi;
+        - Test che il testo cambiato da un altro programma resta in cronologia
+        anche dopo molti salvataggi.
 
-        - nella specifica (`docs/SPEC.md`), il requisito su quali parti hanno
-        prove automatiche cita ora anche questo file.
-
-
-        Il resto del lavoro resta quello già consegnato: limite di 100 versioni,
-        cancellazione, spostamento di cronologia, note e segnalibri, e file
-        rovinati.
-
-
-        Le perdite del testo esterno segnalate nella consegna precedente **non
-        ci sono più**: il ramo principale ora ne conserva una copia anche con le
-        versioni automatiche spente o con la cronologia piena di versioni a
-        mano, e se la copia fallisce non sovrascrive il file.
-      verify: >-
-        Eseguire `npm test` e `npm run lint`: 491 prove passano, 2 sono saltate,
-        nessuna fallisce; la compilazione e il controllo del codice passano.
-
-
-        Ho anche rotto di proposito la conservazione del testo esterno: la nuova
-        prova fallisce. Poi ho ripristinato il codice.
-      not-done: >-
-        Restano due limiti, non modificati qui:
-
-
-        - oltre le 100 versioni non automatiche (a mano o copie di testo
-        esterno) viene scartata la più vecchia, anche se l’utente le aveva dato
-        un nome;
-
-        - l’elenco di tutte le note o di tutti i segnalibri di un progetto salta
-        senza avviso i file rovinati; il messaggio compare aprendo il singolo
-        documento.
-      note: The client merged main into the branch without conflicts. The only product
-        change left against main is that the history, notes and bookmarks
-        readers reject valid JSON that is not a list.
+        - Un file di cronologia, note o segnalibri che è leggibile ma ha la
+        forma sbagliata ora dà errore e resta intatto.
+      verify: "`npm run test:unit` (509 superati, 2 saltati), `npm run lint` e `npm
+        run build`."
+      note: The only merge conflict was REQ-022 in docs/SPEC.md; the two entries are
+        combined, in English. The conflict markers are removed, but the file is
+        not staged. Outside-change copies are stored as non-automatic versions,
+        so automatic versions are discarded before them; if a history ever holds
+        more than 100 non-automatic versions, the oldest one is still discarded,
+        as REQ-012 (at most 100 versions per document) requires.
     classified:
       commit: 5baed14d8829b822cc4e3838ad9687da7f1f9b4a
       areas:
@@ -285,6 +262,9 @@ stages:
           - La cancellazione di una versione non è provata da nessun test
           - Il test sul limite di 100 versioni passa anche se si scarta la
             versione sbagliata
+    branch: feedndev/xk4vqbbv-implement
+    base: 453b20935b6a51cf947eb2aaf9510c6fa96dd799
+    commit: 80ac0485bc9da0f3d9aae964d8f3860218d95dcf
 areas:
   - area: tests
     source: paths
