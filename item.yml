@@ -17,39 +17,37 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 1
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
         session: 01MAKJSESSE8E6DB5ZH62QC12V
         party: achilleterzo
         model: openai/gpt-5.6-luna
-    branch: feedndev/k36c6fva-implement
-    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
-    commit: 6c447598cdc3b7b9ee2413f574d220f821779577
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKM8SZ6R3V7YE295KY84D76
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
     delivery:
-      in-short: Il salvataggio conserva sempre il testo che un altro programma ha
-        cambiato, anche quando le versioni automatiche sono spente. Se la copia
-        non riesce, il file resta intatto e l'app avvisa la persona; la stessa
-        protezione vale per Salva con nome e per il lettore di testo.
-      done: Il writer Markdown riconosce la versione esterna anche dopo la risoluzione
-        di un conflitto, durante Salva con nome su un file esistente e nella
-        corsa tra controllo e scrittura; la copia obbligatoria avviene prima
-        della sostituzione e un errore lascia il file invariato con un avviso.
-        Il lettore di testo conserva allo stesso modo la versione esterna,
-        mantenendo a capo, BOM e permessi del file scritto. Sono state aggiunte
-        prove per versioni automatiche spente, copia fallita e lettore di testo.
-        Aggiornati docs/SPEC.md REQ-010 (conservare sempre una copia del file
-        cambiato da fuori), REQ-011 (non sovrascrivere se la copia fallisce e
-        avvisare la persona) e REQ-020 (questa regola vale anche con le versioni
-        automatiche spente), la guida dei documenti, i riferimenti tecnici e ADR
-        0009 (decisione sulla copia obbligatoria).
-      verify: Eseguire npm test (461 prove verdi, 2 saltate previste), npm run lint e
-        node --test tests/document-write.test.cjs tests/text-file.test.cjs.
-      note: The implementation starts from dev as requested by the recorded project
-        decision. No approved sketch was present for this item. Dependencies
-        were restored with npm ci because node_modules was incomplete;
-        package-lock.json was not changed.
+      in-short: Le modifiche fatte fuori da OpenWriter vengono conservate subito,
+        anche con le versioni automatiche disattivate, così un successivo
+        salvataggio non può cancellarle senza copia.
+      done: Il watcher conserva il testo esterno prima della fusione o del
+        mantenimento delle modifiche locali; la risoluzione di un conflitto al
+        salvataggio fa lo stesso prima di aggiornare la base. Se la copia non è
+        possibile, la base non avanza, il file non viene sostituito e compare un
+        avviso. Salva con nome su file esistente e lettore testuale usano la
+        stessa protezione; senza un progetto principale il salvataggio si ferma
+        invece di perdere il testo. Le prove coprono versioni automatiche
+        spente, copia fallita, Salva con nome e il lettore testuale; la guida e
+        la decisione tecnica erano già aggiornate nell’implementazione
+        precedente.
+      verify: npm test (463 prove superate, 2 saltate; build completata); npm run lint
+        (ESLint e TypeScript superati); git diff --check.
+      note: The preservation request is handled by the main process so renderer
+        detection and save-conflict resolution share the same history boundary.
+        Existing automatic-version failures remain non-blocking, while mandatory
+        outside-version preservation failures are blocking.
     classified:
       commit: 6c447598cdc3b7b9ee2413f574d220f821779577
       areas:
@@ -176,40 +174,9 @@ stages:
           - Il testo scritto da un altro programma si perde ancora senza copia,
             se la modifica esterna viene rilevata prima del salvataggio (OWASP
             A10)
-    returned: changes
-    findings: >-
-      Il testo scritto da un altro programma si perde ancora senza copia, se la
-      modifica esterna viene rilevata prima del salvataggio (OWASP A10) (high),
-      src/App.jsx:656: Con le **versioni automatiche spente**:
-
-
-      - Apri un documento e scrivi qualcosa senza salvare.
-
-      - Un altro programma (un agente, una sincronizzazione) cambia lo stesso
-      file.
-
-      - OpenWriter se ne accorge, unisce le due versioni e da quel momento
-      considera nota quella del disco. Nessuna copia viene fatta.
-
-      - Rifiuti le modifiche arrivate da fuori e salvi.
-
-
-      Il file viene sovrascritto e **il testo esterno non si trova più da
-      nessuna parte**. Succede anche se il conflitto emerge al salvataggio e
-      restano modifiche da rivedere.
-
-
-      Stesso esito per una bozza ripresa senza il testo di partenza: il
-      programma dice che salvando la versione esterna resterà nella cronologia,
-      ma con le versioni spente non è vero. Fix: Make the copy where the outside
-      change is detected, not on a later save: in the watcher path (src/App.jsx
-      650-662, including the kept branch), in resolveSaveConflict when it
-      returns stop (894-908), or in main when diskConflict finds a conflict
-      (electron/main.cjs 2869-2872). Store the disk text in history regardless
-      of autoVersions; if that fails, do not advance synced and warn. For tabs
-      with no base, treat any differing disk content as outside
-      (mustKeepPrevious). Add a test: versions off, detect, reject, save,
-      outside text is in history.
+    branch: feedndev/k36c6fva-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: dffaf042aca3272a3a315f8af2feae9ea9d2990a
 areas:
   - area: tests
     source: paths
