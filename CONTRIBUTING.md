@@ -76,7 +76,7 @@ The documentation in `docs/` is part of the change, not an afterthought, and it 
 
 ## Releases
 
-Releases are automated: pushing a `v*` tag (or running the `Build Desktop App` workflow manually, choosing a patch, minor or major bump) updates the version, runs linting and tests, builds the Windows NSIS installer, the Linux AppImage and the macOS DMG packages, and publishes them on GitHub. Do not bump the version in `package.json` by hand in a pull request.
+Releases are automated: pushing a `v*` tag (or running the `Build Desktop App` workflow manually, choosing a patch, minor or major bump) updates the version, runs linting and tests, builds the Windows NSIS installer, the Linux AppImage and DEB packages, and the macOS DMG, and publishes them on GitHub. Do not bump the version in `package.json` by hand in a pull request.
 
 ## Reporting bugs
 
