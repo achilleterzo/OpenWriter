@@ -10,7 +10,7 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 2
     workers:
       - instance: achilleterzo/desktop-t0vidmr/3
@@ -29,32 +29,43 @@ stages:
         session: 01MAKSYEDQ4Z23WTM8Q851X22T
         party: achilleterzo
         model: openai/default
-    branch: feedndev/9kcfytzg-implement
-    base: 6687427e08203e4638133909f1090d166466b60a
-    commit: 3b839be476216691c07e6982ab699fdb11e0b660
+      - instance: achilleterzo/desktop-t0vidmr/4
+        session: 01MAM0W0KG03NNNCE3SSCXNPXS
+        party: achilleterzo
+        model: ollama/deepseek-v4.1-flash:1214-cloud
     delivery:
-      in-short: Il programma scrive sul disco la nuova versione prima di sostituire il
-        documento e rispetta i file già presenti. Se il documento resta
-        bloccato, segnala dove recuperare la nuova copia e conserva l'originale.
-        Dopo un blackout potrebbe riapparire la versione precedente.
-      done: Risolto il conflitto con la versione principale mantenendo il controllo
-        dei tipi. Il salvataggio crea una copia con nome casuale e permessi
-        impostati alla creazione, forza la scrittura sul disco e poi la
-        rinomina. Se la sostituzione resta bloccata dopo i tentativi, l'errore
-        indica il percorso della copia recuperabile. Aggiornati docs/SPEC.md
-        (requisito sulla sicurezza del salvataggio in caso di blackout) e la
-        guida alla scrittura dei documenti. Le nove prove mirate coprono anche
-        le collisioni di nome e gli errori di scrittura, sincronizzazione e
-        sostituzione.
-      verify: Eseguire node --test tests/atomic-write.test.cjs per le nove prove sul
-        salvataggio. Eseguire npm run lint per lo stile e i tipi e npm test per
-        le prove complete e la compilazione. Su Windows sono passate 475 prove,
-        2 sono state saltate e la compilazione è riuscita. Il controllo git
-        ls-files -u non elenca conflitti.
-      note: The tests simulate failures on Windows. The file is flushed before
-        replacement, but the directory is not flushed. Each save that exhausts
-        the rename retries leaves a separate recovery copy in the destination
-        directory.
+      in-short: Il salvataggio dei documenti ora completa e verifica una copia su
+        disco prima di sostituire il file, così un'interruzione di corrente non
+        lascia il documento troncato. Se il sistema impedisce la sostituzione,
+        il file originale resta intatto e la copia nuova viene conservata per il
+        recupero. Va anche risolto il conflitto con il ramo principale,
+        mantenendo le regole che proteggono le modifiche fatte da altri
+        programmi.
+      done: La scrittura atomica crea accanto al documento un file provvisorio con
+        nome unico e casuale, lo forza su disco prima della rinomina e non
+        ripiega mai sulla scrittura diretta nel file originale. Se la rinomina
+        resta bloccata, l'originale non viene toccato e l'errore riporta il
+        percorso della copia nuova da recuperare. I test in
+        tests/atomic-write.test.cjs verificano la forzatura prima della
+        rinomina, la convivenza con un file .tmp già esistente, la collisione di
+        nome, l'assenza del ripiego diretto e la rimozione del provvisorio sugli
+        errori. Risolto inoltre il conflitto di unione in
+        docs/reference/electron/document-write.cjs.md, unendo le garanzie della
+        scrittura atomica con le regole aggiornate di conservazione delle
+        modifiche esterne provenienti da main.
+      verify: Eseguire npm run test:unit (493 test superati, 2 saltati), npm run lint
+        e npm run build. I casi specifici dell'item sono in
+        tests/atomic-write.test.cjs e tests/document-write.test.cjs.
+      not-done: Nessun punto dell'item resta da fare. Dopo un blocco definitivo della
+        rinomina il file provvisorio viene lasciato intenzionalmente accanto al
+        documento per il recupero, come previsto dalla scrittura atomica.
+      note: All conflict markers were removed from
+        docs/reference/electron/document-write.cjs.md; the reference now
+        combines this branch's atomic-write guarantees with main's updated
+        preservation rules. The full unit suite (493 passed, 2 skipped),
+        lint/typecheck, focused atomic-write and document-save tests, and the
+        production build pass. The sandbox prevented staging the resolved file
+        in Git, so the client must stage it before committing.
     classified:
       commit: 3b839be476216691c07e6982ab699fdb11e0b660
       areas:
@@ -317,10 +328,9 @@ stages:
               prefix) and add a test that writes a file whose name is about 240
               characters.
         blocking: []
-    returned: merge
-    findings: "the change conflicts with main:
-      docs/reference/electron/document-write.cjs.md; update it on the current
-      base"
+    branch: feedndev/9kcfytzg-implement
+    base: 17dc699d92581dfc8221d822292645acd57b2921
+    commit: 93f4d4c714e2bd441ae5c126cd7862ed808b3d29
 areas:
   - area: tests
     source: paths
