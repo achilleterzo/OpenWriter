@@ -40,7 +40,7 @@ function writeTemporary(file, content, mode) {
 }
 
 function flushFile(file) {
-  // Windows requires a read/write handle for fsync; no data is written here.
+  // Su Windows fsync richiede un handle di lettura e scrittura; qui non viene scritto altro.
   const descriptor = fs.openSync(file, 'r+')
   try {
     fs.fsyncSync(descriptor)
@@ -50,18 +50,18 @@ function flushFile(file) {
 }
 
 /**
- * Atomic write: the content is flushed to a unique temporary file before it
- * replaces the destination, so a crash does not leave a truncated file.
- * If replacement remains blocked, the error is reported and the flushed
- * temporary file is kept for recovery; writing in place would break the
- * atomicity guarantee.
+ * Scrittura atomica: il contenuto viene forzato su un file temporaneo univoco
+ * prima di sostituire la destinazione, così un arresto improvviso non lascia
+ * un file troncato. Se la sostituzione resta bloccata, l'errore viene segnalato
+ * e il temporaneo già forzato resta disponibile per il recupero; scrivere sul
+ * file direttamente romperebbe la garanzia di atomicità.
  * `mode` (es. 0o600 per i segreti): i permessi con cui nasce il file temporaneo, quindi anche quelli del file finale (la rinomina li conserva);
  * non si restringono dopo la scrittura, quando il contenuto sarebbe già leggibile.
  */
 function writeFileAtomic(file, content, { mode } = {}) {
   const temporary = writeTemporary(file, content, mode)
-  // The rename is not durable unless the temporary file reaches the storage
-  // device first. Keep it if flushing fails so the new content is recoverable.
+  // La rinomina non è durevole finché il temporaneo non raggiunge il dispositivo
+  // di archiviazione. Se il flush fallisce, il temporaneo resta recuperabile.
   flushFile(temporary)
   renameWithRetry(temporary, file)
 }
