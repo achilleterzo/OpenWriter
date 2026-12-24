@@ -10,17 +10,62 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 0
-    workers: []
-areas: []
+    workers:
+      - instance: achilleterzo/desktop-t0vidmr/3
+        session: 01MAKJDDW99WMRHDF67NZW00RP
+        party: achilleterzo
+        model: openai/gpt-5.6-luna
+    delivery:
+      in-short: "Il salvataggio ora resiste meglio a un blackout: completa il
+        contenuto sul disco prima di sostituire il file e non rischia di usare
+        un temporaneo già della persona. Se il file è occupato, conserva il
+        contenuto nuovo per il recupero senza toccare quello precedente."
+      done: "\electron/atomic-write.cjs crea un temporaneo univoco in modalità
+        esclusiva, forza il contenuto con \fsync prima della rinomina e non usa
+        più la scrittura diretta come ripiego; se la rinomina resta bloccata, il
+        file precedente resta intatto e il temporaneo forzato resta disponibile
+        per il recupero. \tests/atomic-write.test.cjs copre i tre casi
+        richiesti. La scheda tecnica docs/reference/electron/atomic-write.cjs.md
+        descrive il nuovo comportamento. La decisione è stata registrata con
+        \feedndev decided, cioè la scelta condivisa per i casi che una modifica
+        futura potrebbe invertire."
+      verify: >-
+        Eseguire 
+
+        ode --test tests/atomic-write.test.cjs per le tre prove mirate e 
+
+        pm run lint per il controllo sintattico; entrambi passano. git diff
+        --check passa.
+      not-done: "
+
+        pm test non è stato completato con esito verde: due test MCP con server
+        reali falliscono e il processo è stato interrotto dopo quei
+        fallimenti.\ 
+
+        pm run build non parte perché in questo ambiente \vite non è installato
+        (
+
+        ode_modules assente)."
+      note: The implementation now makes the temporary durable before replacement,
+        avoids collisions with user files, and preserves atomicity when
+        replacement is blocked. The fallback intentionally leaves the flushed
+        temporary file for recovery instead of overwriting the destination.
+        Targeted tests and lint pass; the full suite and build remain
+        environment-limited as described above.
+    branch: feedndev/9kcfytzg-implement
+    base: bae0ee3c4eb76c156d21714cf44f18ca28b9ed61
+    commit: 7602fa550af1ea85cdb23f81b6c4cd1b9748da92
+areas:
+  - area: tests
+    source: paths
 links: []
 questions: []
-createdBy: achilleterzo
-board: []
-level: task
 decisions:
   - id: 01MAKJR3HYFK9BH0ECSZ3WZVWA
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/3
     choice: Forzare il temporaneo con fsync prima della rinomina, usare un nome
       univoco creato in esclusiva e non scrivere direttamente sulla destinazione
       se la rinomina resta bloccata.
@@ -29,5 +74,6 @@ decisions:
       blocco, lasciare il temporaneo già forzato permette il recupero senza
       compromettere il file precedente.
     instead: Mantenere il ripiego con scrittura diretta e il nome temporaneo fisso.
-    stage: implement
-    by: achilleterzo/desktop-t0vidmr/3
+createdBy: achilleterzo
+board: []
+level: task
