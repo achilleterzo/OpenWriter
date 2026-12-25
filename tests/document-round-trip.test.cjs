@@ -125,6 +125,10 @@ const exact = {
   'text that looks like a title or a list stays text': ['\\# a\n\n\\- b\n\n1998\\. c\n\n\\+ d', '\\# a\n\n\\- b\n\n1998\\. c\n\n\\+ d'],
   'a title keeps its closing hash sign': ['# C \\#', '# C \\#'],
   'HTML entities stay as written': ['&copy; &#169; &#xA9;', '&copy; &#169; &#xA9;'],
+  'an ampersand stays as written': ['A & B, AT&T and ?a=1&b=2', 'A & B, AT&T and ?a=1&b=2'],
+  'underscores inside words stay as written': ['allow_url_include, a__b and perché_no_2', 'allow_url_include, a__b and perché_no_2'],
+  'underscores that would read as emphasis stay escaped': ['\\_word\\_ and \\_\\_init\\_\\_', '\\_word\\_ and \\_\\_init\\_\\_'],
+  'text that reads as an entity stays text': ['write &amp;amp; here', 'write &amp;amp; here'],
   'a standalone &nbsp; paragraph is kept': ['a\n\n&nbsp;\n\nb', 'a\n\n&nbsp;\n\nb'],
   'two standalone &nbsp; paragraphs do not collapse': ['a\n\n&nbsp;\n\n&nbsp;\n\nb', 'a\n\n&nbsp;\n\n&nbsp;\n\nb'],
   'a document made only of &nbsp; is kept': ['&nbsp;', '&nbsp;'],
@@ -423,4 +427,35 @@ test('overflowingTable counts many columns in linear time', async () => {
   const started = performance.now()
   assert.equal(overflowingTable(source), source)
   assert.ok(performance.now() - started < 500, 'overflowingTable took too long with 2000 columns')
+})
+
+// Replaces the text from the start of `first` to the end of `last` with a replacement of several lines.
+async function replaceBetween(document, first, last, replacement) {
+  const { replaceRangeWithMarkdown } = await import('../src/lib/editorInsert.js')
+  const editor = await openEditor(document)
+  const positionOf = (needle) => {
+    let found = null
+    editor.state.doc.descendants((node, pos) => { if (node.isText && node.text.includes(needle)) found = pos + node.text.indexOf(needle) })
+    return found
+  }
+  replaceRangeWithMarkdown(editor, positionOf(first), positionOf(last) + last.length, replacement)
+  const written = editor.getMarkdown()
+  editor.destroy()
+  return written
+}
+
+test('a replacement from one paragraph into the next does not split them', async () => {
+  for (const [document, first, last, replacement, expected] of [
+    ['Alpha beta gamma.\n\nDelta epsilon zeta.', 'gamma', 'Delta', 'GAMMA.\n\nDELTA', 'Alpha beta GAMMA.\n\nDELTA epsilon zeta.'],
+    ['Alpha beta.\n\nGamma delta.', 'Alpha', 'Gamma', 'One.\n\nTwo', 'One.\n\nTwo delta.'],
+    ['Alpha beta.\n\nGamma delta.', 'beta', 'delta.', 'B.\n\nD.', 'Alpha B.\n\nD.'],
+    ['Alpha **beta** gamma.\n\nDelta epsilon.', 'gamma', 'Delta', 'G.\n\n*D*', 'Alpha **beta** G.\n\n*D* epsilon.'],
+    ['# The Title\n\nAlpha beta.', 'Title', 'Alpha beta.', 'New\n\nText.', '# The New\n\nText.'],
+  ]) {
+    assert.equal(await replaceBetween(document, first, last, replacement), expected)
+  }
+})
+
+test('a replacement of whole blocks still takes the type written in it', async () => {
+  assert.equal(await replaceBetween('Alpha.\n\nBeta.', 'Alpha.', 'Beta.', '## Heading\n\nBody.'), '## Heading\n\nBody.')
 })

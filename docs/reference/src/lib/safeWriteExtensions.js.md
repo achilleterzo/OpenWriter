@@ -12,6 +12,8 @@ Corrections to tiptap's Markdown where opening and saving a document lost or cha
 - `SafeTable`: every `|` inside a cell is escaped. The document serialiser supplies the spacing between tables.
 - `RawTable`, `overflowingTable`: a table with a row that has more cells than the header stays raw text, because the editor would drop the extra cells. Rows are counted in linear time using the same unescaped-pipe rules as GFM tables.
 - `escapeBlockStarts`: text of a paragraph that at the start of a line would become a title, a list, a rule or a table is escaped. Inline HTML is left as it is.
+- `escapeText`: text outside code is written with `&` as `&amp;` only where it would read as an entity, and with `_` escaped only where it is not inside a word. `<`, `>` and the other inline Markdown characters stay protected as tiptap writes them. `DocumentMarkdown` installs it on the Markdown manager of the editor.
+- `LiteralMarkdown`: the Markdown of the chat field, which writes text exactly as typed, with no entities or escapes.
 - `LinkDefinition`: reference definitions (`[name]: address`, also `[//]: # (…)` comments) stay in the file.
 
 Two related rules live elsewhere: HTML entities stay as written ([rawMarkdownExtensions.js](rawMarkdownExtensions.js.md)), and the continuation lines of a list item are indented ([listItemExtension.js](listItemExtension.js.md)).

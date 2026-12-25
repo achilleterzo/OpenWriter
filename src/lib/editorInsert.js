@@ -1,4 +1,4 @@
-import { Fragment, Mark } from '@tiptap/pm/model'
+import { Fragment, Mark, Slice } from '@tiptap/pm/model'
 import { diffText } from './inlineDiff.js'
 
 // Keep the source string until the Markdown extension has recorded it with the replacement.
@@ -60,7 +60,30 @@ export function replaceRangeWithMarkdown(editor, from, to, markdown) {
       return
     }
   }
-  editor.chain().insertContentAt({ from, to }, markdownFragment(editor, value) ?? value, { contentType: 'markdown' }).run()
+  const fragment = markdownFragment(editor, value)
+  if (fragment && from < to && insertJoined(view, from, to, fragment)) return
+  editor.chain().insertContentAt({ from, to }, fragment ?? value, { contentType: 'markdown' }).run()
+}
+
+// Blocks put in place of a range that starts or ends inside a block: the paragraph at that edge of the new text continues the
+// block it lands in, otherwise the block is split there. Returns false when neither edge applies, or the schema cannot join them.
+function insertJoined(view, from, to, fragment) {
+  const { state } = view
+  const $from = state.doc.resolve(from)
+  const $to = state.doc.resolve(to)
+  const joins = ($pos, node, inside) => inside && $pos.parent.isTextblock && !$pos.parent.type.spec.code && node?.type.name === 'paragraph'
+  const openStart = joins($from, fragment.firstChild, $from.parentOffset > 0) ? 1 : 0
+  const openEnd = joins($to, fragment.lastChild, $to.parentOffset < $to.parent.content.size) ? 1 : 0
+  if (!openStart && !openEnd) return false
+  // An edge on a block boundary takes the whole block with it, or an empty one would be left behind.
+  const start = !openStart && $from.parent.isTextblock && $from.parentOffset === 0 ? $from.before() : from
+  const end = !openEnd && $to.parent.isTextblock && $to.parentOffset === $to.parent.content.size ? $to.after() : to
+  try {
+    view.dispatch(state.tr.replace(start, end, new Slice(fragment, openStart, openEnd)))
+    return true
+  } catch {
+    return false
+  }
 }
 
 // Il Markdown su una riga come contenuto in linea, o null se diventa un blocco.

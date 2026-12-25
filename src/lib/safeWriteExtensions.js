@@ -16,6 +16,29 @@ function markdownSource(value, options) {
   return options?.contentType === 'markdown' && typeof value === 'string' ? value.replace(/^\uFEFF/, '') : null
 }
 
+// Tiptap writes every `&` as `&amp;` and escapes every `_`, which changes names such as `allow_url_include` in the file.
+// Both are protected only where a reader would otherwise take them for something else: an `&` that starts an entity,
+// and underscores that are not inside a word (those cannot open or close emphasis).
+const ENTITY_START = /&(?=(?:#\d+|#[xX][\da-fA-F]+|[a-zA-Z][a-zA-Z\d]*);)/g
+const INLINE_SYNTAX = /((?<=[\p{L}\p{N}])_+(?=[\p{L}\p{N}]))|[\\`*_[\]~]/gu
+
+export function escapeText(text) {
+  return text
+    .replace(ENTITY_START, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(INLINE_SYNTAX, (match, insideWord) => insideWord ?? `\\${match}`)
+}
+
+// For the chat field, whose Markdown is a message and not a file: the recipient gets the text exactly as typed,
+// without the entities and backslashes that would protect it from being read back as formatting.
+export const LiteralMarkdown = Markdown.extend({
+  onBeforeCreate(event) {
+    this.parent?.(event)
+    this.editor.markdown.encodeTextForMarkdown = (text) => text
+  },
+})
+
 // The document attribute makes a change of spelling alone visible to update listeners,
 // the saved-document comparison and undo, even when the blocks are identical.
 export const DocumentMarkdown = Markdown.extend({
@@ -28,6 +51,13 @@ export const DocumentMarkdown = Markdown.extend({
     const source = markdownSource(editor.options.content, editor.options)
     if (source !== null) editor.options.content = source
     this.parent(event)
+    // The library offers no option for this. Code is written literally, as it does by default.
+    const manager = editor.markdown
+    const encode = manager.encodeTextForMarkdown.bind(manager)
+    manager.encodeTextForMarkdown = (text, node, parentNode) => {
+      const inCode = manager.codeTypes.has(parentNode?.type) || (node.marks || []).some((mark) => manager.codeTypes.has(mark.type ?? mark))
+      return inCode ? encode(text, node, parentNode) : escapeText(text)
+    }
     if (source !== null) {
       // The parent leaves a blank document as a string for the browser to parse.
       const parsed = typeof editor.options.content === 'string' ? editor.schema.topNodeType.createAndFill().toJSON() : editor.options.content

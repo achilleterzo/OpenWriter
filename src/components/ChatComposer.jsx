@@ -3,7 +3,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { Markdown } from '@tiptap/markdown'
+import { LiteralMarkdown } from '../lib/safeWriteExtensions.js'
 import StarterKit from '@tiptap/starter-kit'
 import { commandQuery, filterCommands } from '../lib/chatCommands.js'
 
@@ -18,7 +18,7 @@ const EXTENSIONS = [
     horizontalRule: false,
     link: { openOnClick: false, autolink: false, linkOnPaste: false },
   }),
-  Markdown,
+  LiteralMarkdown,
 ]
 
 // Evidenzia il comando a inizio messaggio («/compact», «/action/correggi»…) quando è uno dei comandi noti, così si riconosce prima di inviare.
@@ -146,8 +146,7 @@ const ChatComposer = forwardRef(function ChatComposer({ placeholder, onEmptyChan
   }
 
   useImperativeHandle(ref, () => ({
-    // Il serializzatore protegge con "\" i caratteri speciali del testo (snake\_case, 2\*3): al modello si manda quello che l'utente ha scritto.
-    getMarkdown: () => (editor && !editor.isEmpty ? editor.getMarkdown().trim().replace(/\\([\\`*_{}[\]()#+\-.!~|>])/g, '$1') : ''),
+    getMarkdown: () => (editor && !editor.isEmpty ? editor.getMarkdown().trim() : ''),
     setValue(markdown) {
       if (!editor) return
       editor.commands.setContent(markdown ? flattenHeadings(String(markdown)) : '', { contentType: 'markdown', emitUpdate: true })
