@@ -68,6 +68,7 @@
   "Bulleted list": "Elenco puntato",
   " · context: {names}": " · contesto: {names}",
   "Edited by the assistant": "Modifica dell'assistente",
+  "Formatting changed by the assistant": "Formattazione cambiata dall'assistente",
   "Changed outside OpenWriter": "Modificato fuori da OpenWriter",
   "\"{title}\" was changed outside OpenWriter: it was not saved, to avoid overwriting the outside changes": "\"{title}\" è stato modificato fuori da OpenWriter: non è stato salvato, per non sovrascrivere le modifiche esterne",
   "\"{title}\" was changed outside OpenWriter while saving. Changes merged, to review: {count}. Review them and save again": "\"{title}\" è stato modificato fuori da OpenWriter durante il salvataggio. Modifiche unite, da rivedere: {count}. Rivedile e salva di nuovo",

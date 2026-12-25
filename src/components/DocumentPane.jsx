@@ -129,7 +129,7 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
       Bookmarks.configure({ onSelect: (id) => onBookmarkSelect?.(id) }),
       Search,
       KeepSelection,
-      PendingChanges.configure({ labels: { caption: t('Edited by the assistant'), externalCaption: t('Changed outside OpenWriter'), accept: t('Accept'), reject: t('Reject') }, onReject: (edit) => rejectedEdits.add(rejectionKey(tabRef.current), edit) }),
+      PendingChanges.configure({ labels: { caption: t('Edited by the assistant'), formatCaption: t('Formatting changed by the assistant'), externalCaption: t('Changed outside OpenWriter'), accept: t('Accept'), reject: t('Reject') }, onReject: (edit) => rejectedEdits.add(rejectionKey(tabRef.current), edit) }),
     ],
     content: tab.content,
     contentType: tab.contentType,

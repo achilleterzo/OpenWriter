@@ -118,16 +118,41 @@ export const SafeCodeBlock = CodeBlock.extend({
   },
 })
 
-// In table cells every `|` must be protected (inside code and formulas too); otherwise it splits the cell and the rest of the text disappears.
+// Tables are written here: Tiptap's writer collapses every run of whitespace in a cell, which changes link and image targets,
+// titles, formulas, HTML attributes and non-breaking spaces.
 const markCells = (node) => {
   if (node.type === 'paragraph') return { ...node, attrs: { ...node.attrs, inCell: true } }
   return node.content ? { ...node, content: node.content.map(markCells) } : node
 }
 
+// A cell is one line: hard breaks become `<br>`, and every `|` is protected (inside code and formulas too), otherwise it splits
+// the cell and the rest of the text disappears.
+function cellMarkdown(cell, helpers) {
+  const blocks = cell.content || []
+  const text = blocks.length > 1 ? blocks.map((block) => helpers.renderChildren(block)).join('\n') : helpers.renderChildren(blocks)
+  return text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '').replace(/[ \t]*\r?\n[ \t]*/g, '<br>').replace(/\|/g, '\\|')
+}
+
+const ALIGNMENT_COLONS = { left: [':', ''], right: ['', ':'], center: [':', ':'] }
+
 export const SafeTable = Table.extend({
-  renderMarkdown(node, helpers, context) {
-    const escaped = { ...helpers, renderChildren: (...args) => helpers.renderChildren(...args).replace(/\|/g, '\\|') }
-    return this.parent(markCells(node), escaped, context).trim()
+  renderMarkdown(node, helpers) {
+    const rows = (markCells(node).content || []).map((row) => (row.content || []).map((cell) => (
+      { header: cell.type === 'tableHeader', align: cell.attrs?.align, text: cellMarkdown(cell, helpers) }
+    )))
+    const columns = Math.max(0, ...rows.map((row) => row.length))
+    if (!columns) return ''
+    const indexes = Array.from({ length: columns }, (_, index) => index)
+    const widths = indexes.map((index) => rows.reduce((width, row) => Math.max(width, row[index]?.text.length || 0), 3))
+    const line = (cells) => `| ${cells.join(' | ')} |`
+    const textLine = (row) => line(indexes.map((index) => (row[index]?.text || '').padEnd(widths[index])))
+    const delimiters = indexes.map((index) => {
+      const [start, end] = ALIGNMENT_COLONS[rows.find((row) => row[index]?.align)?.[index].align] || ['', '']
+      return `${start}${'-'.repeat(widths[index])}${end}`
+    })
+    // Markdown requires a header row: a table without one gets an empty header.
+    const hasHeader = rows[0].some((cell) => cell.header)
+    return [textLine(hasHeader ? rows[0] : []), line(delimiters), ...rows.slice(hasHeader ? 1 : 0).map(textLine)].join('\n')
   },
 })
 

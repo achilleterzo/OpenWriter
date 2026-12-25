@@ -259,6 +259,104 @@ test('assistant replacements preserve changes to Markdown punctuation', async ()
   editor.destroy()
 })
 
+// The exact text written after a visual edit elsewhere in the document: `seen` collapses whitespace inside attributes,
+// so it cannot tell whether a link still points to the same file.
+async function editTitle(markdown) {
+  const editor = await openEditor(markdown)
+  editor.view.dispatch(editor.state.tr.insertText('New ', 1))
+  const written = editor.getMarkdown()
+  editor.destroy()
+  return written
+}
+
+test('a visual edit keeps every space written inside a table cell', async () => {
+  const cell = '[a](<a  b.md> "c  d") ![e  f](<g  h.png>) <span title="i  j">k</span> $l  m$ n\u00a0\u00a0o'
+  const written = await editTitle(`Title\n\n| item |\n| --- |\n| ${cell} |`)
+  assert.ok(written.startsWith('New Title\n\n'), written)
+  assert.ok(written.includes(`| ${cell} |`), written)
+})
+
+test('a visual edit keeps column alignment, hard breaks and a missing cell', async () => {
+  const written = await editTitle('Title\n\n| a | b | c | d |\n|:--|--:|:-:|---|\n| one<br>two | 2 | 3 |')
+  assert.equal(written, [
+    'New Title', '',
+    '| a          | b   | c   | d   |',
+    '| :---------- | ---: | :---: | --- |',
+    '| one<br>two | 2   | 3   |     |',
+  ].join('\n'))
+})
+
+test('a visual edit keeps inline HTML the reader takes for a tag', async () => {
+  for (const line of [
+    'A <a href="x" title="1 > 0">link</a>.',
+    "A <span data-a='>' b=\">\">x</span> and <br/>.",
+    'A <?php a > b ?> and <!DOCTYPE html> and <![CDATA[x>y]]>.',
+    'A <a href=x\ntitle="y > z">link</a>.',
+  ]) {
+    assert.equal(await editTitle(`Title\n\n${line}`), `New Title\n\n${line}`)
+  }
+})
+
+async function openReviewed(content) {
+  const [{ Editor }, { documentExtensions }] = await load()
+  const review = await import('../src/lib/pendingChangesExtension.js')
+  const { replaceDocumentMarkdown } = await import('../src/lib/editorInsert.js')
+  const editor = new Editor({ element: null, extensions: [...documentExtensions(), review.PendingChanges], content, contentType: 'markdown' })
+  editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }))
+  // A headless editor reports itself destroyed, and the review is then not saved with the session.
+  Object.defineProperty(editor, 'isDestroyed', { value: false })
+  const rewrite = (markdown) => review.trackEdit(editor, () => replaceDocumentMarkdown(editor, markdown))
+  return { editor, review, rewrite, count: () => review.getPending(editor.state).length }
+}
+
+test('an assistant edit of the Markdown spelling alone can be rejected', async () => {
+  const { editor, review, rewrite, count } = await openReviewed('_word_')
+  assert.equal(rewrite('*word*'), true)
+  assert.equal(editor.getMarkdown(), '*word*')
+  assert.equal(count(), 1)
+  review.rejectAll(editor)
+  assert.equal(editor.getMarkdown(), '_word_')
+  assert.equal(count(), 0)
+  editor.destroy()
+})
+
+test('rejecting assistant edits of the text restores the file exactly as it was', async () => {
+  const original = '* one\n* two\n\n__bold__'
+  const { editor, review, rewrite, count } = await openReviewed(original)
+  rewrite('- one\n- two\n\n**bold**')
+  rewrite('- one\n- three\n\n**bold**')
+  assert.equal(count(), 1)
+  review.rejectAll(editor)
+  assert.equal(editor.getMarkdown(), original)
+  editor.destroy()
+})
+
+test('an accepted spelling change stays, and one undone by the assistant leaves nothing to review', async () => {
+  const { editor, review, rewrite, count } = await openReviewed('_word_')
+  rewrite('*word*')
+  rewrite('_word_')
+  assert.equal(count(), 0)
+  rewrite('*word*')
+  review.acceptAll(editor)
+  assert.equal(count(), 0)
+  assert.equal(editor.getMarkdown(), '*word*')
+  editor.destroy()
+})
+
+test('a spelling change waiting for review can still be rejected after a restart', async () => {
+  const first = await openReviewed('_word_')
+  first.rewrite('*word*')
+  const saved = JSON.parse(JSON.stringify(first.review.serializePending(first.editor)))
+  first.editor.destroy()
+
+  const second = await openReviewed('*word*')
+  assert.equal(second.review.restorePending(second.editor, saved), true)
+  assert.equal(second.count(), 1)
+  second.review.rejectAll(second.editor)
+  assert.equal(second.editor.getMarkdown(), '_word_')
+  second.editor.destroy()
+})
+
 test('setContent keeps the new Markdown source unchanged until edited', async () => {
   const editor = await openEditor('# Old\n\n- item\n')
   const next = '# New\n\n1. first\n\n| a |\n|---|\n| b   |\n'

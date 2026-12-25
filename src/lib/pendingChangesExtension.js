@@ -10,8 +10,10 @@ import { matchSequences } from './merge3.js'
  * il blocco nuovo è evidenziato, sopra compare quello vecchio (barrato) con i pulsanti Accetta / Rifiuta. Accettare la tiene,
  * rifiutare rimette il testo di prima. Si ragiona per blocchi di primo livello (paragrafi, titoli, elenchi…).
  *
- * Stato del plugin: { changes: [{ id, from, to, old }] } — `from`–`to` è l'intervallo di blocchi nel documento attuale e
+ * Stato del plugin: { changes: [{ id, from, to, old }], base } — `from`–`to` è l'intervallo di blocchi nel documento attuale e
  * `old` il contenuto (Fragment) che c'era prima della prima modifica dell'assistente su quell'intervallo.
+ * `base` = { content, source } è il documento prima di tutte le modifiche in sosta: se rifiutando si torna a quel contenuto, torna anche il suo
+ * Markdown originale (`markdownSource`). Una modifica che cambia solo il modo di scrivere il file, non i blocchi, è una voce vuota con `format: true`.
  */
 export const pendingKey = new PluginKey('owPendingChanges')
 
@@ -21,6 +23,13 @@ const newId = () => `pending-${(counter += 1)}`
 let tracking = false
 
 export const getPending = (state) => pendingKey.getState(state)?.changes || []
+
+// In una transazione di rifiuto: se torna il contenuto di prima, torna anche il suo Markdown.
+function restoreSource(state, tr) {
+  const base = pendingKey.getState(state)?.base
+  if (base && tr.doc.content.eq(base.content) && tr.doc.attrs.markdownSource !== base.source) tr.setDocAttribute('markdownSource', base.source)
+  return tr
+}
 
 // La transazione ha modificato qualcosa dentro l'intervallo di una modifica in sosta (posizioni del documento di prima)?
 function touches(transaction, change) {
@@ -102,7 +111,10 @@ function mapThroughDiff(position, spans, end) {
 export function trackEdit(editor, edit, { source } = {}) {
   if (!editor?.view || !pendingKey.get(editor.state)) { const start = editor?.state?.doc; edit(); return !start || !start.eq(editor.state.doc) }
   const before = editor.state.doc
-  const existing = getPending(editor.state)
+  // Una voce di sola scrittura non ha un intervallo: se serve ancora, si ricrea alla fine.
+  const existing = getPending(editor.state).filter((change) => !change.format)
+  const format = getPending(editor.state).find((change) => change.format)
+  const base = pendingKey.getState(editor.state).base || { content: before.content, source: before.attrs.markdownSource ?? null }
   tracking = true
   try { edit() } finally { tracking = false }
   const after = editor.state.doc
@@ -145,7 +157,11 @@ export function trackEdit(editor, edit, { source } = {}) {
     const current = after.slice(group.from, group.to).content
     if (!old.eq(current)) changes.push({ id, from: group.from, to: group.to, old, ...(origin ? { source: origin } : {}) })
   }
-  editor.view.dispatch(editor.state.tr.setMeta(pendingKey, { set: changes }).setMeta('addToHistory', false))
+  if (!changes.length && after.content.eq(base.content) && (after.attrs.markdownSource ?? null) !== base.source) {
+    const origin = format ? format.source : source
+    changes.push({ id: format?.id || newId(), from: 0, to: 0, old: Fragment.empty, format: true, ...(origin ? { source: origin } : {}) })
+  }
+  editor.view.dispatch(editor.state.tr.setMeta(pendingKey, { set: changes, base }).setMeta('addToHistory', false))
   return true
 }
 
@@ -167,11 +183,13 @@ export function serializePending(editor) {
   const starts = blockStarts(doc)
   // Indice del primo blocco che inizia a `position` o dopo (starts.length = fine del documento).
   const indexAt = (position) => { const index = starts.findIndex((start) => start >= position); return index === -1 ? starts.length : index }
+  const { base } = pendingKey.getState(editor.state)
   return {
     version: 1,
     blocks: starts.length,
     length: doc.textContent.length,
-    changes: changes.map((change) => ({ fromBlock: indexAt(change.from), toBlock: indexAt(change.to), old: change.old.toJSON(), ...(change.source ? { source: change.source } : {}), ...(change.edited ? { edited: true } : {}) })),
+    ...(base ? { baseSource: base.source } : {}),
+    changes: changes.map((change) => ({ fromBlock: indexAt(change.from), toBlock: indexAt(change.to), old: change.old.toJSON(), ...(change.source ? { source: change.source } : {}), ...(change.edited ? { edited: true } : {}), ...(change.format ? { format: true } : {}) })),
   }
 }
 
@@ -184,8 +202,18 @@ export function restorePending(editor, data) {
   if (data.blocks !== starts.length || data.length !== doc.textContent.length) return false
   try {
     const position = (block) => (block < starts.length ? starts[block] : doc.content.size)
-    const changes = data.changes.map((change) => ({ id: newId(), from: position(change.fromBlock), to: position(change.toBlock), old: Fragment.fromJSON(schema, change.old), ...(change.source ? { source: change.source } : {}), ...(change.edited ? { edited: true } : {}) }))
-    editor.view.dispatch(editor.state.tr.setMeta(pendingKey, { set: changes }).setMeta('addToHistory', false))
+    const changes = data.changes.map((change) => ({ id: newId(), from: position(change.fromBlock), to: position(change.toBlock), old: Fragment.fromJSON(schema, change.old), ...(change.source ? { source: change.source } : {}), ...(change.edited ? { edited: true } : {}), ...(change.format ? { format: true } : {}) }))
+    // Il documento di prima si ricostruisce rifiutando tutto in una transazione che non si applica.
+    let base = null
+    if (data.baseSource !== undefined) {
+      const { tr } = editor.state
+      for (const change of [...changes].sort((x, y) => y.from - x.from)) {
+        const restore = restoreOf(change)
+        if (restore) tr.replaceWith(change.from, change.to, restore)
+      }
+      base = { content: tr.doc.content, source: data.baseSource }
+    }
+    editor.view.dispatch(editor.state.tr.setMeta(pendingKey, { set: changes, base }).setMeta('addToHistory', false))
     return true
   } catch {
     return false
@@ -200,16 +228,16 @@ export function acceptAll(editor) {
 // Il testo che Rifiuta rimette al posto della modifica; null = niente da rimettere. Per una modifica arrivata dal disco (`source: 'external'`) in cui l'utente ha poi
 // scritto a mano, «old» è la versione locale di prima di quella scrittura: rimetterla cancellerebbe ciò che l'utente ha scritto (il testo di adesso è la sua ultima
 // versione locale), quindi Rifiuta chiude la revisione e lascia il testo com'è.
-const restoreOf = (change) => (change.edited && change.source === 'external' ? null : change.old)
+const restoreOf = (change) => (change.format || (change.edited && change.source === 'external') ? null : change.old)
 
 // Chi vuole sapere dei rifiuti (il documento che li ricorda per l'assistente) si registra per vista: `onReject({ before, after })`, con il testo che è tornato e quello rifiutato.
 // Le modifiche arrivate dal disco non contano: non sono dell'assistente.
 const rejectListeners = new WeakMap()
 function reportRejection(view, change) {
-  if (change.source === 'external') return
-  const listener = rejectListeners.get(view.dom)
-  if (!listener) return
+  if (change.source === 'external' || change.format) return
   try {
+    const listener = rejectListeners.get(view.dom)
+    if (!listener) return
     const before = change.old.textBetween(0, change.old.size, '\n', '\n')
     const after = view.state.doc.textBetween(change.from, change.to, '\n', '\n')
     listener({ before, after })
@@ -225,7 +253,7 @@ export function rejectAll(editor) {
     const restore = restoreOf(change)
     if (restore) tr.replaceWith(change.from, change.to, restore)
   }
-  editor.view.dispatch(tr.setMeta(pendingKey, { clear: true }))
+  editor.view.dispatch(restoreSource(editor.state, tr).setMeta(pendingKey, { clear: true }))
 }
 
 // ---- Differenze fini: si mostra solo ciò che è davvero cambiato dentro un paragrafo, non l'intero paragrafo sostituito. ----
@@ -386,7 +414,8 @@ function widget(view, change, labels, plan) {
   const bar = document.createElement('div')
   bar.className = 'ow-pending-bar'
   const caption = document.createElement('span')
-  caption.textContent = change.source === 'external' && labels.externalCaption ? labels.externalCaption : labels.caption
+  const own = change.format && labels.formatCaption ? labels.formatCaption : labels.caption
+  caption.textContent = change.source === 'external' && labels.externalCaption ? labels.externalCaption : own
   bar.append(caption)
   const button = (text, className, onClick) => {
     const element = document.createElement('button')
@@ -408,7 +437,7 @@ function widget(view, change, labels, plan) {
       const restore = restoreOf(current)
       const { tr } = view.state
       if (restore) tr.replaceWith(current.from, current.to, restore)
-      view.dispatch(tr.setMeta(pendingKey, { remove: [change.id] }))
+      view.dispatch(restoreSource(view.state, tr).setMeta(pendingKey, { remove: [change.id] }))
     }),
   )
   root.append(bar)
@@ -438,7 +467,7 @@ export const PendingChanges = Extension.create({
   name: 'pendingChanges',
 
   addOptions() {
-    return { labels: { caption: 'Edited by the assistant', externalCaption: 'Changed outside OpenWriter', accept: 'Accept', reject: 'Reject' }, onReject: null }
+    return { labels: { caption: 'Edited by the assistant', formatCaption: 'Formatting changed by the assistant', externalCaption: 'Changed outside OpenWriter', accept: 'Accept', reject: 'Reject' }, onReject: null }
   },
 
   addProseMirrorPlugins() {
@@ -452,7 +481,7 @@ export const PendingChanges = Extension.create({
           return { destroy: () => rejectListeners.delete(view.dom) }
         },
         state: {
-          init: () => ({ changes: [] }),
+          init: () => ({ changes: [], base: null }),
           apply(transaction, value, _oldState, newState) {
             const meta = transaction.getMeta(pendingKey)
             let { changes } = value
@@ -470,10 +499,13 @@ export const PendingChanges = Extension.create({
             else if (transaction.docChanged && !tracking) {
               // Dopo un "Annulla" (o una correzione a mano) un intervallo tornato uguale all'originale non è più una modifica.
               changes = changes.filter((change) => {
+                // La voce di sola scrittura resta finché non la si accetta o rifiuta: un "Annulla" può rimettere il Markdown dell'assistente.
+                if (change.format) return true
                 try { return !change.old.eq(newState.doc.slice(change.from, change.to).content) } catch { return false }
               })
             }
-            return { changes }
+            const base = meta && meta.base !== undefined ? meta.base : value.base
+            return { changes, base: changes.length ? base : null }
           },
         },
         props: {

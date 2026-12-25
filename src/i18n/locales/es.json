@@ -68,6 +68,7 @@
   "Bulleted list": "Lista con viñetas",
   " · context: {names}": " · contexto: {names}",
   "Edited by the assistant": "Cambio del asistente",
+  "Formatting changed by the assistant": "Formato cambiado por el asistente",
   "Changed outside OpenWriter": "Modificado fuera de OpenWriter",
   "\"{title}\" was changed outside OpenWriter: it was not saved, to avoid overwriting the outside changes": "\"{title}\" se modificó fuera de OpenWriter: no se guardó, para no sobrescribir los cambios externos",
   "\"{title}\" was changed outside OpenWriter while saving. Changes merged, to review: {count}. Review them and save again": "\"{title}\" se modificó fuera de OpenWriter durante el guardado. Cambios combinados, por revisar: {count}. Revísalos y guarda de nuevo",

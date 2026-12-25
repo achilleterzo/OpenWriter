@@ -68,6 +68,7 @@
   "Bulleted list": "Lista com marcadores",
   " · context: {names}": " · contexto: {names}",
   "Edited by the assistant": "Alteração do assistente",
+  "Formatting changed by the assistant": "Formatação alterada pelo assistente",
   "Changed outside OpenWriter": "Alterado fora do OpenWriter",
   "\"{title}\" was changed outside OpenWriter: it was not saved, to avoid overwriting the outside changes": "\"{title}\" foi alterado fora do OpenWriter: não foi guardado, para não substituir as alterações externas",
   "\"{title}\" was changed outside OpenWriter while saving. Changes merged, to review: {count}. Review them and save again": "\"{title}\" foi alterado fora do OpenWriter durante a gravação. Alterações combinadas, para rever: {count}. Reveja-as e guarde de novo",

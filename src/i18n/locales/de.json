@@ -68,6 +68,7 @@
   "Bulleted list": "Aufzählung",
   " · context: {names}": " · Kontext: {names}",
   "Edited by the assistant": "Änderung des Assistenten",
+  "Formatting changed by the assistant": "Formatierung vom Assistenten geändert",
   "Changed outside OpenWriter": "Außerhalb von OpenWriter geändert",
   "\"{title}\" was changed outside OpenWriter: it was not saved, to avoid overwriting the outside changes": "„{title}“ wurde außerhalb von OpenWriter geändert: nicht gespeichert, um die externen Änderungen nicht zu überschreiben",
   "\"{title}\" was changed outside OpenWriter while saving. Changes merged, to review: {count}. Review them and save again": "„{title}“ wurde beim Speichern außerhalb von OpenWriter geändert. Zusammengeführte Änderungen zur Prüfung: {count}. Prüfe sie und speichere erneut",

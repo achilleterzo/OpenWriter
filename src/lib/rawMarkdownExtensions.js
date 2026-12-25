@@ -1,5 +1,6 @@
 import { Node } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
+import { Lexer } from 'marked'
 
 /**
  * Parts of Markdown that the editor cannot represent but that must not be lost or altered on save:
@@ -152,6 +153,13 @@ export const HtmlBlock = Node.create({
   renderMarkdown: (node) => rawText(node),
 })
 
+// A tag is what the Markdown reader takes for one, so a `>` inside a quoted attribute does not end it.
+let tagRule = null
+const currentTag = (src) => {
+  if (!tagRule) tagRule = new Lexer({ gfm: true }).tokenizer.rules.inline.tag
+  return tagRule.exec(src)
+}
+
 // HTML tags inside text (`<span>`, `</span>`, `<br>`, `<!-- -->`): each is an indivisible element that shows the tag.
 export const HtmlInline = Node.create({
   name: 'htmlInline',
@@ -174,13 +182,13 @@ export const HtmlInline = Node.create({
     name: 'htmlInline',
     level: 'inline',
     // Entities (`&copy;`, `&#169;`...) also remain as written; `&lt; &gt; &amp; &quot;` are already handled by the editor.
-    start: (src) => src.search(/<(?:!--|\/?[a-zA-Z])|&(?!(?:lt|gt|amp|quot);)#?\w+;/),
+    start: (src) => src.search(/<(?:[!?]|\/?[a-zA-Z])|&(?!(?:lt|gt|amp|quot);)#?\w+;/),
     tokenize(src) {
       const entity = /^&(?!(?:lt|gt|amp|quot);)(?:#\d{1,7}|#[xX][\da-fA-F]{1,6}|[a-zA-Z][a-zA-Z\d]{1,31});/.exec(src)
       if (entity) return { type: 'htmlInline', raw: entity[0], text: entity[0] }
       const pair = new RegExp(`^${ANCHOR_SOURCE}`).exec(src)
       if (pair) return { type: 'htmlInline', raw: pair[0], text: pair[0] }
-      const match = /^(?:<!--[\s\S]*?-->|<\/?[a-zA-Z][\w-]*(?:\s[^<>]*)?\/?>)/.exec(src)
+      const match = currentTag(src)
       return match ? { type: 'htmlInline', raw: match[0], text: match[0] } : undefined
     },
   },
