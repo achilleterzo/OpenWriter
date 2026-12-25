@@ -9,9 +9,8 @@ path:
   - implement
 stages:
   implement:
-    state: todo
+    state: in-review
     rounds: 6
-    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
         session: 01MAKJH66GAND7GJDP5E0TC2TS
@@ -41,63 +40,66 @@ stages:
         session: 01MAMDQAAZYW532EAMF5TGYW9N
         party: achilleterzo
         model: openai/default
-    branch: feedndev/4mck1gvx-implement
-    base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
-    commit: 66835bed0582ee7d501f6105eb0b533c576ff9b3
-    findings: >-
-      src/lib/safeWriteExtensions.js:129 — SafeTable still collapses whitespace
-      inside link destinations. Open "Title\n\n| item |\n| --- |\n|
-      [a](<a  b.md>) |", insert X before Title and save. The destination changes
-      from a%20%20b.md to a%20b.md, pointing to another file. Preserve these
-      spaces and assert the actual destination after a visual edit because
-      seen() collapses whitespace inside attributes.
-
-      src/lib/rawMarkdownExtensions.js:183 — The inline HTML tokenizer stops at
-      a greater-than sign inside a quoted attribute. After editing a separate
-      paragraph, A <a href="x" title="1 > 0">link</a>. becomes A <a href="x"
-      title="1 > 0"&gt;link</a>. and Marked displays the opening tag as text.
-      Preserve the complete tag and cover this case through the visual save
-      path.
-
-      src/lib/aiTools.js:555 — With PendingChanges installed, rewriting "_word_"
-      as "*word*" returns true and changes getMarkdown(), but
-      getPending(editor.state) is empty and rejectAll leaves "*word*" in place.
-      The new source attribute changes document equality while the block diff
-      finds no changes. Preserve the user's ability to reject source-only
-      assistant edits and test rejection with the actual plugin installed in
-      tests/document-round-trip.test.cjs:253.
+      - instance: achilleterzo/desktop-t0vidmr/1
+        session: 01MAP3M98JP2Z2Z2HJ65QMJQE3
+        party: achilleterzo
+        model: anthropic/claude-sonnet-5-6
     delivery:
-      in-short: Aprire un documento, spostare il cursore e salvare conserva il testo
-        originale nei quattro esempi. Anche i ritocchi ai soli segni di
-        formattazione si possono salvare e annullare. Dopo una modifica visiva
-        alcuni segni possono cambiare forma, per esempio i trattini degli
-        elenchi.
-      done: Il documento conserva il testo Markdown insieme alle modifiche e lo
-        recupera con Annulla. La vista sorgente e l’assistente usano lo stesso
-        comando. Le importazioni da Word e PDF passano per la conversione in
-        Markdown. Il cursore non aggiunge più un paragrafo finale. Ho corretto
-        anche gli spazi del codice e le righe aggiunte fra tabelle. Le 60 prove
-        dedicate controllano sia il salvataggio senza modifiche sia la
-        riscrittura effettiva, con esempi di tabelle, note, formule, titoli e
-        HTML. Per ciascuno dei quattro esempi verificano anche aggiunta di
-        testo, riapertura e annullamento.
-      verify: Eseguire node --test tests/document-round-trip.test.cjs per le 60 prove
-        sui documenti, npm test per tutte le prove e la compilazione, npm run
-        lint per i controlli del codice. Su Windows sono passate 578 prove su
-        580, senza errori. Per un controllo a video aprire un esempio, fare clic
-        e salvare, poi cambiare solo un asterisco di elenco in un trattino nella
-        vista sorgente e verificare il file dopo il salvataggio.
-      not-done: Le due prove della ricerca semantica richiedono il modello facoltativo
-        indicato da OW_SEMANTIC_PACK, assente in questo ambiente. Le prove
-        dell’editor sono automatiche e senza finestra. Per Word e PDF coprono il
-        passaggio dal testo HTML importato al Markdown con un esempio simulato.
-        La conversione completa di file reali nell’app resta da verificare a
-        mano.
-      note: The document now carries its Markdown source as a non-rendered attribute.
-        This replaces the private document creation hook and makes source-only
-        changes visible to the existing save comparison and undo history. Visual
-        edits invalidate the source and use the serialiser. The build reported a
-        bundle size warning.
+      in-short: "OpenWriter è un editor di documenti: questo lavoro controlla che
+        aprire e salvare un file non ne cambi il testo, e corregge i casi in cui
+        succedeva. Quest'ultimo giro risolve tre problemi trovati in revisione:
+        collegamenti in tabella che potevano puntare a un altro file, codice
+        HTML che diventava testo visibile e una modifica dell'assistente che non
+        si poteva rifiutare. Da sapere prima di approvare: dopo un ritocco a
+        mano, il resto del file può ancora essere riscritto nello stile
+        dell'editor, con lo stesso contenuto."
+      done: >-
+        - **Tabelle**: gli spazi scritti dentro una cella restano tutti,
+        compresi quelli in indirizzi di collegamenti e immagini, titoli, formule
+        e spazi non separabili. Ho cambiato strada: le tabelle ora le scrive una
+        funzione nostra, breve, invece di quella della libreria, che comprimeva
+        ogni spazio.
+
+        - **HTML dentro il testo**: un tag viene riconosciuto con la stessa
+        regola di chi legge il file, quindi un `>` tra virgolette non lo spezza
+        più. Vale anche per `<!DOCTYPE>`, `<?...?>` e `CDATA`, che prima
+        diventavano testo visibile.
+
+        - **Modifiche dell'assistente**: anche quella che cambia solo il modo di
+        scrivere il file (per esempio `_parola_` in `*parola*`) compare da
+        rivedere e si può rifiutare, anche dopo un riavvio. Rifiutando tutte le
+        modifiche, il file torna identico a com'era.
+
+        - Ho aggiunto prove che controllano il testo esatto scritto dopo un
+        ritocco, e la scritta nuova è tradotta nelle cinque lingue.
+
+        - Come chiesto, ho ricontrollato tutto in una volta: circa 900
+        combinazioni di contenuti dentro paragrafi, tabelle, elenchi, citazioni
+        e titoli, ciascuna con un ritocco altrove.
+      verify: >-
+        `npm run test:unit` (585 superate, 2 saltate), `npm run lint` e `npm run
+        build`.
+
+
+        A mano: aprire un documento con una tabella che contiene
+        `[a](<a  b.md>)` (due spazi), scrivere nel titolo, salvare e controllare
+        che l'indirizzo sia invariato. Poi far cambiare all'assistente solo la
+        formattazione, premere «Rifiuta» e confrontare il file.
+      not-done: >-
+        - Una riga che **inizia** con `<?...?>`, `<!DOCTYPE>` o `CDATA` ed è
+        seguita da altro testo, dopo un ritocco viene divisa in due righe. Il
+        contenuto resta.
+
+        - La barra «da rivedere» non è stata provata nell'app aperta, solo con
+        le prove automatiche e senza finestra.
+
+        - Ho eseguito le prove solo su Windows.
+      note: The table writer in src/lib/safeWriteExtensions.js replaces the one from
+        @tiptap/extension-table and keeps its output layout. The pending-changes
+        state now also holds the document as it was before the assistant's
+        edits, so that a full rejection restores the original Markdown source; a
+        format-only change is an empty entry flagged format. reportRejection now
+        reads the view inside its existing try block.
     classified:
       commit: 66835bed0582ee7d501f6105eb0b533c576ff9b3
       areas:
@@ -409,6 +411,9 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
+    branch: feedndev/4mck1gvx-implement
+    base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
+    commit: 82f5b521a10c5cbccaf75546f33e3dbc6794c92c
 areas:
   - area: tests
     source: paths
@@ -511,23 +516,23 @@ decisions:
       codice invece del simbolo
     instead: mostrare il simbolo nell'editor e scrivere il simbolo nel file
   - id: 01MAP45HR732QEQCBKWPEYKWTY
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/1
     choice: Le tabelle vengono ora scritte nel file da una funzione nostra, non più
       da quella della libreria dell'editor.
     why: La libreria comprimeva ogni spazio dentro le celle e poteva cambiare
       l'indirizzo di un collegamento o di un'immagine; correggerla con rattoppi
       era già fallito più volte.
     instead: Proteggere gli spazi e lasciare scrivere la libreria
+  - id: 01MAP45HR7ZHCV65ZVY5HEQ1HS
     stage: implement
     by: achilleterzo/desktop-t0vidmr/1
-  - id: 01MAP45HR7ZHCV65ZVY5HEQ1HS
     choice: Quando l'assistente cambia solo il modo di scrivere il file, compare una
       voce da rivedere con la scritta «Formattazione cambiata dall'assistente»;
       rifiutando tutte le modifiche il file torna identico a prima.
     why: Altrimenti la modifica non si poteva rifiutare. La voce non evidenzia
       nessun paragrafo, perché sullo schermo non cambia nulla.
     instead: Scartare in silenzio le modifiche di sola formattazione dell'assistente
-    stage: implement
-    by: achilleterzo/desktop-t0vidmr/1
 createdBy: achilleterzo
 board: []
 level: task
