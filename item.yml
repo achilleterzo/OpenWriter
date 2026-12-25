@@ -104,37 +104,39 @@ stages:
         format-only change is an empty entry flagged format. reportRejection now
         reads the view inside its existing try block.
     classified:
-      commit: 66835bed0582ee7d501f6105eb0b533c576ff9b3
+      commit: 82f5b521a10c5cbccaf75546f33e3dbc6794c92c
       areas:
         - dependencies
-        - system-access
         - personal-data
         - security
         - performance
         - code
         - tests
       reasons: "dependencies: package.json and package-lock.json add
-        @tiptap/extension-code-block as a direct dependency. system-access:
-        tests/document-round-trip.test.cjs lists the fixture directory and reads
-        Markdown files from disk. personal-data: src/lib/safeWriteExtensions.js
-        retains the original Markdown in editor state and undo history and uses
-        it when saving documents. security: src/lib/documentSchema.js turns
-        document input into link attributes and image sources the page can load,
-        and src/lib/rawMarkdownExtensions.js changes HTML entity parsing.
-        performance: src/lib/markExtensions.js traverses the document during
-        serialization and src/lib/safeWriteExtensions.js scans table rows for
-        extra cells. code: src/lib/documentSchema.js shares editor extensions
-        between DocumentPane.jsx and the tests, and src/lib/editorInsert.js
-        shares whole-document replacement with aiTools.js. tests:
-        tests/document-round-trip.test.cjs adds checks for opening, saving,
-        editing and undoing changes to sample documents. Ordinary: the editor
-        keeps the source in memory to preserve text in documents users already
-        save. The change is reversible and introduces no new collection of
-        information about people, irreversible conversion, payment or external
-        release."
+        @tiptap/extension-code-block as a direct dependency. personal-data:
+        src/lib/safeWriteExtensions.js and documentSchema.js change what is
+        written into users' documents on save, and
+        src/lib/pendingChangesExtension.js now also stores the earlier Markdown
+        source (baseSource) with a pending review. security:
+        src/lib/rawMarkdownExtensions.js, safeWriteExtensions.js and
+        textAlignExtension.js change how file content, including inline HTML,
+        entities and tables, is parsed into the page and written back.
+        performance: safeWriteExtensions.js, markExtensions.js and
+        pendingChangesExtension.js add parsing, serialising and document
+        comparison that run on each load, save or edit and grow with document
+        size. code: new modules src/lib/documentSchema.js and
+        safeWriteExtensions.js, a shared replaceDocumentMarkdown in
+        editorInsert.js, and DocumentPane.jsx and aiTools.js reorganised around
+        them. tests: the change alters how documents are read, saved and
+        reviewed, and adds tests/document-round-trip.test.cjs with example
+        documents. Important is no: it charges nothing, sends and publishes
+        nothing, gathers no new data about people and deletes or converts no
+        kept data; the extra copy of the user's own text stays with their
+        pending review, and the saving behaviour can be undone by another
+        change."
       important: false
-      by: achilleterzo/desktop-t0vidmr/2
-      model: openai/default
+      by: achilleterzo/desktop-t0vidmr/1
+      model: anthropic/claude-sonnet-5-6
     checks:
       security:
         commit: dfeda480037e3da25bbfb6f61ea817322b920342
