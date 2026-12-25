@@ -510,6 +510,24 @@ decisions:
     why: Prima al salvataggio diventavano testo letterale, e chi leggeva vedeva il
       codice invece del simbolo
     instead: mostrare il simbolo nell'editor e scrivere il simbolo nel file
+  - id: 01MAP45HR732QEQCBKWPEYKWTY
+    choice: Le tabelle vengono ora scritte nel file da una funzione nostra, non più
+      da quella della libreria dell'editor.
+    why: La libreria comprimeva ogni spazio dentro le celle e poteva cambiare
+      l'indirizzo di un collegamento o di un'immagine; correggerla con rattoppi
+      era già fallito più volte.
+    instead: Proteggere gli spazi e lasciare scrivere la libreria
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/1
+  - id: 01MAP45HR7ZHCV65ZVY5HEQ1HS
+    choice: Quando l'assistente cambia solo il modo di scrivere il file, compare una
+      voce da rivedere con la scritta «Formattazione cambiata dall'assistente»;
+      rifiutando tutte le modifiche il file torna identico a prima.
+    why: Altrimenti la modifica non si poteva rifiutare. La voce non evidenzia
+      nessun paragrafo, perché sullo schermo non cambia nulla.
+    instead: Scartare in silenzio le modifiche di sola formattazione dell'assistente
+    stage: implement
+    by: achilleterzo/desktop-t0vidmr/1
 createdBy: achilleterzo
 board: []
 level: task
