@@ -68,6 +68,7 @@
   "Bulleted list": "Liste à puces",
   " · context: {names}": " · contexte : {names}",
   "Edited by the assistant": "Modification de l'assistant",
+  "Formatting changed by the assistant": "Mise en forme modifiée par l'assistant",
   "Changed outside OpenWriter": "Modifié en dehors d'OpenWriter",
   "\"{title}\" was changed outside OpenWriter: it was not saved, to avoid overwriting the outside changes": "« {title} » a été modifié en dehors d'OpenWriter : non enregistré, pour ne pas écraser les modifications externes",
   "\"{title}\" was changed outside OpenWriter while saving. Changes merged, to review: {count}. Review them and save again": "« {title} » a été modifié en dehors d'OpenWriter pendant l'enregistrement. Modifications fusionnées, à relire : {count}. Relisez-les puis enregistrez à nouveau",

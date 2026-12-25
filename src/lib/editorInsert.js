@@ -1,6 +1,12 @@
 import { Fragment, Mark } from '@tiptap/pm/model'
 import { diffText } from './inlineDiff.js'
 
+// Keep the source string until the Markdown extension has recorded it with the replacement.
+export function replaceDocumentMarkdown(editor, source) {
+  const range = { from: 0, to: editor.state.doc.content.size }
+  return editor.chain().insertContentAt(range, source, { contentType: 'markdown' }).run()
+}
+
 // Il Markdown ammette combinazioni che lo schema dell'editor non ammette: il codice in linea esclude grassetto, corsivo e barrato (vedi DocumentPane),
 // ma "**un `comando` in grassetto**" li dà tutti sullo stesso testo e ProseMirror rifiuta l'insieme ("Invalid collection of marks for node text").
 // Si ricostruisce ogni insieme di marchi un marchio alla volta: addToSet applica le esclusioni dello schema (il codice resta, gli altri cadono).

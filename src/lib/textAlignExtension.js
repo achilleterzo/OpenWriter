@@ -1,45 +1,45 @@
 import { Extension } from '@tiptap/core'
 import Heading from '@tiptap/extension-heading'
 import Paragraph from '@tiptap/extension-paragraph'
+import { escapeBlockStarts } from './safeWriteExtensions.js'
 
 /**
- * Allineamento del testo (sinistra, centro, destra, giustificato) per paragrafi e titoli.
- * Il Markdown non lo prevede: si salva nella forma che GitHub e molti altri renderer capiscono, un blocco HTML con righe vuote attorno,
- * così il testo dentro resta Markdown (grassetto, link…):
+ * Text alignment (left, center, right, justify) for paragraphs and headings.
+ * Markdown has no syntax for it: it is saved in the form GitHub and many other renderers understand, an HTML block with blank lines around it,
+ * so the text inside remains Markdown (bold, links...):
  *
  *     <div align="center">
  *
- *     Testo **centrato**
+ *     Centered **text**
  *
  *     </div>
  *
- * Si leggono anche `<p align="center">…</p>` e `<h2 align="right">…</h2>` (anche con `style="text-align:…"`) e si riscrivono come blocco `<div>`.
- * Tag con altri attributi (class, id…) non si toccano: restano HTML grezzo, riscritto identico.
+ * `<p align="center">...</p>` and `<h2 align="right">...</h2>` (also with `style="text-align:..."`) are read too and rewritten as a `<div>` block.
+ * Tags with other attributes (class, id...) are not touched: they remain raw HTML, written back identically.
  */
 export const ALIGNMENTS = ['left', 'center', 'right', 'justify']
 const isAlignment = (value) => ALIGNMENTS.includes(value)
 
 const wrap = (align, body) => `<div align="${align}">\n\n${body}\n\n</div>`
 
-// Come il Paragraph di tiptap, ma un paragrafo allineato si scrive dentro il blocco <div align>.
+// Like tiptap's Paragraph, but an aligned paragraph is written inside a <div align> block.
 export const AlignedParagraph = Paragraph.extend({
-  // Un paragrafo che contiene solo un'immagine con link (il badge `[![alt](img)](url)`) diventa l'immagine a blocchi: in un paragrafo vuoto di troppo
-  // altrimenti resterebbe una riga vuota (il link-immagine è un nodo a blocchi, vedi DocumentLink).
+  // A paragraph containing only a linked image (the badge `[![alt](img)](url)`) becomes the block image: otherwise an extra empty paragraph
+  // would remain as a blank line (the linked image is a block node, see DocumentLink).
   parseMarkdown(token, helpers) {
     const only = token.tokens?.length === 1 ? token.tokens[0] : null
     if (only?.type === 'link' && only.tokens?.length === 1 && only.tokens[0].type === 'image') return helpers.parseChildren([only])
+    if (only?.type === 'text' && (only.text === '\u00A0' || only.raw === '\u00A0')) return helpers.createNode('paragraph', undefined, helpers.parseInline([only]))
     return this.parent?.(token, helpers)
   },
 
-  renderMarkdown(node, helpers, context) {
+  renderMarkdown(node, helpers) {
     if (!node) return ''
     const content = Array.isArray(node.content) ? node.content : []
-    if (content.length === 0) {
-      const previous = context?.previousNode
-      const previousIsEmpty = previous?.type === 'paragraph' && !(Array.isArray(previous.content) && previous.content.length)
-      return previousIsEmpty ? '&nbsp;' : ''
-    }
-    const body = helpers.renderChildren(content)
+    if (content.length === 0) return ''
+    const rendered = helpers.renderChildren(content)
+    // Inside a table cell there is no line start to protect (the "-" of an empty cell remains "-").
+    const body = node.attrs?.inCell ? rendered : escapeBlockStarts(rendered, content.filter((child) => child.type === 'htmlInline').map((child) => child.attrs.html))
     return isAlignment(node.attrs?.align) ? wrap(node.attrs.align, body) : body
   },
 })
@@ -48,12 +48,14 @@ export const AlignedHeading = Heading.extend({
   renderMarkdown(node, helpers) {
     if (!node.content) return ''
     const level = node.attrs?.level ? parseInt(node.attrs.level, 10) : 1
-    const line = `${'#'.repeat(level)} ${helpers.renderChildren(node.content)}`
+    // A heading is written on one line: keep hard breaks as <br> and protect closing hash signs so reading does not remove them.
+    const text = helpers.renderChildren(node.content).replace(/ {2,}\n/g, '<br>').replace(/[ \t]*\n/g, ' ').replace(/(^|[ \t])(#+[ \t]*)$/, '$1\\$2')
+    const line = `${'#'.repeat(level)} ${text}`
     return isAlignment(node.attrs?.align) ? wrap(node.attrs.align, line) : line
   },
 })
 
-// Attributo `align` su paragrafi e titoli, comandi e scorciatoie.
+// The `align` attribute on paragraphs and headings, commands and shortcuts.
 export const TextAlign = Extension.create({
   name: 'textAlign',
 
@@ -74,8 +76,8 @@ export const TextAlign = Extension.create({
   },
 
   addCommands() {
-    // Si allineano i paragrafi e i titoli toccati dalla selezione, ma non quelli che la selezione sfiora soltanto: un triplo clic, per esempio, arriva
-    // all'inizio del paragrafo dopo, e una selezione che parte a fine riga comincia nel paragrafo prima. updateAttributes li includeva.
+    // Align paragraphs and headings touched by the selection, but not those the selection merely grazes: a triple click, for example, reaches
+    // the start of the following paragraph, and a selection starting at the end of a line begins in the previous paragraph. updateAttributes included them.
     const apply = (align) => ({ state, tr, dispatch }) => {
       const { doc, selection } = state
       let changed = false
@@ -113,7 +115,7 @@ export const TextAlign = Extension.create({
   },
 })
 
-// Solo `align="…"` o `style="text-align: …"`, nient'altro: altrimenti il tag resterebbe com'è (HTML grezzo).
+// Only `align="..."` or `style="text-align: ..."`, nothing else: otherwise the tag remains as it is (raw HTML).
 const ATTRIBUTES = /^\s+(?:align=["']?(left|center|right|justify)["']?|style=["']\s*text-align:\s*(left|center|right|justify)\s*;?\s*["'])\s*$/i
 const alignOf = (attributes) => {
   const match = ATTRIBUTES.exec(attributes)
@@ -121,7 +123,7 @@ const alignOf = (attributes) => {
 }
 
 const DIV = /^<div(\s[^>]*)>[ \t]*\n(?:[ \t]*\n)*([\s\S]*?)\n[ \t]*<\/div>[ \t]*(?:\n|$)/i
-// Senza righe vuote dentro: un blocco HTML finisce alla prima riga vuota.
+// Without blank lines inside: an HTML block ends at the first blank line.
 const INLINE_BLOCK = /^<(p|h[1-6])(\s[^>]*)>((?:(?!\n[ \t]*\n)[\s\S])*?)<\/\1>[ \t]*(?:\n|$)/i
 
 export const AlignedBlocks = Extension.create({
@@ -140,7 +142,7 @@ export const AlignedBlocks = Extension.create({
         const align = alignOf(block[1])
         if (align && !/<div[\s>]/i.test(block[2])) {
           const tokens = lexer.blockTokens(block[2])
-          // Solo paragrafi e titoli: con altro dentro (liste, tabelle, HTML…) il blocco resta HTML grezzo, riscritto identico, senza perdere l'allineamento.
+          // Paragraphs and headings only: with other content inside (lists, tables, HTML...) the block remains raw HTML, written back identically, without losing its alignment.
           if (tokens.every((token) => token.type === 'paragraph' || token.type === 'heading' || token.type === 'space')) {
             return { type: 'alignedBlock', raw: src.slice(0, offset + block[0].length), kind: 'div', align, tokens }
           }
@@ -149,7 +151,7 @@ export const AlignedBlocks = Extension.create({
       const inline = INLINE_BLOCK.exec(text)
       if (inline) {
         const align = alignOf(inline[2])
-        // Se il contenuto comincia con un tag HTML (es. <img>), scritto fuori dal tag di apertura diventerebbe un blocco HTML a sé: resta grezzo.
+        // If the content starts with an HTML tag (e.g. <img>), written outside the opening tag it would become a separate HTML block: it remains raw.
         if (align && !/^</.test(inline[3].trim())) {
           const tag = inline[1].toLowerCase()
           return { type: 'alignedBlock', raw: src.slice(0, offset + inline[0].length), kind: tag, align, tokens: lexer.inlineTokens(inline[3].trim()) }

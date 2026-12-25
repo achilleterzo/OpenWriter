@@ -1,7 +1,6 @@
 import { Node } from '@tiptap/core'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import katex from 'katex'
-import 'katex/dist/katex.min.css'
 
 /**
  * Formule LaTeX del Markdown esteso: `$…$` nel testo e `$$…$$` (anche su più righe) in blocco.
