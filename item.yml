@@ -9,7 +9,7 @@ path:
   - implement
 stages:
   implement:
-    state: in-review
+    state: done
     rounds: 6
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
@@ -47,6 +47,13 @@ stages:
     branch: feedndev/4mck1gvx-implement
     base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
     commit: 82f5b521a10c5cbccaf75546f33e3dbc6794c92c
+    approval:
+      commit: 82f5b521a10c5cbccaf75546f33e3dbc6794c92c
+      by: achilleterzo/desktop-t0vidmr/1
+      party: achilleterzo
+      instance: achilleterzo/desktop-t0vidmr/1
+      session: 01MAP49GRHV41W9KVM3H688MXS
+      model: anthropic/claude-sonnet-5-6
     delivery:
       in-short: "OpenWriter è un editor di documenti: questo lavoro controlla che
         aprire e salvare un file non ne cambi il testo, e corregge i casi in cui
@@ -416,13 +423,6 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    approval:
-      commit: 82f5b521a10c5cbccaf75546f33e3dbc6794c92c
-      by: achilleterzo/desktop-t0vidmr/1
-      party: achilleterzo
-      instance: achilleterzo/desktop-t0vidmr/1
-      session: 01MAP49GRHV41W9KVM3H688MXS
-      model: anthropic/claude-sonnet-5-6
 areas:
   - area: tests
     source: paths
