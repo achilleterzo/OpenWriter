@@ -44,6 +44,9 @@ stages:
         session: 01MAP3M98JP2Z2Z2HJ65QMJQE3
         party: achilleterzo
         model: anthropic/claude-sonnet-5-6
+    branch: feedndev/4mck1gvx-implement
+    base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
+    commit: 82f5b521a10c5cbccaf75546f33e3dbc6794c92c
     delivery:
       in-short: "OpenWriter è un editor di documenti: questo lavoro controlla che
         aprire e salvare un file non ne cambi il testo, e corregge i casi in cui
@@ -411,9 +414,6 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    branch: feedndev/4mck1gvx-implement
-    base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
-    commit: 82f5b521a10c5cbccaf75546f33e3dbc6794c92c
 areas:
   - area: tests
     source: paths
