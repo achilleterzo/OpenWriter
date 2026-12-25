@@ -11,6 +11,7 @@ stages:
   implement:
     state: todo
     rounds: 6
+    returned: changes
     workers:
       - instance: achilleterzo/desktop-t0vidmr/1
         session: 01MAKJH66GAND7GJDP5E0TC2TS
@@ -43,6 +44,28 @@ stages:
     branch: feedndev/4mck1gvx-implement
     base: 5d3709cbd0597bd44a94b2fb9fc5975d484e801c
     commit: 66835bed0582ee7d501f6105eb0b533c576ff9b3
+    findings: >-
+      src/lib/safeWriteExtensions.js:129 — SafeTable still collapses whitespace
+      inside link destinations. Open "Title\n\n| item |\n| --- |\n|
+      [a](<a  b.md>) |", insert X before Title and save. The destination changes
+      from a%20%20b.md to a%20b.md, pointing to another file. Preserve these
+      spaces and assert the actual destination after a visual edit because
+      seen() collapses whitespace inside attributes.
+
+      src/lib/rawMarkdownExtensions.js:183 — The inline HTML tokenizer stops at
+      a greater-than sign inside a quoted attribute. After editing a separate
+      paragraph, A <a href="x" title="1 > 0">link</a>. becomes A <a href="x"
+      title="1 > 0"&gt;link</a>. and Marked displays the opening tag as text.
+      Preserve the complete tag and cover this case through the visual save
+      path.
+
+      src/lib/aiTools.js:555 — With PendingChanges installed, rewriting "_word_"
+      as "*word*" returns true and changes getMarkdown(), but
+      getPending(editor.state) is empty and rejectAll leaves "*word*" in place.
+      The new source attribute changes document equality while the block diff
+      finds no changes. Preserve the user's ability to reject source-only
+      assistant edits and test rejection with the actual plugin installed in
+      tests/document-round-trip.test.cjs:253.
     delivery:
       in-short: Aprire un documento, spostare il cursore e salvare conserva il testo
         originale nei quattro esempi. Anche i ritocchi ai soli segni di
@@ -386,29 +409,6 @@ stages:
             frase
           - Diverse correzioni che evitano di cambiare il testo possono rompersi
             senza che nessun test fallisca
-    returned: changes
-    findings: >-
-      src/lib/safeWriteExtensions.js:129 — SafeTable still collapses whitespace
-      inside link destinations. Open "Title\n\n| item |\n| --- |\n|
-      [a](<a  b.md>) |", insert X before Title and save. The destination changes
-      from a%20%20b.md to a%20b.md, pointing to another file. Preserve these
-      spaces and assert the actual destination after a visual edit because
-      seen() collapses whitespace inside attributes.
-
-      src/lib/rawMarkdownExtensions.js:183 — The inline HTML tokenizer stops at
-      a greater-than sign inside a quoted attribute. After editing a separate
-      paragraph, A <a href="x" title="1 > 0">link</a>. becomes A <a href="x"
-      title="1 > 0"&gt;link</a>. and Marked displays the opening tag as text.
-      Preserve the complete tag and cover this case through the visual save
-      path.
-
-      src/lib/aiTools.js:555 — With PendingChanges installed, rewriting "_word_"
-      as "*word*" returns true and changes getMarkdown(), but
-      getPending(editor.state) is empty and rejectAll leaves "*word*" in place.
-      The new source attribute changes document equality while the block diff
-      finds no changes. Preserve the user's ability to reject source-only
-      assistant edits and test rejection with the actual plugin installed in
-      tests/document-round-trip.test.cjs:253.
 areas:
   - area: tests
     source: paths
@@ -489,6 +489,9 @@ questions:
       sparire lasciando visibili i segni del collegamento. L’assistente può
       anche cambiare la formattazione nel file senza dare la possibilità di
       rifiutare la modifica.
+    answer: "Continua: correggi ciò che manca e, prima di riconsegnare, ricontrolla
+      tutto il lavoro in una volta sola"
+    answeredBy: achilleterzo
 decisions:
   - id: 01MAKK3HBV0WE26N325286K84W
     stage: implement
