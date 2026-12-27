@@ -270,16 +270,17 @@ test('MCP: il progetto che un agente apre da sé gli resta visibile fuori dallo 
   } finally { bridge.stop(); server.stop(); stranger.stop(); fs.rmSync(env.root, { recursive: true, force: true }) }
 })
 
-test('le istruzioni del server restano entro 2000 caratteri, che alcuni client non superano', async () => {
-  const fixture = setup()
+test('le istruzioni del server restano brevi: alcuni client le ripetono in ogni strumento', async () => {
+  const env = setup()
   try {
     for (const readOnly of [true, false]) {
-      const server = startServer(fixture, { readOnly })
-      const answer = await server.initialize()
-      server.stop()
-      assert.ok(answer.instructions.length <= 2000, `${answer.instructions.length} caratteri`)
+      const server = startServer(env, { readOnly })
+      try {
+        const { instructions } = (await server.ready).result
+        assert.ok(instructions.length <= 500, `${instructions.length} caratteri`)
+      } finally { server.stop() }
     }
   } finally {
-    fs.rmSync(fixture.root, { recursive: true, force: true })
+    fs.rmSync(env.root, { recursive: true, force: true })
   }
 })
