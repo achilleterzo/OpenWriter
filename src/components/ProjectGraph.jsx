@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createGraphSim } from '../lib/graphLayout.js'
 import { createProjection } from '../lib/graphProjection.js'
+import { createEdgeReveal } from '../lib/edgeReveal.js'
 import { clearLayout, loadLayout, saveLayout } from '../lib/graphLayoutStore.js'
 import { Orbit } from 'lucide-react'
 import { createGraphRenderer, cssColor, webglAvailable } from '../lib/graphRenderer.js'
@@ -88,6 +89,7 @@ export default function ProjectGraph({ graph, matches = null, activePath = null,
     const TURN = Math.PI * 2
     const size = { width: wrap.clientWidth || 800, height: wrap.clientHeight || 600, top: 84 }
     const mood = new Map() // id → { lit, dim }
+    const reveal = createEdgeReveal() // le sinapsi nuove crescono una dopo l'altra
     // I dati del grafo cambiano mentre l'indice lavora (collegamenti nuovi, pesi diversi): renderer, simulazione e telecamera restano, e `applyGraph` aggiorna solo questi.
     let list = []
     let index = new Map()
@@ -148,6 +150,7 @@ export default function ProjectGraph({ graph, matches = null, activePath = null,
         layoutKey = workspace
         sim.setGraph([], [], size)
         for (const key of mood.keys()) mood.delete(key)
+        reveal.reset()
         remembered = Object.keys(loadLayout(undefined, layoutKey)).length > 0
       }
       list = nodesNow
@@ -413,6 +416,7 @@ export default function ProjectGraph({ graph, matches = null, activePath = null,
         const lit = Math.max(mood.get(edge.a.id)?.lit || 0, mood.get(edge.b.id)?.lit || 0)
         const touched = hovered && (edge.a.id === hovered || edge.b.id === hovered)
         return {
+          key: `${edge.a.id}|${edge.b.id}`,
           ax: pa.x, ay: pa.y, bx: pb.x, by: pb.y, az: pa.z, bz: pb.z, weight: edge.weight,
           curve: ((seed % 1000) / 1000 - 0.5) * 0.34, phase: (seed >>> 10) % 1000 / 1000,
           lit: touched ? 1 : Math.min(lit, searching ? 1 : 0.5),
@@ -426,10 +430,13 @@ export default function ProjectGraph({ graph, matches = null, activePath = null,
         const from = at(node.parent.x, node.parent.y, node.parent.z)
         const to = at(node.x, node.y, node.z)
         edges.push({
+          key: `${node.parent.id}>${node.id}`,
           ax: from.x, ay: from.y, bx: to.x, by: to.y, az: from.z, bz: to.z, weight: -1, curve: 0, phase: (hashOf(node.id) % 1000) / 1000,
           lit: Math.min(1, lit + 0.15), reachA: mood.get(node.parent.id)?.reach ?? 1, reachB: mood.get(node.id)?.reach ?? 1,
         })
       }
+      // Con «riduci movimento» le sinapsi ci sono subito.
+      if (!reduced) reveal.progress(edges.map((edge) => edge.key), now).forEach((grow, position) => { edges[position].grow = grow })
       renderer.draw({ time: now / 1000, still: reduced, pan: [camera.x, camera.y], zoom: camera.zoom, colors, nodes, edges, dim: hovered ? 0.65 : 0 })
 
       for (const node of sim.nodes) {

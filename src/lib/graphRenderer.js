@@ -149,6 +149,7 @@ layout(location = 0) in vec4 ends;    // a (x, y), b (x, y)
 layout(location = 1) in vec4 style;   // peso, curva, fase, evidenziata
 layout(location = 2) in vec2 reach;   // quanto si vede la sinapsi all'estremo a e all'estremo b (1 sempre; in una ricerca 0 per chi è escluso)
 layout(location = 3) in vec2 range;   // il tratto della curva che questo pezzo disegna: da t0 a t1 (0-1)
+layout(location = 4) in float grow;   // quanto la sinapsi è cresciuta dall'estremo a verso b (1 = intera)
 uniform vec2 resolution;
 uniform vec2 pan;
 uniform float zoom;
@@ -157,6 +158,7 @@ out float across;
 out vec4 styleOut;
 out vec2 reachOut;
 out float lengthOut;
+out float growOut;
 void main() {
   int id = gl_VertexID;
   float t = mix(range.x, range.y, float(id / 2) / float(${PIECE_SEGMENTS}));
@@ -182,6 +184,7 @@ void main() {
   styleOut = style;
   reachOut = reach;
   lengthOut = len;
+  growOut = grow;
 }`
 
 const EDGE_FRAGMENT = `#version 300 es
@@ -191,6 +194,7 @@ in float across;
 in vec4 styleOut;
 in vec2 reachOut;
 in float lengthOut;
+in float growOut;
 uniform vec3 accent;
 uniform float time;
 uniform float dim;
@@ -198,11 +202,16 @@ out vec4 color;
 void main() {
   float lit = styleOut.w;
   float core = 1.0 - smoothstep(0.35, 1.0, abs(across));
+  // Comparsa (edgeReveal.js): si vede fino alla punta, che avanza da un estremo all'altro accesa e si spegne all'arrivo.
+  float tip = growOut * 1.08;
+  float shown = 1.0 - smoothstep(tip - 0.08, tip, along);
+  float spark = exp(-pow((along - growOut) * 14.0, 2.0)) * smoothstep(0.0, 0.08, growOut) * (1.0 - smoothstep(0.8, 1.0, growOut)) * core;
   if (styleOut.x < 0.0) {
     // Il filo del satellite: tratti e vuoti regolari (non pulsa come una sinapsi), sempre dello stesso colore accento.
     float dash = smoothstep(0.30, 0.42, abs(fract(along * lengthOut / 8.0) - 0.5) * 2.0);
     float seen = mix(reachOut.x, reachOut.y, smoothstep(0.25, 0.75, along));
     float a = core * dash * (0.62 + 0.38 * lit) * (1.0 - dim * (1.0 - lit)) * seen * seen;
+    a = min(1.0, a * shown + spark * 0.6 * seen);
     color = vec4(accent * a, a);
     return;
   }
@@ -217,6 +226,7 @@ void main() {
   // Durante una ricerca la sinapsi si interrompe verso un progetto escluso: svanisce dal lato di chi ha risultati, e sparisce se lo sono entrambi.
   float visible = mix(reachOut.x, reachOut.y, smoothstep(0.25, 0.75, along));
   float alpha = core * (base + pulse * (0.45 + 0.4 * weight)) * (1.0 - dim * (1.0 - lit)) * mix(0.0, 1.0, visible * visible);
+  alpha = min(1.0, alpha * shown + spark * 0.9 * visible * visible);
   color = vec4(accent * alpha, alpha);
 }`
 
@@ -342,7 +352,7 @@ export function createGraphRenderer(canvas) {
   gl.bindVertexArray(edgeVao)
   gl.bindBuffer(gl.ARRAY_BUFFER, edgeBuffer)
   // I puntatori degli attributi si impostano a ogni tratto di `draw` (partono dal primo elemento del tratto).
-  for (const location of [0, 1, 2, 3]) {
+  for (const location of [0, 1, 2, 3, 4]) {
     gl.enableVertexAttribArray(location)
     gl.vertexAttribDivisor(location, 1)
   }
@@ -399,7 +409,7 @@ export function createGraphRenderer(canvas) {
 
   /**
    * frame: { time, still, pan: [x, y], zoom, colors: { accent, border },
-   *          nodes: [{ x, y, r, cell, lit, dim, free, weight, tone }], edges: [{ ax, ay, bx, by, weight, curve, phase, lit, reachA, reachB }], dim }
+   *          nodes: [{ x, y, r, cell, lit, dim, free, weight, tone }], edges: [{ ax, ay, bx, by, weight, curve, phase, lit, reachA, reachB, grow }], dim }
    */
   function draw(frame) {
     if (disposed) return
@@ -422,7 +432,7 @@ export function createGraphRenderer(canvas) {
     // Profondità: le sinapsi e le bolle si disegnano insieme, dalle più lontane alle più vicine (algoritmo del pittore). Una sinapsi è a pezzi, ognuno alla sua
     // profondità, così passa sopra una bolla che ha dietro e sotto una che ha davanti. Una bolla conta dalla sua superficie più vicina (z − r): i pezzi che
     // la raggiungono dal suo stesso centro restano dietro di lei.
-    const EDGE_FLOATS = 12
+    const EDGE_FLOATS = 13
     const NODE_FLOATS = 12
     const items = []
     frame.edges.forEach((edge, index) => {
@@ -447,6 +457,7 @@ export function createGraphRenderer(canvas) {
         edgeData[o + 4] = edge.weight; edgeData[o + 5] = edge.curve; edgeData[o + 6] = edge.phase; edgeData[o + 7] = edge.lit
         edgeData[o + 8] = edge.reachA; edgeData[o + 9] = edge.reachB
         edgeData[o + 10] = item.piece / PIECES; edgeData[o + 11] = (item.piece + 1) / PIECES
+        edgeData[o + 12] = edge.grow ?? 1
         const last = runs[runs.length - 1]
         if (last && last.kind === 1) last.count += 1; else runs.push({ kind: 1, start: edgeCount, count: 1 })
         edgeCount += 1
@@ -500,6 +511,7 @@ export function createGraphRenderer(canvas) {
         gl.vertexAttribPointer(1, 4, gl.FLOAT, false, stride, base + 16)
         gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, base + 32)
         gl.vertexAttribPointer(3, 2, gl.FLOAT, false, stride, base + 40)
+        gl.vertexAttribPointer(4, 1, gl.FLOAT, false, stride, base + 48)
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (PIECE_SEGMENTS + 1) * 2, run.count)
       } else {
         const stride = NODE_FLOATS * 4
