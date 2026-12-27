@@ -1,6 +1,7 @@
 import { anchorContext, buildTextIndex, findAll, foldText, locateQuote, toRange } from './anchoring.js'
 import { t } from '../i18n/index.js'
 import { replaceDocumentMarkdown, replaceRangeWithMarkdown } from './editorInsert.js'
+import { documentRevision } from './documentRevision.js'
 import { trackEdit } from './pendingChangesExtension.js'
 import { conflictWith } from './rejectedEdits.js'
 import { rejectedEdits, rejectionKey } from './rejectedStore.js'
@@ -1133,6 +1134,10 @@ export function createToolRunner(context) {
       }
       refuseRejected(tab, editor, args, { replacement: value })
       await context.beforeEdit(tab, editor)
+      // La passano gli agenti esterni (obbligatoria, vedi mcpRequests.js). Il controllo sta dopo l'ultima attesa: da qui alla scrittura l'utente non può intervenire.
+      if (args.base_revision && args.base_revision !== documentRevision(editor.getMarkdown())) {
+        throw new Error('Refused: the document changed after you read it, so rewriting it would discard those changes. Read it again with read_open_document, carry them into your text and pass the new "revision".')
+      }
       context.onDocumentEdited?.(tab)
       if (!rewriteMarkdown(editor, value)) return NO_CHANGE_MESSAGE
       return `Rewrote the whole document "${tab.title}". The user can undo it with Ctrl+Z; the edit stays marked for the user to accept or reject, and nothing is written to the file until the user saves.`

@@ -4,6 +4,7 @@ import { getPending } from './pendingChangesExtension.js'
 import { isInsidePath, samePath } from './pathCompare.js'
 import { t } from '../i18n/index.js'
 import { webIsolationNow } from './webIsolation.js'
+import { documentRevision } from './documentRevision.js'
 import { agentTabAllowed, allowAgentTab, hostOf } from './agentTabAccess.js'
 
 /**
@@ -135,7 +136,7 @@ export async function handleMcpRequest({ tool, args = {} }, { api, toolBridge, p
   if (tool === 'read_open_document') {
     let found
     try { found = toolBridge.getDocument(given || undefined) } catch (error) {
-      throw new Error(`${error.message}. Use read_document to read the file saved on disk.`)
+      throw new Error(`${error.message}. Use read_document to read the file saved on disk, or open_document first if you are going to edit it.`)
     }
     const { tab, editor } = found
     const markdown = editor.getMarkdown()
@@ -148,12 +149,16 @@ export async function handleMcpRequest({ tool, args = {} }, { api, toolBridge, p
       unsavedChanges: Boolean(tab.dirty),
       editsWaitingForReview: getPending(editor.state).length,
       totalChars: markdown.length,
+      revision: documentRevision(markdown),
       offset,
       content,
       truncated: end < markdown.length,
       nextOffset: end < markdown.length ? end : null,
     }, null, 2)
   }
+
+  // Riscrivere tutto copre quello che l'utente ha cambiato dopo la lettura: l'agente deve dire quale versione ha letto (il confronto è in aiTools.js, subito prima di scrivere).
+  if (tool === 'replace_document' && !String(args.base_revision ?? '').trim()) throw new Error('Missing parameter "base_revision": read the document with read_open_document (open it first with open_document) and pass the "revision" it returns')
 
   let edited = null
   const run = createToolRunner({
