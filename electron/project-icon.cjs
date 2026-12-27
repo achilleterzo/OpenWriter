@@ -14,7 +14,7 @@ const RASTER_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'a
 const ICON_EXTENSIONS = [...RASTER_EXTENSIONS, 'svg']
 
 /**
- * Icona di un progetto: `<progetto>/.ow/icon.png` (un'immagine qualunque, già ridimensionata a 128 px dall'interfaccia), `icon.svg` (copiato
+ * Icona di un progetto: `<progetto>/.ow/icon.png` (un'immagine qualunque, già ridimensionata a 256 px dall'interfaccia), `icon.svg` (copiato
  * com'è) oppure `icon.gif` / `icon.webp` (animati, copiati com'è). Se ne tiene una sola. Viaggia con il progetto, come il resto della `.ow`.
  */
 const iconFiles = (directory) => Object.fromEntries(['png', 'svg', 'gif', 'webp'].map((kind) => [kind, path.join(directory, '.ow', `icon.${kind}`)]))
@@ -70,4 +70,4 @@ function saveIcon(directory, kind, data) {
   return getIcon(directory)
 }
 
-module.exports = { getIcon, removeIcon, readSource, saveIcon, ICON_EXTENSIONS }
+module.exports = { iconFiles, MIME_TYPES, getIcon, removeIcon, readSource, saveIcon, ICON_EXTENSIONS }

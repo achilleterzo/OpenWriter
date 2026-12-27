@@ -180,8 +180,9 @@ function markFolder(store, { path: folder, marks, remove } = {}) {
 // Le cartelle escluse di un progetto (relative, con "/"). Un file rovinato non deve far fallire una ricerca: qui vale come vuoto.
 function excludedFolders(directory) {
   if (!directory) return []
-  try { return createFolderMarksStore({ getProjectPath: () => directory }).list().filter((entry) => entry.marks.includes('excluded')).map((entry) => entry.path) } catch { return [] }
+  try { return excludedIn(createFolderMarksStore({ getProjectPath: () => directory }).list()) } catch { return [] }
 }
+const excludedIn = (entries) => entries.filter((entry) => entry.marks.includes('excluded')).map((entry) => entry.path)
 
 // Le cartelle escluse che valgono per una ricerca ristretta a `folder`: chi indica espressamente una cartella esclusa (o una dentro) la cerca.
 const activeExclusions = (excluded, folder = '') => excluded.filter((item) => !folder || !within(item, folder))
@@ -200,6 +201,10 @@ function labelledFolders(directory, label) {
   if (!directory) return []
   let entries = []
   try { entries = createFolderMarksStore({ getProjectPath: () => directory }).list() } catch { return [] }
+  return labelledIn(entries, label)
+}
+// Le stesse due scelte su segni già letti (per chi li ha chiesti a un altro thread, vedi project-reader.cjs).
+function labelledIn(entries, label) {
   const found = entries.filter((entry) => !entry.missing && entry.marks.includes(label)).map((entry) => entry.path)
   return found.filter((folder) => !found.some((other) => other !== folder && within(other, folder)))
 }
@@ -218,4 +223,4 @@ function describeMarks(entries) {
   return [...lines, ...notes].join('\n')
 }
 
-module.exports = { createFolderMarksStore, excludedFolders, activeExclusions, isExcluded, searchLabel, labelledFolders, nothingLabelled, describeMarks, markFolder, MARKS, LABELS }
+module.exports = { createFolderMarksStore, excludedFolders, activeExclusions, isExcluded, searchLabel, labelledFolders, excludedIn, labelledIn, nothingLabelled, describeMarks, markFolder, MARKS, LABELS }

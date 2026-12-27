@@ -16,7 +16,8 @@ function customName(directory) {
   } catch { return '' }
 }
 
-function createProjectsStore({ filePath }) {
+// `describe(cartella)`: { name, missing } senza leggere il disco del progetto (la cache, vedi project-cache.cjs); senza, si legge ogni volta.
+function createProjectsStore({ filePath, describe = (directory) => ({ name: customName(directory), missing: !fs.existsSync(directory) }) }) {
   const read = () => {
     try {
       const list = JSON.parse(fs.readFileSync(filePath(), 'utf8'))
@@ -54,7 +55,10 @@ function createProjectsStore({ filePath }) {
 
   // `missing`: la cartella non esiste più (spostata o cancellata); resta nell'elenco finché non la si toglie.
   function list() {
-    return read().map((item) => ({ path: item.path, name: customName(item.path) || path.basename(item.path) || item.path, openedAt: item.openedAt, missing: !fs.existsSync(item.path) }))
+    return read().map((item) => {
+      const { name, missing } = describe(item.path)
+      return { path: item.path, name: name || path.basename(item.path) || item.path, openedAt: item.openedAt, missing }
+    })
   }
 
   return { touch, remove, replace, list }

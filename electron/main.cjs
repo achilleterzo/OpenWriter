@@ -28,10 +28,11 @@ const { createSystemIntegration } = require('./system-integration.cjs')
 const { createMcpBridge } = require('./mcp-bridge.cjs')
 const { createMcpHttp } = require('./mcp-http.cjs')
 const { formatSearch } = require('./project-search.cjs')
-const { isSameOrInside, samePath } = require('./path-compare.cjs')
+const { isSameOrInside, samePath, pathKey } = require('./path-compare.cjs')
 const { fetchLatestRelease } = require('./updates.cjs')
 const { createProjectTools } = require('./project-tools.cjs')
 const projectIcon = require('./project-icon.cjs')
+const { createProjectCache, ICON_SIDE } = require('./project-cache.cjs')
 const { planImageMove, applyImageMove } = require('./document-images.cjs')
 const { findImages, rewriteImageDestinations } = require('./markdown-images.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
@@ -62,10 +63,8 @@ const { outsideFolders: outsideFoldersOf } = require('./shared-knowledge.cjs')
 const { createWorkspacesStore } = require('./workspaces-store.cjs')
 const { STOPWORDS, createStatsReader } = require('./knowledge-index.cjs')
 const { affinityEdges, uniformEdges, collectVectors, parentProjects } = require('./project-graph.cjs')
-const { findOwnersAsync } = require('./project-owner.cjs')
 const { createCombinedMemory, globalMemoryDirectory } = require('./global-memory.cjs')
-const { markOutdated } = require('./decision-status.cjs')
-const { createFolderMarksStore, excludedFolders, activeExclusions, isExcluded, searchLabel, labelledFolders, nothingLabelled, describeMarks, markFolder, LABELS } = require('./folder-marks.cjs')
+const { createFolderMarksStore, excludedIn, activeExclusions, isExcluded, searchLabel, labelledIn, nothingLabelled, describeMarks, markFolder, LABELS } = require('./folder-marks.cjs')
 const { mergeLayout } = require('./layout-merge.cjs')
 const { mergeSearches, cleanTerms, markTerms } = require('./search-merge.cjs')
 // Un carattere UTF-8 occupa al massimo 4 byte: oltre, il file supera di sicuro il limite delle skill.
@@ -111,7 +110,24 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'ow-file', privileges: { standar
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp']
 
 // L'app è un solo processo: le finestre sono viste dello stesso nucleo (vedi docs/design/core-and-windows.md). Ponte e server HTTP degli agenti MCP li serve lui.
-const projectsStore = createProjectsStore({ filePath: () => path.join(app.getPath('userData'), 'projects.json') })
+// Nome, icona e opzioni dei progetti, copiati qui: l'elenco e la Home non leggono i loro dischi (vedi project-cache.cjs).
+// Le letture arrivano da un altro thread e spesso a gruppi: l'interfaccia e l'elenco dei testi da vettorizzare si aggiornano una volta.
+let projectCacheTimer = null
+const projectCacheChanged = () => {
+  clearTimeout(projectCacheTimer)
+  projectCacheTimer = setTimeout(() => { notifyWorkspaces(); configureSemantic() }, 300)
+}
+const projectCache = createProjectCache({
+  directory: () => app.getPath('userData'),
+  resize: (buffer) => {
+    const image = nativeImage.createFromBuffer(buffer)
+    const { width, height } = image.getSize()
+    if (!width || Math.max(width, height) <= ICON_SIDE) return buffer
+    return image.resize({ ...(width >= height ? { width: ICON_SIDE } : { height: ICON_SIDE }), quality: 'best' }).toPNG()
+  },
+  onChange: projectCacheChanged,
+})
+const projectsStore = createProjectsStore({ filePath: () => path.join(app.getPath('userData'), 'projects.json'), describe: (directory) => projectCache.entry(directory) })
 // Gli spazi di lavoro (workspace): un filtro sull'elenco dei progetti e sulla conoscenza che l'assistente e gli agenti raggiungono (workspaces-store.cjs).
 const workspacesStore = createWorkspacesStore({ directory: () => app.getPath('userData') })
 // I segni sulle cartelle (riferimento, escluse dalla ricerca) del progetto della finestra che chiede.
@@ -293,9 +309,7 @@ function configureSemantic({ purge = [] } = {}) {
 // I progetti dell'elenco (esistenti) con l'indice di ricerca acceso, aperti o no.
 function indexedProjects() {
   try {
-    return projectsStore.list().filter((item) => !item.missing && item.path).filter((item) => {
-      try { return createProjectFile({ getProjectPath: () => item.path }).searchIndexEnabled() } catch { return false }
-    }).map((item) => item.path)
+    return projectsStore.list().filter((item) => !item.missing && item.path && projectCache.entry(item.path).searchIndex).map((item) => item.path)
   } catch { return [] }
 }
 // Riallinea l'indice di questi progetti ai loro file, senza aprirli: legge solo i file nuovi o cambiati. Non più spesso di `every` ms per progetto, salvo `force`.
@@ -342,12 +356,8 @@ function startKnowledge() {
   // Le cartelle di riferimento del progetto (collegate dall'utente, quindi con il suo consenso) si indicizzano a parte: una sola volta anche se più progetti le usano.
   for (const reference of referenceFolders()) knowledge.sync(reference.path).catch((error) => console.error('Indice di ricerca non aggiornato:', error.message))
   // Gli altri progetti che condividono la loro conoscenza: si riallineano all'apertura (non più spesso di ogni due minuti), senza sorvegliarli.
-  for (const other of outsideFolders().filter((item) => item.project || (item.web && item.name !== 'web'))) {
-    const key = knowledge.key(other.path)
-    if (Date.now() - (sharedSynced.get(key) || 0) < 120000) continue
-    sharedSynced.set(key, Date.now())
-    knowledge.sync(other.path).catch((error) => console.error('Indice di ricerca non aggiornato:', error.message))
-  }
+  // Quali sono lo dice la cache; all'avvio aspettano (syncProjects), per non svegliare tutti i dischi mentre l'app si apre.
+  syncProjects(outsideFolders().filter((item) => item.project || (item.web && item.name !== 'web')).map((item) => item.path), { every: 120000 })
   // Tutti gli altri progetti dell'elenco, anche mai aperti in questa sessione: si aggiornano in secondo piano (non più spesso di ogni dieci minuti).
   syncProjects(indexedProjects().filter((directory) => !samePath(directory, windowContext.project)))
   watchReferences()
@@ -357,10 +367,37 @@ const sharedSynced = new Map()
 // Tutto ciò che sta fuori dal progetto e si cerca insieme ad esso (`@sigla/…`, sempre in sola lettura): le cartelle di riferimento, le pagine web salvate (`@web`), gli altri progetti che
 // condividono la loro conoscenza (vedi shared-knowledge.cjs; chi ha spento l'indice o la condivisione non c'è) e le loro pagine web (`@nome-web`).
 // `granted`: progetti concessi a chi chiede (quelli che un agente ha aperto da sé), visibili anche fuori dallo spazio di lavoro attivo.
-const outsideFolders = ({ granted = [], workspace } = {}) => {
+// Questa è la versione per indicizzare: opzioni e pagine web degli altri progetti vengono dalla cache. Per cercare e leggere c'è `outsideNow`.
+const outsideFolders = () => {
   try {
-    return windowContext.project ? outsideFoldersOf({ current: windowContext.project, references: referencesStore.list(), projects: workspacesStore.visibleProjects(projectsStore.list(), { granted, workspace }), isShared: (directory) => createProjectFile({ getProjectPath: () => directory }).sharedKnowledgeEnabled(), webFolderOf }) : []
+    const current = windowContext.project
+    if (!current) return []
+    return outsideFoldersOf({
+      current, references: referencesStore.list(), projects: workspacesStore.visibleProjects(projectsStore.list(), {}),
+      isShared: (directory) => projectCache.entry(directory).shared,
+      webFolderOf: (directory) => (samePath(directory, current) ? webFolderOf(directory) : projectCache.entry(directory).web ? path.join(directory, '.ow', 'web') : null),
+    })
   } catch { return [] }
+}
+// Quel che c'è adesso nei progetti indicati (opzioni, pagine web, segni), letto in un altro thread: → Map per percorso. Uno illeggibile non si indicizza né si condivide.
+const lookAt = async (directories) => new Map(await Promise.all(directories.map(async (directory) => [pathKey(directory), await projectCache.look(directory).catch(() => ({ searchIndex: false, shared: false, web: false, marks: [] }))])))
+// Come `outsideFolders`, con la condivisione controllata sul disco senza bloccare il processo. `base`: il progetto da cui si guarda (senza, tutti quelli che condividono);
+// `everything`: tutti i progetti con l'indice acceso, anche quelli che non condividono. → { outside, seen }.
+async function outsideNow({ base = windowContext.project, references = null, everything = false, granted = [], workspace } = {}) {
+  try {
+    const linked = references ?? (base ? referencesStore.list() : [])
+    const projects = workspacesStore.visibleProjects(projectsStore.list(), { granted, workspace })
+    const seen = await lookAt([...(base ? [base] : []), ...projects.filter((item) => !item.missing).map((item) => item.path)])
+    const of = (directory) => seen.get(pathKey(directory))
+    return {
+      seen,
+      outside: outsideFoldersOf({
+        current: base, references: linked, projects,
+        isShared: (directory) => Boolean(everything ? of(directory)?.searchIndex : of(directory)?.shared),
+        webFolderOf: (directory) => (of(directory)?.web ? path.join(directory, '.ow', 'web') : null),
+      }),
+    }
+  } catch { return { outside: [], seen: new Map() } }
 }
 // Le cartelle di riferimento collegate e le pagine web salvate del progetto (`.ow/web`, automatica: `@web`).
 const referenceFolders = () => {
@@ -435,7 +472,7 @@ async function readTextForTab(target) {
   try {
     return await textFiles.readTextFile(target)
   } catch (error) {
-    if (error.code === 'NOT_TEXT') throw new Error(t('This file does not look like text (it is binary or not UTF-8).'))
+    if (error.code === 'NOT_TEXT') throw new Error(t('This file does not look like text (it is binary or damaged).'))
     if (error.code === 'TEXT_TOO_LARGE') throw new Error(t('This file is too large to open here (the limit is {limit} MB).', { limit: textFiles.TEXT_LIMIT / 1048576 }))
     throw error
   }
@@ -606,6 +643,8 @@ function initializeProject() {
   try { projectFile.initialize() } catch (error) { console.error('Inizializzazione .ow non riuscita:', error.message) }
   // Il progetto main esiste sempre, anche con un progetto aperto: ci vivono i documenti sparsi.
   if (windowContext.project) {
+    // Il suo disco è già in moto: la cache si rilegge.
+    projectCache.refresh(windowContext.project).catch((error) => console.error('Progetto non letto:', error.message))
     try { createProjectFile({ getProjectPath: mainDirectory }).initialize() } catch (error) { console.error('Inizializzazione .ow del progetto main non riuscita:', error.message) }
   }
   startKnowledge()
@@ -1238,7 +1277,7 @@ ipcMain.handle('text-format:unstyle', (_event, text) => unicodeText.unstyle(form
 ipcMain.handle('text-format:to-text', (_event, { text, family, links, accents } = {}) => unicodeText.markdownToText(formatInput(text), { family: family === 'serif' ? 'serif' : 'sans', links: links === 'text' ? 'text' : 'inline', accents: formatAccents(accents) }))
 ipcMain.handle('text-format:to-markdown', (_event, { text, escape, unmapped } = {}) => unicodeText.textToMarkdown(formatInput(text), { escape: escape !== false, unmapped: unmapped === 'plain' ? 'plain' : 'keep' }))
 ipcMain.handle('text:open', async (_event, filePath) => readTextForTab(resolveTextPath(filePath)))
-ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs, expectedText }) => {
+ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, encoding, saveAs, expectedText }) => {
   let target = filePath && !saveAs ? resolveTextPath(filePath) : null
   if (!target) {
     const result = await saveDialog({ kind: 'document', defaultPath: filePath || startingPath(t('New text file.txt')), filters: [{ name: t('All files'), extensions: ['*'] }] })
@@ -1246,7 +1285,10 @@ ipcMain.handle('text:save', async (_event, { filePath, text, eol, bom, saveAs, e
     target = result.filePath
     userTextPaths.add(path.resolve(target))
   }
-  return saveText(projectFile, target, text, { eol, bom, expectedText, saveAs })
+  try { return saveText(projectFile, target, text, { eol, bom, encoding, expectedText, saveAs }) } catch (error) {
+    if (error.code === 'UNENCODABLE') throw new Error(t('This file is saved as Windows-1252, which cannot hold some of the characters you typed: choose UTF-8 in the status bar, then save.'))
+    throw error
+  }
 })
 ipcMain.handle('document:open-path', async (_event, filePath, { original = false, convert = false } = {}) => {
   // Un documento collegato al progetto sta fuori dalla sua cartella ma si apre (e si modifica) lì dov'è.
@@ -1297,17 +1339,18 @@ ipcMain.handle('projects:get-settings', (_event, directory) => {
   const { file } = projectFileFor(directory)
   return file.getSettings()
 })
-ipcMain.handle('projects:save-settings', (_event, { directory, settings } = {}) => {
+ipcMain.handle('projects:save-settings', async (_event, { directory, settings } = {}) => {
   const { target, file } = projectFileFor(directory)
   file.initialize()
   const saved = file.saveSettings(settings)
+  await projectCache.refresh(target)
   if (windowContext.project && samePath(windowContext.project, target)) { applySpellcheck(); applyKnowledgeChoice(target, saved.options.searchIndex) } else if (!saved.options.searchIndex) knowledge.clear(target).catch(() => {})
   // Chi condivide o smette di condividere cambia ciò che gli altri progetti vedono (e quali vettori calcolare).
   if (windowContext.project && !samePath(windowContext.project, target)) configureSemantic()
   return saved
 })
 // Icona di un progetto (anche non aperto): un'immagine in `.ow`, ridimensionata; qui si legge, si sceglie e si toglie.
-ipcMain.handle('projects:get-icon', (_event, directory) => projectIcon.getIcon(directory))
+ipcMain.handle('projects:get-icon', (_event, directory) => projectCache.icon(String(directory || '')))
 // Scelta in due tempi: qui si sceglie il file e se ne legge il contenuto (l'interfaccia lo decodifica e lo ridimensiona);
 // poi `projects:save-icon` salva il risultato.
 ipcMain.handle('projects:pick-icon', async () => {
@@ -1315,13 +1358,17 @@ ipcMain.handle('projects:pick-icon', async () => {
   if (result.canceled || !result.filePaths[0]) return null
   return projectIcon.readSource(result.filePaths[0])
 })
-ipcMain.handle('projects:save-icon', (_event, { directory, kind, data } = {}) => {
+ipcMain.handle('projects:save-icon', async (_event, { directory, kind, data } = {}) => {
   const { target, file } = projectFileFor(directory)
   file.initialize()
-  return projectIcon.saveIcon(target, kind, data)
+  const saved = projectIcon.saveIcon(target, kind, data)
+  await projectCache.refresh(target)
+  return saved
 })
-ipcMain.handle('projects:remove-icon', (_event, directory) => {
-  projectIcon.removeIcon(projectFileFor(directory).target)
+ipcMain.handle('projects:remove-icon', async (_event, directory) => {
+  const { target } = projectFileFor(directory)
+  projectIcon.removeIcon(target)
+  await projectCache.refresh(target)
   return true
 })
 // Copia il contesto per l'assistente (context.md, gli altri .md di istruzioni e le skill in .ow) da un progetto a un altro.
@@ -1499,7 +1546,7 @@ function applyKnowledgeChoice(directory, enabled) {
 async function semanticStatus(directory) {
   const target = directory ? path.resolve(String(directory)) : windowContext.project
   const isOpen = Boolean(windowContext.project && target && samePath(windowContext.project, target))
-  const enabled = isOpen ? windowContext.knowledgeOn : Boolean(target && createProjectFile({ getProjectPath: () => target }).searchIndexEnabled())
+  const enabled = isOpen ? windowContext.knowledgeOn : Boolean(target && (await projectCache.look(target)).searchIndex)
   const wanted = wantedDevice()
   const using = activeDevice()
   const result = {
@@ -1590,7 +1637,7 @@ ipcMain.handle('semantic:remove', async (_event, directory, device) => {
 async function knowledgeStatus(directory) {
   const target = directory ? path.resolve(String(directory)) : windowContext.project
   if (!target) return { enabled: false, available: false, files: 0, chunks: 0, updatedAt: null }
-  const enabled = windowContext.project && samePath(windowContext.project, target) ? windowContext.knowledgeOn : createProjectFile({ getProjectPath: () => target }).searchIndexEnabled()
+  const enabled = windowContext.project && samePath(windowContext.project, target) ? windowContext.knowledgeOn : (await projectCache.look(target)).searchIndex
   if (!knowledge.available) return { enabled, available: false, error: knowledge.error, files: 0, chunks: 0, updatedAt: null }
   try { return { enabled, available: true, ...(await knowledge.stats(target)) } } catch (error) { return { enabled, available: false, error: error.message, files: 0, chunks: 0, updatedAt: null } }
 }
@@ -1609,13 +1656,26 @@ ipcMain.handle('project:knowledge-rebuild', async (_event, directory) => {
 // per un altro progetto (un agente esterno che lavora altrove) si leggono i suoi riferimenti. Senza progetto: tutti i progetti che condividono.
 // `everything` (la ricerca della Home, che è dell'utente e non di un assistente): tutti i progetti con l'indice acceso, anche quelli che non condividono la loro conoscenza. Condividere
 // decide solo cosa vedono gli ALTRI progetti e i loro assistenti; le informazioni, nel proprio indice, ci sono comunque.
-function outsideFor(base, { everything = false, granted = [], workspace } = {}) {
-  if (base && windowContext.project && samePath(base, windowContext.project)) return outsideFolders({ granted, workspace })
-  let references = []
-  try { references = base ? createReferencesStore({ getProjectPath: () => base }).list() : [] } catch { references = [] }
-  try {
-    return outsideFoldersOf({ current: base, references, projects: workspacesStore.visibleProjects(projectsStore.list(), { granted, workspace }), isShared: (directory) => { const file = createProjectFile({ getProjectPath: () => directory }); return everything ? file.searchIndexEnabled() : file.sharedKnowledgeEnabled() }, webFolderOf })
-  } catch { return [] }
+async function outsideFor(base, { everything = false, granted = [], workspace } = {}) {
+  if (base && windowContext.project && samePath(base, windowContext.project)) return outsideNow({ granted, workspace })
+  const references = base ? await projectCache.references(base).catch(() => []) : []
+  return outsideNow({ base, references, everything, granted, workspace })
+}
+// Segna le decisioni superate (le legge il thread del loro disco) e le mette in fondo, come markOutdated (decision-status.cjs).
+async function withOutdated(results, locate) {
+  const byRoot = new Map()
+  results.forEach((result, id) => {
+    const { root, relative, folders } = locate(result)
+    if (!root || !folders.length) return
+    if (!byRoot.has(root)) byRoot.set(root, [])
+    byRoot.get(root).push({ id, relative, folders })
+  })
+  const found = new Map()
+  await Promise.all([...byRoot].map(async ([root, items]) => {
+    for (const { id, outdated } of await projectCache.outdated(root, items).catch(() => [])) found.set(id, outdated)
+  }))
+  const marked = results.map((result, id) => (found.has(id) ? { ...result, outdated: found.get(id) } : result))
+  return [...marked.filter((result) => !result.outdated), ...marked.filter((result) => result.outdated)]
 }
 // Ricerca per rilevanza (e per significato, se c'è il modello) nel progetto, nei suoi riferimenti e negli altri progetti. Non dipende dal progetto aperto: `project` (un agente
 // esterno) indica da quale progetto si cerca; senza, si usa quello aperto, e senza nessuno si cerca in tutti i progetti che condividono la loro conoscenza.
@@ -1627,7 +1687,7 @@ async function runKnowledgeSearch(args = {}, { project: asked = null, home = fal
   if (!query) throw new Error('Missing parameter "query"')
   if (!knowledge.available) throw new Error('The search index is not available: use search_files')
   if (base) {
-    const on = windowContext.project && samePath(base, windowContext.project) ? windowContext.knowledgeOn : createProjectFile({ getProjectPath: () => base }).searchIndexEnabled()
+    const on = windowContext.project && samePath(base, windowContext.project) ? windowContext.knowledgeOn : (await projectCache.look(base)).searchIndex
     if (!on) throw new Error('The search index is turned off for this project: use search_files')
   } else if (!asked && !windowContext.project && !home) throw new Error(t('No project open'))
   const given = String(args.path || '').trim().replace(/\\/g, '/')
@@ -1635,7 +1695,7 @@ async function runKnowledgeSearch(args = {}, { project: asked = null, home = fal
   const wanted = String(args.scope || '').toLowerCase()
   const scope = wanted === 'project' ? 'project' : (wanted === 'others' || wanted === 'references') ? 'others' : 'all'
   // `workspace` (un agente esterno): non indicato = lo spazio di lavoro attivo; false = tutti i progetti; un nome = quello spazio. Il resto vale come nell'interfaccia.
-  const outside = outsideFor(base, { everything: home, granted, workspace: args.workspace })
+  const { outside, seen } = await outsideFor(base, { everything: home, granted, workspace: args.workspace })
   const sourceOf = (item) => ({ key: knowledge.key(item.path), prefix: `@${item.name}`, item })
   let sources
   let folder = ''
@@ -1663,15 +1723,19 @@ async function runKnowledgeSearch(args = {}, { project: asked = null, home = fal
   // Con un'etichetta si cercano solo le cartelle segnate così, e solo nei progetti che ne hanno.
   const label = searchLabel(args.label)
   const rootOf = (source) => (source.item ? source.item.path : base)
+  // I segni delle cartelle di ogni radice cercata; quelle non ancora lette (riferimenti, pagine web) si leggono ora.
+  const unseen = sources.map(rootOf).filter((root) => !seen.has(pathKey(root)))
+  for (const [key, value] of await lookAt(unseen)) seen.set(key, value)
+  const marksOf = (source) => seen.get(pathKey(rootOf(source)))?.marks || []
   let include = null
   if (label) {
-    const labelled = new Map(sources.map((source) => [source, labelledFolders(rootOf(source), label)]))
+    const labelled = new Map(sources.map((source) => [source, labelledIn(marksOf(source), label)]))
     sources = sources.filter((source) => labelled.get(source).length)
     if (!sources.length) return { query, found: { mode: 'and', results: [] }, files: 0, outside, note: `No folder is marked "${label}" where you searched: search without label.` }
     include = Object.fromEntries(sources.map((source) => [source.key, labelled.get(source)]))
   }
   // Le cartelle escluse di ogni progetto cercato; la ricerca della Home è quella globale e le vede.
-  const exclude = home ? {} : Object.fromEntries(sources.map((source) => [source.key, activeExclusions(excludedFolders(rootOf(source)), folder)]))
+  const exclude = home ? {} : Object.fromEntries(sources.map((source) => [source.key, activeExclusions(excludedIn(marksOf(source)), folder)]))
   const [found, ...stats] = await Promise.all([
     knowledge.search(sources.map((source) => source.key), query, { include, exclude, folder, limit: Number(args.maxResults) || 10, semantic: semanticAvailable() && args.exact !== true, includeWeak: args.includeWeak === true, exact: args.exact === true }),
     ...sources.map((source) => knowledge.stats(source.key)),
@@ -1680,8 +1744,8 @@ async function runKnowledgeSearch(args = {}, { project: asked = null, home = fal
   const bySource = new Map(sources.map((source) => [source.key, source]))
   found.results = found.results.map((entry) => ({ ...entry, source: bySource.get(entry.project), path: withPrefix(prefixes.get(entry.project) ?? '', entry.path), relative: entry.path }))
   // Le decisioni superate (nelle cartelle ADR di ciascun progetto) si segnalano e vanno in fondo, anche nella ricerca della Home.
-  const decisions = new Map(sources.map((source) => [source.key, labelledFolders(rootOf(source), 'adr')]))
-  found.results = markOutdated(found.results, (entry) => ({ root: entry.source && rootOf(entry.source), relative: entry.relative, folders: decisions.get(entry.project) || [] }))
+  const decisions = new Map(sources.map((source) => [source.key, labelledIn(marksOf(source), 'adr')]))
+  found.results = await withOutdated(found.results, (entry) => ({ root: entry.source && rootOf(entry.source), relative: entry.relative, folders: decisions.get(entry.project) || [] }))
   return { query, found, files: stats.reduce((total, item) => total + item.files, 0), outside, ...(label && !found.results.length ? { note: nothingLabelled(query, label) } : {}) }
 }
 async function searchKnowledgeTool(args = {}, readTool = 'read_file', context = {}) {
@@ -1783,11 +1847,13 @@ ipcMain.handle('projects:search', async (event, args = {}) => {
   }
 })
 // I tipi di cartella presenti dove cerca la Home, ognuno con quante cartelle lo hanno. Per il codice (`source`) la Home trova i documenti di quelle cartelle: il codice non è indicizzato.
-ipcMain.handle('projects:search-labels', (_event, args = {}) => {
+ipcMain.handle('projects:search-labels', async (_event, args = {}) => {
   const workspace = typeof args.workspace === 'string' && args.workspace ? args.workspace : undefined
-  const roots = outsideFor(null, { everything: true, workspace }).map((item) => item.path)
+  const { outside, seen } = await outsideFor(null, { everything: true, workspace })
+  const roots = outside.map((item) => item.path)
+  for (const [key, value] of await lookAt(roots.filter((root) => !seen.has(pathKey(root))))) seen.set(key, value)
   return Object.fromEntries(LABELS.flatMap((label) => {
-    const folders = new Set(roots.flatMap((root) => labelledFolders(root, label).map((folder) => path.resolve(root, folder))))
+    const folders = new Set(roots.flatMap((root) => labelledIn(seen.get(pathKey(root))?.marks || [], label).map((folder) => path.resolve(root, folder))))
     return folders.size ? [[label, folders.size]] : []
   }))
 })
@@ -1820,6 +1886,14 @@ function ownersNow(directory) {
   cachedOwners(directory)
   return ownersCache.get(knowledge.key(directory))?.value || []
 }
+// I sotto-progetti per il grafo: quelli ricordati nella cache, senza scorrere il disco, salvo per il progetto aperto, per uno mai visto e con Aggiorna.
+function graphOwners(directory, { quick = false, refresh = false } = {}) {
+  const known = projectCache.owners(directory)
+  const open = Boolean(windowContext.project) && samePath(directory, windowContext.project)
+  if (known && !refresh && !open) return known
+  if (quick) return known || ownersNow(directory)
+  return cachedOwners(directory, { force: refresh })
+}
 // Chi chiede mentre la scansione è in corso (il grafo rapido e quello completo partono insieme) ne attende l'esito invece di rifarla.
 const ownersCache = new Map() // chiave → { at, running, found: Promise, value: ultimo esito noto }
 const OWNERS_TTL = 60000
@@ -1828,7 +1902,7 @@ function cachedOwners(directory, { force = false } = {}) {
   const known = ownersCache.get(key)
   if (known && (!force || known.running) && (known.running || Date.now() - known.at < OWNERS_TTL)) return known.found
   const entry = { at: Date.now(), running: true, found: null, value: known?.value || null }
-  entry.found = findOwnersAsync(directory).catch(() => []).then((found) => { entry.at = Date.now(); entry.running = false; entry.value = found; return found })
+  entry.found = projectCache.scanOwners(directory).catch(() => []).then((found) => { entry.at = Date.now(); entry.running = false; entry.value = found; return found })
   ownersCache.set(key, entry)
   return entry.found
 }
@@ -1860,6 +1934,10 @@ async function projectGraph(options = {}) {
   const temporaryMembers = workspacesStore.temporary()
   // Lo spazio di lavoro di questi dati: l'interfaccia dà a ogni spazio la sua disposizione delle bolle.
   const workspace = workspacesStore.active()
+  // Aggiorna: nome, icona e opzioni si rileggono dai progetti, senza bloccare il processo.
+  if (options?.refresh === true) await Promise.all(projectsStore.list().flatMap((item) => [item.path, ...(projectCache.owners(item.path) || [])]).map((directory) => projectCache.refresh(directory).catch(() => {})))
+  // Il grafo completo aspetta i progetti mai letti; quello rapido li disegna con il nome della cartella.
+  if (options?.quick !== true) await Promise.all(projectsStore.list().map((item) => projectCache.ready(item.path).catch(() => {})))
   const list = workspacesStore.visibleProjects(projectsStore.list(), { temporary: true }).filter((item) => item && item.path)
   const device = semanticAllowed() ? activeDevice() : null
   const model = device ? semanticPacks[device].id : ''
@@ -1868,10 +1946,7 @@ async function projectGraph(options = {}) {
   nodes.push(...await Promise.all(list.map(async (item) => {
     const base = { path: item.path, name: item.name, missing: Boolean(item.missing), openedAt: item.openedAt || null, ...(temporaryMembers.some((known) => samePath(known, item.path)) ? { temporary: true } : {}) }
     if (item.missing) return { ...base, indexed: false, shared: false, files: 0, chunks: 0, updatedAt: null }
-    let file = null
-    try { file = createProjectFile({ getProjectPath: () => item.path }) } catch { file = null }
-    const indexed = Boolean(file?.searchIndexEnabled())
-    const shared = Boolean(file?.sharedKnowledgeEnabled())
+    const { searchIndex: indexed, shared } = projectCache.entry(item.path)
     let stats = { files: 0, chunks: 0, updatedAt: null }
     if (indexed && knowledge.available) { try { stats = await projectStats(item.path) } catch { /* senza statistiche il progetto resta senza linee */ } }
     return { ...base, indexed, shared, files: stats.files, chunks: stats.chunks, updatedAt: stats.updatedAt }
@@ -1881,7 +1956,7 @@ async function projectGraph(options = {}) {
   for (const owner of [...nodes]) {
     if (owner.missing) continue
     // Il grafo rapido non aspetta la scansione (secondi su un disco meccanico): i sotto-progetti non ancora noti arrivano con il grafo completo.
-    const found = options?.quick === true ? ownersNow(owner.path) : await cachedOwners(owner.path, { force: options?.refresh === true })
+    const found = await graphOwners(owner.path, { quick: options?.quick === true, refresh: options?.refresh === true })
     for (const directory of found) {
       if (nodes.some((node) => samePath(node.path, directory))) continue
       nodes.push({ path: directory, name: path.basename(directory), missing: false, openedAt: null, ...(owner.temporary ? { temporary: true } : {}), indexed: false, shared: false, files: 0, chunks: 0, updatedAt: null })
@@ -1935,10 +2010,10 @@ async function projectGraph(options = {}) {
 ipcMain.handle('tools:search-knowledge', (_event, args) => searchKnowledgeTool(args))
 // Gli strumenti di lettura valgono anche per le cartelle di riferimento: un percorso `@sigla/…` si legge dentro quella cartella (e solo lì).
 // `@sigla/…` → la radice: un riferimento, oppure un altro progetto che condivide la sua conoscenza.
-function outsideRoot(given) {
+async function outsideRoot(given) {
   try { return referencesStore.resolve(given) } catch (error) {
     const [name, ...rest] = String(given || '').slice(1).replace(/\\/g, '/').split('/')
-    const outside = outsideFolders().find((item) => item.name.toLowerCase() === name.toLowerCase())
+    const outside = (await outsideNow()).outside.find((item) => item.name.toLowerCase() === name.toLowerCase())
     if (!outside) throw error
     return { name: outside.name, root: outside.path, relative: rest.filter(Boolean).join('/') }
   }
@@ -1953,7 +2028,7 @@ async function approveOutsidePath(given) {
   if (!windowContext.project || !value || value.startsWith('@') || !path.isAbsolute(value)) return value
   const absolute = path.resolve(value)
   if (isSameOrInside(windowContext.project, absolute) || linksStore.has(value) || linksStore.has(absolute)) return value
-  const covering = outsideFolders().find((item) => isSameOrInside(item.path, absolute))
+  const covering = (await outsideNow()).outside.find((item) => isSameOrInside(item.path, absolute))
   const asReference = (item) => `@${item.name}${isSameOrInside(item.path, absolute) && !samePath(item.path, absolute) ? `/${path.relative(item.path, absolute).split(path.sep).join('/')}` : ''}`
   if (covering) return asReference(covering)
   if (!fsSync.existsSync(absolute)) throw new Error(t('File not found: {path}', { path: absolute }))
@@ -1980,7 +2055,7 @@ async function approveOutsidePath(given) {
 }
 async function toolsFor(given) {
   const wanted = await approveOutsidePath(given)
-  const reference = windowContext.project ? outsideRoot(wanted) : null
+  const reference = windowContext.project ? await outsideRoot(wanted) : null
   if (!reference) return { tools: projectTools, relative: wanted, prefix: '' }
   return { tools: createProjectTools({ getProjectPath: () => reference.root, readDocument: (filePath) => readDocument(filePath) }), relative: reference.relative, prefix: `@${reference.name}` }
 }
@@ -1997,7 +2072,7 @@ ipcMain.handle('tools:list-directory', async (_event, relativePath, options = {}
       try { if (fsSync.existsSync(imageDescriptionFile(result.path === '.' ? entry.name : `${result.path}/${entry.name}`))) entry.described = true } catch { /* nome non valido */ }
     }
   }
-  if (!prefix && result.path === '.') { result.linked = linksStore.list(); const linked = referencesStore.list(); result.references = [...linked, ...outsideFolders().filter((item) => !linked.some((reference) => reference.name === item.name)).map((item) => ({ name: item.name, path: item.path, ...(item.project ? { project: true } : {}), ...(item.web ? { web: true } : {}) }))] }
+  if (!prefix && result.path === '.') { result.linked = linksStore.list(); const linked = referencesStore.list(); result.references = [...linked, ...(await outsideNow()).outside.filter((item) => !linked.some((reference) => reference.name === item.name)).map((item) => ({ name: item.name, path: item.path, ...(item.project ? { project: true } : {}), ...(item.web ? { web: true } : {}) }))] }
   return result
 })
 ipcMain.handle('tools:read-file', async (_event, { path: relativePath, offset, limit, startLine, endLine } = {}) => {
@@ -2497,6 +2572,7 @@ ipcMain.handle('links:reveal', (_event, target) => {
 ipcMain.handle('chat:copy-to-project', (_event, { id, target } = {}) => chatStore.copyTo(String(id || ''), String(target || '')))
 ipcMain.handle('workspace:remove-project', (_event, directory) => {
   projectsStore.remove(String(directory || ''))
+  projectCache.forget(String(directory || ''))
   // Tolto dall'elenco, esce da tutti gli spazi di lavoro.
   try { workspacesStore.removeEverywhere(String(directory || '')); notifyWorkspaces() } catch (error) { console.error('Spazi di lavoro non aggiornati:', error.message) }
   return listedProjects()
@@ -2531,7 +2607,7 @@ ipcMain.handle('tools:copy-path', async (_event, { from, to } = {}) => {
   const wanted = await approveOutsidePath(from)
   let sourcePath
   if (String(wanted).startsWith('@')) {
-    const reference = outsideRoot(wanted)
+    const reference = await outsideRoot(wanted)
     sourcePath = path.resolve(reference.root, reference.relative || '.')
     if (!isSameOrInside(reference.root, sourcePath)) throw new Error(t('Path is outside the project'))
   } else {
@@ -2737,6 +2813,7 @@ ipcMain.handle('workspace:move-project-in', async (_event, directory) => {
   await moveDirectory(source, target)
   try { setInheritance(target, true) } catch (error) { console.error('Eredità non aggiornata:', error) }
   projectsStore.remove(source)
+  projectCache.forget(source)
   try { workspacesStore.removeEverywhere(source); notifyWorkspaces() } catch (error) { console.error('Spazi di lavoro non aggiornati:', error.message) }
   return target
 })
@@ -2761,6 +2838,7 @@ ipcMain.handle('workspace:move-project', async (_event, directory) => {
   const wasOpen = Boolean(windowContext.project) && path.resolve(windowContext.project).toLowerCase() === source.toLowerCase()
   await moveDirectory(source, target)
   projectsStore.replace(source, target)
+  projectCache.forget(source)
   // Un progetto spostato conserva il suo posto negli spazi di lavoro.
   try { workspacesStore.replacePath(source, target); notifyWorkspaces() } catch (error) { console.error('Spazi di lavoro non aggiornati:', error.message) }
   try { moveSessions(source, target) } catch (error) { console.error('Sessioni non aggiornate:', error) }

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { findOwners, findOwnersAsync } = require('../electron/project-owner.cjs')
+const { findOwners } = require('../electron/project-owner.cjs')
 
 function tree() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ow-owners-'))
@@ -11,15 +11,10 @@ function tree() {
   return root
 }
 
-test('findOwnersAsync finds the same sub-projects as findOwners', async () => {
+test('findOwners finds every folder with its own .ow, and nothing in a missing folder', () => {
   const root = tree()
   try {
-    const expected = [path.join(root, 'a'), path.join(root, 'a', 'b', 'c')]
-    assert.deepEqual(findOwners(root).sort(), expected)
-    assert.deepEqual((await findOwnersAsync(root)).sort(), expected)
+    assert.deepEqual(findOwners(root).sort(), [path.join(root, 'a'), path.join(root, 'a', 'b', 'c')])
   } finally { fs.rmSync(root, { recursive: true, force: true }) }
-})
-
-test('findOwnersAsync of a missing folder is empty', async () => {
-  assert.deepEqual(await findOwnersAsync(path.join(os.tmpdir(), 'ow-missing-folder-for-test')), [])
+  assert.deepEqual(findOwners(path.join(os.tmpdir(), 'ow-missing-folder-for-test')), [])
 })
