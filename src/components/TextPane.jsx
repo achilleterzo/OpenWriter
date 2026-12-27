@@ -25,7 +25,7 @@ export default function TextPane({ tab, active, findRequest, lineNumbers, onTogg
   const savedRef = useRef(tab.savedText ?? null)
   const dirtyRef = useRef(Boolean(tab.dirty))
   // Il formato su disco (a capo e firma UTF-8) e quello di ora, che si sceglie dalla barra di stato: cambiarlo rende il file modificato anche se il testo è lo stesso.
-  const formatDirty = tab.eol !== (tab.savedEol ?? tab.eol) || Boolean(tab.bom) !== Boolean(tab.savedBom ?? tab.bom)
+  const formatDirty = tab.eol !== (tab.savedEol ?? tab.eol) || Boolean(tab.bom) !== Boolean(tab.savedBom ?? tab.bom) || (tab.encoding || 'utf8') !== (tab.savedEncoding || tab.encoding || 'utf8')
   const formatDirtyRef = useRef(formatDirty)
   formatDirtyRef.current = formatDirty
   const [findOpen, setFindOpen] = useState(false)

@@ -1,5 +1,6 @@
 const fs = require('node:fs')
 const path = require('node:path')
+const { decodeBytes } = require('./text-encoding.cjs')
 const { t } = require('./i18n.cjs')
 const { searchFiles } = require('./project-search.cjs')
 const { relationsOf, formatRelations } = require('./relations.cjs')
@@ -84,8 +85,9 @@ function createProjectTools({ getProjectPath, readDocument }) {
     } else {
       if (stats.size > MAX_TEXT_FILE_BYTES) throw new Error(t('File too large to be read as text'))
       const buffer = await fs.promises.readFile(target)
-      if (buffer.includes(0)) throw new Error(t('The file is binary and cannot be read as text'))
-      text = buffer.toString('utf8')
+      const decoded = decodeBytes(buffer)
+      if (!decoded) throw new Error(t('The file is binary and cannot be read as text'))
+      text = decoded.text
     }
     // Le immagini incorporate (data:…;base64,…) sono centinaia di KB di testo inutile: un segnaposto sulla stessa riga (i numeri di riga restano quelli delle ricerche).
     let embedded = 0

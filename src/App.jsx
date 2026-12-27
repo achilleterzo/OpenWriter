@@ -123,7 +123,7 @@ const createBrowserTab = (initialUrl) => ({ id: crypto.randomUUID(), kind: 'brow
 // Le schede del browser e delle immagini non hanno editor né file da salvare: non sono documenti.
 const createImageTab = (imagePath) => ({ id: crypto.randomUUID(), kind: 'image', title: baseName(imagePath), imagePath, filePath: null, sourcePath: null, dirty: false })
 // Il lettore testuale: un file di testo qualsiasi, letto e salvato com'è. Non è un documento (niente editor, note, cronologia né assistente): ha una scheda propria.
-const createTextTab = (file, id = crypto.randomUUID()) => ({ id, kind: 'text', title: baseName(file.filePath), textPath: file.filePath, text: file.content, savedText: file.content, eol: file.eol === 'crlf' ? 'crlf' : 'lf', bom: Boolean(file.bom), savedEol: file.eol === 'crlf' ? 'crlf' : 'lf', savedBom: Boolean(file.bom), filePath: null, sourcePath: null, dirty: false })
+const createTextTab = (file, id = crypto.randomUUID()) => ({ id, kind: 'text', title: baseName(file.filePath), textPath: file.filePath, text: file.content, savedText: file.content, eol: file.eol === 'crlf' ? 'crlf' : 'lf', bom: Boolean(file.bom), encoding: file.encoding || 'utf8', savedEol: file.eol === 'crlf' ? 'crlf' : 'lf', savedBom: Boolean(file.bom), savedEncoding: file.encoding || 'utf8', filePath: null, sourcePath: null, dirty: false })
 const DOCUMENT_FILE = /\.(md|markdown|mdown|docx|pdf)$/i
 const isDocument = (tab) => tab && tab.kind !== 'browser' && tab.kind !== 'image' && tab.kind !== 'text'
 // Una scheda fissata chiusa resta al suo posto senza documento caricato (con il pulsante "Apri"): non ha editor.
@@ -169,7 +169,7 @@ async function restoreTabs(session) {
     if (typeof saved?.id !== 'string' || typeof saved.path !== 'string') continue
     try {
       const draft = typeof saved.draft === 'string'
-      const file = draft ? { filePath: saved.path, content: saved.draft, eol: saved.eol, bom: saved.bom } : await electronAPI.openTextFile(saved.path)
+      const file = draft ? { filePath: saved.path, content: saved.draft, eol: saved.eol, bom: saved.bom, encoding: saved.encoding } : await electronAPI.openTextFile(saved.path)
       const tab = createTextTab(file, saved.id)
       // Di una bozza non si sa com'è il file sul disco: conta come modificata finché non si salva.
       result.splice(Math.min(Math.max(Number(saved.index) || 0, 0), result.length), 0, draft ? { ...tab, savedText: null, dirty: true } : tab)
@@ -327,7 +327,7 @@ export default function App() {
       // Schede del lettore testuale: il file, la posizione tra le schede e, se ci sono modifiche non salvate, il testo (bozza).
       texts: currentTabs.map((tab, index) => ({ tab, index })).filter(({ tab }) => tab.kind === 'text').map(({ tab, index }) => ({
         id: tab.id, path: tab.textPath, title: tab.title, index,
-        ...(tab.dirty ? { draft: textBuffers.current.get(tab.id)?.getText?.() ?? tab.text, eol: tab.eol, bom: tab.bom } : {}),
+        ...(tab.dirty ? { draft: textBuffers.current.get(tab.id)?.getText?.() ?? tab.text, eol: tab.eol, bom: tab.bom, encoding: tab.encoding } : {}),
       })),
       activeTextId: currentTabs.some((tab) => tab.id === currentActive && tab.kind === 'text') ? currentActive : null,
       tabs: currentTabs.filter(isDocument).map((tab) => {
@@ -1088,9 +1088,9 @@ export default function App() {
     },
     // Salva una scheda del lettore testuale nel suo file (o, con "salva con nome", dove si sceglie): il testo, con i suoi a capo e la sua firma, com'è nel campo.
     // Il formato con cui si salverà il file di testo: `eol` ('lf' o 'crlf') e `bom` (la firma UTF-8). Si sceglie dalla barra di stato.
-    setTextFormat(id, { eol, bom } = {}) {
+    setTextFormat(id, { eol, bom, encoding } = {}) {
       setTabs((current) => current.map((item) => (item.id === id && item.kind === 'text'
-        ? { ...item, ...(eol === 'lf' || eol === 'crlf' ? { eol } : {}), ...(typeof bom === 'boolean' ? { bom } : {}) }
+        ? { ...item, ...(eol === 'lf' || eol === 'crlf' ? { eol } : {}), ...(typeof bom === 'boolean' ? { bom } : {}), ...(encoding ? { encoding } : {}) }
         : item)))
       scheduleSave()
     },
@@ -1100,10 +1100,10 @@ export default function App() {
       if (!tab || tab.kind !== 'text' || !buffer) return false
       const text = buffer.getText()
       try {
-        const savedPath = saveResult(await electronAPI.saveTextFile({ filePath: tab.textPath, text, eol: tab.eol, bom: tab.bom, saveAs, expectedText: typeof tab.savedText === 'string' && !saveAs ? tab.savedText : undefined }), reportBackupFailure)
+        const savedPath = saveResult(await electronAPI.saveTextFile({ filePath: tab.textPath, text, eol: tab.eol, bom: tab.bom, encoding: tab.encoding, saveAs, expectedText: typeof tab.savedText === 'string' && !saveAs ? tab.savedText : undefined }), reportBackupFailure)
         if (!savedPath) return false
         buffer.markSaved(text)
-        setTabs((current) => current.map((item) => (item.id === id ? { ...item, textPath: savedPath, title: baseName(savedPath), dirty: false, savedText: text, preview: false, savedEol: tab.eol, savedBom: tab.bom } : item)))
+        setTabs((current) => current.map((item) => (item.id === id ? { ...item, textPath: savedPath, title: baseName(savedPath), dirty: false, savedText: text, preview: false, savedEol: tab.eol, savedBom: tab.bom, savedEncoding: tab.encoding } : item)))
         setExplorerRefresh((value) => value + 1)
         scheduleSave()
         return true

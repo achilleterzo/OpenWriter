@@ -51,11 +51,12 @@ function saveMarkdown(history, file, markdown, { saveAs, expectedContent, return
   })
 }
 
-function saveText(history, file, text, { eol, bom, expectedText, saveAs }) {
+function saveText(history, file, text, { eol, bom, encoding, expectedText, saveAs }) {
   return withBackupWarning(() => {
     writeTextFile(file, String(text ?? ''), {
       eol: eol === 'crlf' ? 'crlf' : 'lf',
       bom: Boolean(bom),
+      encoding,
       expectedText,
       keepPrevious: (previous) => history.addVersion(file, previous, { required: true }),
       forceKeepPrevious: Boolean(saveAs),

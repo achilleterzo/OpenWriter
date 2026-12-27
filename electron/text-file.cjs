@@ -2,15 +2,16 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
 const { preserveBeforeReplace, readPrevious, backupFailure } = require('./preserve-before-replace.cjs')
+const { decodeBytes, encodeString } = require('./text-encoding.cjs')
 
 /**
  * File di testo qualsiasi (codice, configurazioni, registri, dati…) per il lettore testuale: si leggono e si salvano senza interpretarli, e senza cambiarli oltre
- * a ciò che l'utente modifica. Dell'originale si ricordano e si rimettono al salvataggio la codifica a capo (LF o CRLF) e la firma UTF-8 (BOM): il campo di testo
+ * a ciò che l'utente modifica. Dell'originale si ricordano e si rimettono al salvataggio il tipo di a capo (LF o CRLF), la codifica (vedi text-encoding.cjs) e la firma BOM: il campo di testo
  * lavora sempre con LF, e senza questo ogni salvataggio convertirebbe un file di Windows.
  *
- *   decodeText(buffer)                → { text, eol: 'lf' | 'crlf', bom }, oppure un errore con `code`: 'NOT_TEXT' (binario o non UTF-8)
- *   encodeText(text, { eol, bom })    → Buffer
- *   readTextFile(file, { limit })     → { filePath, content, eol, bom, size }; errore con `code` 'TEXT_TOO_LARGE' oltre `limit` byte
+ *   decodeText(buffer)                → { text, eol: 'lf' | 'crlf', bom, encoding }, oppure un errore con `code`: 'NOT_TEXT' (binario, o UTF-8 rovinato)
+ *   encodeText(text, { eol, bom, encoding }) → Buffer
+ *   readTextFile(file, { limit })     → { filePath, content, eol, bom, encoding, size }; errore con `code` 'TEXT_TOO_LARGE' oltre `limit` byte
  *   writeTextFile(file, text, opts)   scrittura atomica
  *   isBinaryName(name)                → true per le estensioni note di file non testuali (l'albero non li offre come apribili)
  *   newTextFileName(name, { reserved }) → il nome di un nuovo file di testo creato dall'utente (.txt se manca l'estensione); errore con `code` 'INVALID_NAME' o 'BINARY_TYPE'
@@ -46,30 +47,25 @@ function newTextFileName(name, { reserved = [] } = {}) {
 }
 
 function notText() {
-  const error = new Error('This file does not look like text (it is binary or not UTF-8)')
+  const error = new Error('This file does not look like text (it is binary or damaged)')
   error.code = 'NOT_TEXT'
   return error
 }
 
 function decodeText(buffer) {
-  let bytes = buffer
-  const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
-  if (bom) bytes = bytes.subarray(3)
-  // Un byte nullo nei primi blocchi: è un file binario.
-  if (bytes.subarray(0, 8000).includes(0)) throw notText()
-  let text
-  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { throw notText() }
+  const decoded = decodeBytes(buffer)
+  // Un file con byte rovinati qui non si apre: salvandolo andrebbero persi.
+  if (!decoded || decoded.lossy) throw notText()
+  const { text, bom, encoding } = decoded
   const crlf = (text.match(/\r\n/g) || []).length
   const lf = (text.match(/(?<!\r)\n/g) || []).length
   const eol = crlf > lf ? 'crlf' : 'lf'
   // Con più di un tipo di a capo si normalizza a quello prevalente: il campo di testo ne ha uno solo.
-  return { text: text.replace(/\r\n/g, '\n'), eol, bom }
+  return { text: text.replace(/\r\n/g, '\n'), eol, bom, encoding }
 }
 
-function encodeText(text, { eol = 'lf', bom = false } = {}) {
-  const body = eol === 'crlf' ? String(text).replace(/\n/g, '\r\n') : String(text)
-  const encoded = Buffer.from(body, 'utf8')
-  return bom ? Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), encoded]) : encoded
+function encodeText(text, { eol = 'lf', bom = false, encoding = 'utf8' } = {}) {
+  return encodeString(eol === 'crlf' ? String(text).replace(/\n/g, '\r\n') : String(text), encoding, bom)
 }
 
 async function readTextFile(filePath, { limit = TEXT_LIMIT } = {}) {
@@ -80,8 +76,8 @@ async function readTextFile(filePath, { limit = TEXT_LIMIT } = {}) {
     error.code = 'TEXT_TOO_LARGE'
     throw error
   }
-  const { text, eol, bom } = decodeText(await fs.promises.readFile(filePath))
-  return { filePath, content: text, eol, bom, size: stats.size }
+  const { text, eol, bom, encoding } = decodeText(await fs.promises.readFile(filePath))
+  return { filePath, content: text, eol, bom, encoding, size: stats.size }
 }
 
 function writeTextFile(filePath, text, { keepPrevious = null, expectedText, forceKeepPrevious = false, ...options } = {}) {

@@ -16,18 +16,37 @@ test('a non-UTF-8 target cannot be backed up as text', (t) => {
 })
 
 test('decodeText: UTF-8 con o senza firma, e tipo di a capo', () => {
-  assert.deepEqual(decodeText(Buffer.from('uno\ndue\n')), { text: 'uno\ndue\n', eol: 'lf', bom: false })
-  assert.deepEqual(decodeText(Buffer.from('uno\r\ndue\r\n')), { text: 'uno\ndue\n', eol: 'crlf', bom: false })
+  assert.deepEqual(decodeText(Buffer.from('uno\ndue\n')), { text: 'uno\ndue\n', eol: 'lf', bom: false, encoding: 'utf8' })
+  assert.deepEqual(decodeText(Buffer.from('uno\r\ndue\r\n')), { text: 'uno\ndue\n', eol: 'crlf', bom: false, encoding: 'utf8' })
   const withBom = decodeText(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('è ok')]))
-  assert.deepEqual(withBom, { text: 'è ok', eol: 'lf', bom: true })
+  assert.deepEqual(withBom, { text: 'è ok', eol: 'lf', bom: true, encoding: 'utf8' })
   // Più tipi di a capo: vince il prevalente.
   assert.equal(decodeText(Buffer.from('a\r\nb\r\nc\n')).eol, 'crlf')
   assert.equal(decodeText(Buffer.from('a\nb\nc\r\n')).eol, 'lf')
 })
 
-test('decodeText: un file binario o non UTF-8 non è testo', () => {
+test('decodeText: un file binario o un UTF-8 rovinato non si aprono', () => {
   assert.throws(() => decodeText(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00, 0x01])), { code: 'NOT_TEXT' })
-  assert.throws(() => decodeText(Buffer.from([0x63, 0x61, 0x66, 0xe9])), { code: 'NOT_TEXT' }, 'Latin-1 non è UTF-8')
+  assert.throws(() => decodeText(Buffer.from([0x81, 0x02, 0x03, 0xff])), { code: 'NOT_TEXT' })
+  assert.throws(() => decodeText(Buffer.concat([Buffer.from('però più così '), Buffer.from([0xff])])), { code: 'NOT_TEXT' })
+})
+
+test('decodeText: UTF-16 (con o senza firma) e Windows-1252, e il salvataggio rimette gli stessi byte', () => {
+  const text = 'città “nuova” — 5 €\r\nfine\r\n'
+  const little = Buffer.from(text, 'utf16le')
+  const cases = [
+    [Buffer.concat([Buffer.from([0xff, 0xfe]), little]), 'utf16le', true],
+    [Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(little).swap16()]), 'utf16be', true],
+    [little, 'utf16le', false],
+    [Buffer.from([0x63, 0x69, 0x74, 0x74, 0xe0, 0x20, 0x93, 0x80, 0x94, 0x0d, 0x0a]), 'windows-1252', false],
+  ]
+  for (const [bytes, encoding, bom] of cases) {
+    const read = decodeText(bytes)
+    assert.deepEqual([read.encoding, read.bom, read.eol], [encoding, bom, 'crlf'])
+    assert.ok(read.text.startsWith('città '))
+    assert.ok(encodeText(read.text, read).equals(bytes), encoding)
+  }
+  assert.throws(() => encodeText('ok ✓', { encoding: 'windows-1252' }), { code: 'UNENCODABLE' })
 })
 
 test('encodeText rimette a capo e firma: nessun cambiamento oltre alle modifiche', () => {

@@ -132,7 +132,8 @@ test('unreadable Markdown and invalid text reach the caller as failed backups', 
   assert.deepEqual(saveText(history, file, 'editor', {}), { backupFailed: true })
   t.mock.restoreAll()
   assert.equal(read(file, 'utf8'), 'outside')
-  const invalid = Buffer.from([0xff, 0x80])
+  // Né UTF-8, né UTF-16, né Windows-1252: non si può conservare come testo.
+  const invalid = Buffer.from([0x81, 0x80])
   fs.writeFileSync(file, invalid)
   for (const saveAs of [true, false]) {
     assert.deepEqual(saveText(history, file, 'editor', { saveAs }), { backupFailed: true })

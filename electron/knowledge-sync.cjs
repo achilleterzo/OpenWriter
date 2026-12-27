@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
+const { decodeBytes } = require('./text-encoding.cjs')
 
 /**
  * Allinea l'indice di ricerca (knowledge-index.cjs) con i file del progetto. Gira nel worker (knowledge-worker.cjs), ma non dipende da esso:
@@ -39,8 +40,9 @@ async function walk(project, base, hidden, found = new Map(), counter = { visite
 
 async function indexOne(index, project, relative, info) {
   try {
-    const text = await fs.readFile(path.join(project, ...relative.split('/')), 'utf8')
-    index.indexFile(project, relative, text, info)
+    const decoded = decodeBytes(await fs.readFile(path.join(project, ...relative.split('/'))))
+    if (!decoded) throw new Error('binary')
+    index.indexFile(project, relative, decoded.text, info)
     return true
   } catch {
     // Illeggibile o sparito: non deve restare nell'indice.
