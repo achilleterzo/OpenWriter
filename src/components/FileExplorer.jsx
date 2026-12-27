@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronRight, FileCode, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, FolderRoot, Library, Link2, Lock, Pin, RefreshCw, Settings, X } from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronRight, FileCode, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, FolderRoot, Library, Link2, Lock, NotebookPen, Pin, RefreshCw, Settings, X } from 'lucide-react'
 import PanelResizer from './PanelResizer.jsx'
 import FileIcon from './FileIcon.jsx'
 
@@ -59,6 +59,24 @@ function MarkIcons({ marks }) {
   return (
     <span className="ml-auto flex shrink-0 items-center gap-1">
       {FOLDER_MARKS.filter((mark) => marks.includes(mark.id)).map(({ id, label, Icon, color }) => <span key={id} title={label} className={color}><Icon size={12} aria-label={label} /></span>)}
+    </span>
+  )
+}
+
+// «Nuova cartella» e «Nuovo documento» accanto al nome della cartella, solo al passaggio del puntatore. La riga è un pulsante: dentro
+// non possono starcene altri, quindi sono span (dalla tastiera le stesse azioni sono nel menu contestuale).
+function FolderActions({ path, name, menu }) {
+  const actions = [
+    { type: 'directory', label: t('New folder in {folder}', { folder: name }), Icon: FolderPlus },
+    { type: 'file', label: t('New document in {folder}', { folder: name }), Icon: FilePlus },
+  ]
+  return (
+    <span className="hidden shrink-0 items-center gap-1.5 group-hover:flex">
+      {actions.map(({ type, label, Icon }) => (
+        <span key={type} role="button" tabIndex={-1} aria-label={label} title={label} className="flex text-slate-500 transition hover:text-accent-400" onClick={(event) => { event.stopPropagation(); menu.startCreate(path, type) }}>
+          <Icon size={14} />
+        </span>
+      ))}
     </span>
   )
 }
@@ -268,7 +286,7 @@ function TreeNode({ entry, depth, activePath, refreshToken, expandedPaths, onTog
         draggable={menu.renaming !== entry.path}
         onDragStart={(event) => drop.start(event, entry)}
         onDragEnd={drop.end}
-        className={`${rowClass} ${entry.excluded ? 'opacity-50' : ''} text-slate-300 ${drop.target === entry.path ? 'bg-accent-500/20 ring-1 ring-inset ring-accent-400' : menu.isSelected(entry.path) ? 'bg-accent-500/25' : menu.selected === entry.path ? 'bg-slate-800/60' : ''}`}
+        className={`group ${rowClass} ${entry.excluded ? 'opacity-50' : ''} text-slate-300 ${drop.target === entry.path ? 'bg-accent-500/20 ring-1 ring-inset ring-accent-400' : menu.isSelected(entry.path) ? 'bg-accent-500/25' : menu.selected === entry.path ? 'bg-slate-800/60' : ''}`}
         // Una cartella davvero vuota non si apre (si può comunque selezionare, creare dentro, rinominare o eliminare dal menu).
         onClick={(event) => { if (menu.pick(event, entry)) return; menu.select(entry.path); if (entry.emptiness !== 'empty' || expanded) onToggle(entry.path) }}
         onContextMenu={(event) => menu.open(event, entry)}
@@ -281,6 +299,7 @@ function TreeNode({ entry, depth, activePath, refreshToken, expandedPaths, onTog
           ? <ProjectIcon directory={entry.path} size={14} fallback={<FolderRoot size={14} className="shrink-0 text-amber-400" aria-label={t('Sub-project')} />} />
           : <TreeFolder marks={entry.marks} open={expanded} />}
         {menu.renaming === entry.path ? <RenameInput entry={entry} onCommit={menu.commitRename} onCancel={menu.cancelRename} /> : <span className="truncate">{entry.name}</span>}
+        {menu.renaming !== entry.path && <FolderActions path={entry.path} name={entry.name} menu={menu} />}
         <MarkIcons marks={entry.marks} />
       </button>
       {expanded && error && <p style={indent} className="py-1 text-xs text-rose-400">{error}</p>}
@@ -448,6 +467,7 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
     cancelCreate,
     selected: selectedFolder,
     select: setSelectedFolder,
+    startCreate,
     isSelected: (path) => selection.some((item) => samePath(item, path)),
     // Clic con Ctrl/Cmd (aggiunge o toglie) o Maiusc (intervallo): cambia solo la selezione, non apre né espande. Il clic semplice seleziona solo quella riga e prosegue.
     pick(event, entry) {
@@ -872,11 +892,10 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
       <div className="flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-slate-800 px-3 py-2">
         <button type="button" title={t('{project}\nClick to open the folder in the file manager', { project })} className="min-w-[7rem] flex-1 truncate text-left text-xs font-semibold uppercase tracking-wider text-slate-300 hover:text-slate-50" onClick={() => electronAPI.openProjectFolder().catch((reason) => onStatus(reason.message))}><span className="flex items-center gap-2"><ProjectAvatar directory={project} name={name} active size={28} /><span className="truncate">{name}</span></span></button>
         <div className="ml-auto flex flex-wrap items-center gap-1">
-        <button type="button" aria-label={t('New folder…')} title={selectedFolder && selectedFolder !== project ? t('New folder in {folder}', { folder: selectedFolder.split(/[\\/]/).filter(Boolean).at(-1) }) : t('New folder…')} className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50" onClick={() => startCreate(creationTarget(), 'directory')}><FolderPlus size={14} /></button>
-        <button type="button" aria-label={t('New document…')} title={selectedFolder && selectedFolder !== project ? t('New document in {folder}', { folder: selectedFolder.split(/[\\/]/).filter(Boolean).at(-1) }) : t('New document…')} className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50" onClick={() => startCreate(creationTarget(), 'file')}><FilePlus size={14} /></button>
         <button type="button" aria-label={t('Add a reference folder…')} title={t('Add a reference folder…')} className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50" onClick={addReference}><Library size={14} /></button>
         <button type="button" aria-label={t('Move a project here…')} title={t('Move a project here…')} className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50" onClick={() => moveProjectIn(project)}><FolderInput size={14} /></button>
         <button type="button" aria-label={t('Refresh')} title={t('Refresh')} className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50" onClick={() => setLocalRefresh((value) => value + 1)}><RefreshCw size={14} /></button>
+        <button type="button" aria-label={t('Edit the context for the AI')} title={t('Edit the context for the AI')} className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50" onClick={() => onOpenFile(`${project.replace(/[\\/]+$/, '')}/.ow/context.md`)}><NotebookPen size={14} /></button>
         <button type="button" aria-label={t('Project settings')} title={t('Project settings')} className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50" onClick={() => setSubSettings({ path: project, name })}><Settings size={14} /></button>
         </div>
       </div>
@@ -942,7 +961,7 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
           style={{ paddingLeft: 8 }}
           aria-expanded={!rootClosed}
           title={project}
-          className={`flex w-full items-center gap-1.5 py-1 pr-2 text-left text-sm text-slate-300 outline-none transition hover:bg-slate-800/70 focus-visible:bg-slate-800 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent-400 ${rootMarks.includes('excluded') ? 'opacity-50' : ''}`}
+          className={`group flex w-full items-center gap-1.5 py-1 pr-2 text-left text-sm text-slate-300 outline-none transition hover:bg-slate-800/70 focus-visible:bg-slate-800 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent-400 ${rootMarks.includes('excluded') ? 'opacity-50' : ''}`}
           onClick={() => { clearSelection(); setSelectedFolder(project); setRootClosed((value) => !value) }}
           onContextMenu={openRootMenu}
           onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'v') { event.preventDefault(); pasteFromClipboard(project) } }}
@@ -952,6 +971,7 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
           {rootClosed ? <ChevronRight size={14} className="shrink-0" /> : <ChevronDown size={14} className="shrink-0" />}
           <TreeFolder marks={rootMarks} open={!rootClosed} Plain={FolderRoot} />
           <span className="truncate font-medium">{name}</span>
+          <FolderActions path={project} name={name} menu={menu} />
           <MarkIcons marks={rootMarks} />
         </button>
         {!rootClosed && (
