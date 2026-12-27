@@ -269,3 +269,17 @@ test('MCP: il progetto che un agente apre da sé gli resta visibile fuori dallo 
     assert.deepEqual(JSON.parse((await stranger.call('project_info')).text).sharedWithThisProject.map((item) => item.name), ['@norme'], 'e non gli viene offerto')
   } finally { bridge.stop(); server.stop(); stranger.stop(); fs.rmSync(env.root, { recursive: true, force: true }) }
 })
+
+test('le istruzioni del server restano entro 2000 caratteri, che alcuni client non superano', async () => {
+  const fixture = setup()
+  try {
+    for (const readOnly of [true, false]) {
+      const server = startServer(fixture, { readOnly })
+      const answer = await server.initialize()
+      server.stop()
+      assert.ok(answer.instructions.length <= 2000, `${answer.instructions.length} caratteri`)
+    }
+  } finally {
+    fs.rmSync(fixture.root, { recursive: true, force: true })
+  }
+})

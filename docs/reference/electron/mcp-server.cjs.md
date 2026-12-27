@@ -41,3 +41,7 @@ Web browsing (`WEB_TOOLS`, offered also in read-only mode; annotated `openWorldH
 - `search_knowledge` takes `workspace`: omitted = the active workspace; `false` (or `"all"`) = every project; a string = that workspace by name. An unknown name is an error that lists the available ones, with or without the app.
 - **Grants.** The projects this process opened itself with `open_project` stay visible to it even if they are not members (`granted`), and travel with `search_knowledge` to the app; other agents and the assistant do not see them until the user adds them.
 - **Reading is not filtered.** `read_document` and `list_documents` on an explicit `@name` work for any shared project (as with `workspace: false`): the name was seen in a search, and the workspace decides what is offered and searched by default.
+
+Rules shared by several tools live once in the server instructions: how to explore (`START_RULE`), searching before writing (`SEARCH_RULE`: `search_knowledge`, `search_files`, `related_documents`), how edits are reviewed (`EDIT_RULE`) and the web tools (`WEB_RULE`). The edit and web tools keep a one-line reminder, because a client may not show the instructions. Some clients cut long instructions: keep them under 2,000 characters.
+
+`replace_document` requires `base_revision`, the `revision` returned by `read_open_document`: the application refuses the rewrite if the text changed since (see [mcpRequests.js](../src/lib/mcpRequests.js.md)).
