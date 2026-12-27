@@ -9,6 +9,7 @@ import { pruneLayouts } from '../lib/graphLayoutStore.js'
 import { ContextMenuContext } from './ContextMenu.jsx'
 import PanelResizer from './PanelResizer.jsx'
 import { ProjectAvatar } from './ProjectIcon.jsx'
+import { invalidateAllProjectIcons } from '../lib/projectIcons.js'
 import { isInsidePath, samePath } from '../lib/pathCompare.js'
 import { RESULTS_PANEL, loadResultsWidth, saveResultsWidth } from '../lib/layout.js'
 import { expansionMessages, parseExpansion } from '../lib/queryExpansion.js'
@@ -176,6 +177,7 @@ export default function ProjectsHome({ project, visible = true, projectsVersion 
       }
       const next = await electronAPI.getProjectGraph(refresh ? { refresh: true } : undefined)
       complete.current = true
+      if (refresh) invalidateAllProjectIcons()
       // Se nulla è cambiato si tiene il grafo di prima: la rete non si ricompone e le bolle restano dove sono.
       apply(next)
     } catch (reason) { setError(reason.message) } finally { setLoading(false) }

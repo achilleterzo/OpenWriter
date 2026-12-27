@@ -6,10 +6,10 @@ const cache = new Map()
 const listeners = new Set()
 const keyOf = (directory) => String(directory || '').replace(/\\/g, '/').toLowerCase()
 
-const ICON_SIDE = 128
+const ICON_SIDE = 256
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif' }
 
-// Decodifica l'immagine con il browser (legge anche GIF, WebP, BMP, ICO) e la restituisce come PNG di al più 128 px, in base64.
+// Decodifica l'immagine con il browser (legge anche GIF, WebP, BMP, ICO) e la restituisce come PNG di al più 256 px, in base64.
 // Una GIF animata dà il primo fotogramma.
 async function rasterToPng({ extension, data }) {
   const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0))
@@ -76,6 +76,12 @@ export async function chooseProjectIcon(directory, { unreadable }) {
 // Da chiamare quando l'icona di un progetto è cambiata (scelta o tolta): chi la mostra la rilegge.
 export function invalidateProjectIcon(directory) {
   cache.delete(keyOf(directory))
+  listeners.forEach((listener) => listener())
+}
+
+// Dopo «Aggiorna» nella Home: le icone possono essere cambiate fuori dall'applicazione, si richiedono tutte di nuovo.
+export function invalidateAllProjectIcons() {
+  cache.clear()
   listeners.forEach((listener) => listener())
 }
 
