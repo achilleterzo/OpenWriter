@@ -692,11 +692,16 @@ export default function App() {
     }
     // Un'altra finestra ha salvato un documento (anche fuori dal progetto, dove la cartella non si controlla): si rilegge come se fosse cambiato da fuori.
     const stopSaved = electronAPI.documents?.onSaved?.((event) => reloadChanged([event.path]))
+    // Un documento spostato o rinominato, anche da un'altra finestra o da un agente: le schede che lo avevano seguono il file.
+    const stopMoved = electronAPI.onPathMoved?.(({ from, to }) => {
+      const affected = latest.current.tabs.some((tab) => [tab.sourcePath, tab.filePath, tab.textPath, tab.imagePath].some((value) => remapPath(value, from, to) !== value))
+      if (affected) workspaceRef.current.pathRenamed(from, to)
+    })
     const stopChanged = electronAPI.onWorkspaceChanged((paths) => {
       setExplorerRefresh((value) => value + 1)
       reloadChanged(Array.isArray(paths) ? paths : null)
     })
-    return () => { stopChanged?.(); stopSaved?.() }
+    return () => { stopChanged?.(); stopSaved?.(); stopMoved?.() }
   }, [project])
 
   // Un documento si modifica in una finestra alla volta (document-owners.cjs): a ogni cambio delle schede si dice al nucleo quali documenti questa finestra vuole tenere.
@@ -1047,7 +1052,8 @@ export default function App() {
       setActiveId(id)
       setAssistantOpen(true)
       // `hidden`: la chat mostra una pillola come per gli strumenti al posto del testo della richiesta, che il modello riceve comunque.
-      setChatRequest({ id: Date.now(), ...aiCheckRequest() })
+      const tab = latest.current.tabs.find((item) => item.id === id)
+      setChatRequest({ id: Date.now(), ...aiCheckRequest('', tab ? { id, title: tab.title, path: tab.filePath || tab.sourcePath } : null) })
     },
     // Nella scheda di un'immagine si passa a un'altra immagine (frecce, pulsanti ai lati): la scheda resta la stessa.
     changeImage(id, imagePath) {
