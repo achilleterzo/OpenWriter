@@ -29,6 +29,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('workspace:annotations-changed', listener)
     return () => ipcRenderer.removeListener('workspace:annotations-changed', listener)
   },
+  onPathMoved: (callback) => {
+    const listener = (_event, move) => callback(move)
+    ipcRenderer.on('workspace:path-moved', listener)
+    return () => ipcRenderer.removeListener('workspace:path-moved', listener)
+  },
   onWorkspaceChanged: (callback) => {
     const listener = (_event, paths) => callback(paths)
     ipcRenderer.on('workspace:changed', listener)

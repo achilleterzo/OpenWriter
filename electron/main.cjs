@@ -774,14 +774,21 @@ async function renamePath({ path: target, newName }) {
   const companionTargets = companions.map((item) => path.join(path.dirname(item), `${newStem}${path.extname(item)}`))
   companionTargets.forEach((target, index) => { if (!samePath(target, companions[index]) && fsSync.existsSync(target)) throw new Error(t('An item with this name already exists')) })
   await fs.rename(source, destination)
-  for (let index = 0; index < companions.length; index += 1) if (companionTargets[index] !== companions[index]) await moveFile(companions[index], companionTargets[index])
+  for (let index = 0; index < companions.length; index += 1) if (companionTargets[index] !== companions[index]) { await moveFile(companions[index], companionTargets[index]); announceMoved(companions[index], companionTargets[index]) }
   moveArtifacts(source, destination)
   return destination
+}
+
+// Le schede aperte seguono il file in TUTTE le finestre, non solo in quella che lo ha spostato: altrimenti le altre restano sul vecchio percorso (e salvando lo ricreerebbero).
+// Parte prima della risposta a chi ha chiesto lo spostamento e prima dell'avviso del controllo della cartella, che così trova le schede già aggiornate.
+function announceMoved(from, to) {
+  events.broadcast('workspace:path-moved', { from, to })
 }
 
 // Tutto ciò che riguarda un file o una cartella (cronologia, note, memoria) lo segue quando viene rinominato o spostato,
 // anche in un altro progetto (sotto-progetto o progetto padre).
 function moveArtifacts(source, destination) {
+  announceMoved(source, destination)
   try { projectFile.moveHistory(source, destination) } catch (error) { console.error('Cronologia non spostata:', error) }
   try { notesStore.move(source, destination) } catch (error) { console.error('Note non spostate:', error) }
   try { bookmarksStore.move(source, destination) } catch (error) { console.error('Segnalibri non spostati:', error) }
@@ -828,7 +835,7 @@ async function moveIntoDirectory({ from, toDirectory }) {
   const companionTargets = companions.map((item) => path.join(directory, path.basename(item)))
   if (companionTargets.some((item) => fsSync.existsSync(item))) throw new Error(t('An item with this name already exists'))
   await fs.rename(source, destination)
-  for (let index = 0; index < companions.length; index += 1) await moveFile(companions[index], companionTargets[index])
+  for (let index = 0; index < companions.length; index += 1) { await moveFile(companions[index], companionTargets[index]); announceMoved(companions[index], companionTargets[index]) }
   moveArtifacts(source, destination)
   applyImageMove(imagePlan)
   return destination
@@ -1308,8 +1315,14 @@ ipcMain.handle('document:open-path', async (_event, filePath, { original = false
   return { ...document, readOnly: true }
 })
 ipcMain.handle('document:reopen', async (_event, filePath, options) => {
-  const document = await readSessionDocument(filePath, { preserve: Boolean(options && !options.heldElsewhere) })
-  return preserveReload(projectFile, document, options)
+  try {
+    const document = await readSessionDocument(filePath, { preserve: Boolean(options && !options.heldElsewhere) })
+    return preserveReload(projectFile, document, options)
+  } catch (error) {
+    // Rilettura di un documento aperto (`options`) che nel frattempo è stato spostato o tolto: non c'è niente da rileggere, e non è un errore.
+    if (options && error.code === 'ENOENT') return null
+    throw error
+  }
 })
 // L'insieme dei documenti che questa finestra vuole modificare: → { refused } (quelli che un'altra finestra sta già modificando). Chiamata a ogni cambio delle schede.
 ipcMain.handle('documents:set-held', (event, paths) => documentOwners.setHeld({ sender: event.sender, paths }))

@@ -41,3 +41,5 @@ Secure bridge between the renderer and the main process, exposed as `window.elec
 `setHomeOpen(open)`: tells the main process that the projects Home is open (`home:changed`), so the menu disables the entries that act on a document that is not on screen ([menu.cjs](menu.cjs.md)). `searchKnowledgeForAi(args)` is the search of the assistant over the index (`tools:search-knowledge`), and the AI requests carry the temperature level with the other options (`ai:chat-stream`).
 
 Workspaces: `listAllProjects` (`workspaces:all-projects`, every project on disk regardless of the workspace), `listWorkspaces`, `createWorkspace`, `renameWorkspace`, `setWorkspaceMembers`, `addProjectToWorkspace`, `removeProjectFromWorkspace`, `removeWorkspace`, `setActiveWorkspace`, `addTemporaryProject`, `dismissTemporaryProject`, `adoptTemporaryProject`, `onWorkspacesChanged(callback)` (see [workspaces-store.cjs](workspaces-store.cjs.md)).
+
+`onPathMoved(callback)`: a document or folder was moved or renamed, `{ from, to }`; returns the unsubscribe function.
