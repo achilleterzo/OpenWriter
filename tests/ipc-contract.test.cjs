@@ -109,3 +109,23 @@ test('IPC: ogni electronAPI.x usato dall\'interfaccia esiste nel preload', () =>
   assert.ok(uses > 300, `letti solo ${uses} usi di electronAPI: il controllo non legge più src/`)
   assert.deepEqual([...new Set(missing)].sort(), [], 'funzioni usate dall\'interfaccia che il preload non espone')
 })
+
+test('uno spostamento si annuncia a tutte le finestre, e rileggere un file che non c\'è più non è un errore', () => {
+  const read = (file) => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', file), 'utf8')
+  const main = read('electron/main.cjs')
+  assert.match(main, /events\.broadcast\('workspace:path-moved', \{ from, to \}\)/)
+  assert.match(main, /function moveArtifacts\(source, destination\) \{\r?\n\s+announceMoved\(source, destination\)/)
+  assert.match(main, /if \(options && error\.code === 'ENOENT'\) return null/)
+  assert.match(read('electron/preload.cjs'), /ipcRenderer\.on\('workspace:path-moved'/)
+  assert.match(read('src/App.jsx'), /onPathMoved\?\.\(/)
+})
+
+test('il controllo AI dice quale documento verificare, lo allega e registra il punteggio solo lì', () => {
+  const read = (file) => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', file), 'utf8')
+  assert.match(read('src/App.jsx'), /aiCheckRequest\('', tab \? \{ id, title: tab\.title, path: tab\.filePath \|\| tab\.sourcePath \}/)
+  assert.match(read('src/lib/aiCheck.js'), /documentId: id/)
+  const chat = read('src/components/AiChatPanel.jsx')
+  assert.match(chat, /const onceId = documentId \|\| attachedId/)
+  assert.match(chat, /aiCheckTarget: documentId/)
+  assert.match(read('src/lib/aiTools.js'), /context\.aiCheckTarget && tab\.id !== context\.aiCheckTarget/)
+})
