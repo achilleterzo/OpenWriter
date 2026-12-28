@@ -1251,7 +1251,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
       return
     }
     if (busy) { queueMessage(request.text, false, { keepComposer: true }); return }
-    send(request.text || '', request.attachment, { ...(request.resume ? { resume: true } : {}), ...(request.onStarted ? { onStarted: request.onStarted } : {}) })
+    send(request.text || '', request.attachment, { ...(request.resume ? { resume: true } : {}), ...(request.onStarted ? { onStarted: request.onStarted } : {}), ...(request.documentId ? { documentId: request.documentId } : {}) })
   })
 
   // Riprende da dove si era interrotto: l'ultimo messaggio è dell'utente (o un errore dell'assistente, che viene scartato).
@@ -1394,7 +1394,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
   }
 
   // `attachVisible`: un'azione rapida (un clic dell'utente) lavora sul documento in vista, che quindi si allega a quel messaggio, una volta sola.
-  async function runConversation(content, attachment, { resume = false, onStarted = null, attachVisible = false }) {
+  async function runConversation(content, attachment, { resume = false, onStarted = null, attachVisible = false, documentId = null }) {
     setError('')
     composer.current?.setValue('')
     runRef.current = { cancelled: false, cancel: null, restart: false, streaming: false }
@@ -1430,9 +1430,10 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
     // Citazioni e documento allegato valgono per questo messaggio: con l'invio escono dal campo (restano nel messaggio, e il documento nel contesto di questa richiesta).
     // Un messaggio modificato tiene le sue citazioni; il documento in vista si allega una volta sola, salvo che sia fissato (pin).
     const sentPassages = resume ? [] : [...(edited?.passages || []), ...(current.passages || [])]
-    const onceId = attachedId || (attachVisible ? contextTab?.id : null)
+    // `documentId`: l'azione riguarda un documento preciso (controllo AI), che prende il posto dell'allegato; quello scelto dall'utente resta per il messaggio dopo.
+    const onceId = documentId || attachedId || (attachVisible ? contextTab?.id : null)
     const onceTab = !resume && onceId && !pinnedIds.includes(onceId) ? openDocuments.find((doc) => doc.id === onceId) || null : null
-    if (!resume && attachedId) onContextPinsChange((pins) => (pins.attachedId === attachedId ? { ...pins, attachedId: null } : pins))
+    if (!resume && !documentId && attachedId) onContextPinsChange((pins) => (pins.attachedId === attachedId ? { ...pins, attachedId: null } : pins))
     usageRef.current = { input: 0, output: 0 }
     // Gli allegati di un messaggio modificato restano; quelli nuovi si aggiungono.
     const stored = await storeUserAttachments(outgoing)
@@ -1546,6 +1547,7 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
       // Con «Approva per me» le chiamate ai servizi non chiedono conferma (tranne i servizi impostati su «chiedi ogni volta»).
       callMcp: (name, args) => api.mcp.callTool(name, args, { autoApprove: autoApproveRef.current, session: runRef.current.conversationId || conversation.id }),
       getDocument: (path) => toolBridge.getDocument(path),
+      aiCheckTarget: documentId,
       getOpenDocumentText: (path) => toolBridge.getOpenDocumentText(path),
       listBrowserTabs: () => toolBridge.listBrowserTabs(),
       getBrowser: (options) => toolBridge.getBrowser({ ...options, agent: true, hidden: webModeRef.current ? webModeRef.current === 'hidden' : webMode === 'hidden' }),
@@ -2296,8 +2298,8 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
                 // /ai-check lancia il controllo «scritto da un'AI» come il pulsante della barra del documento; ciò che l'utente scrive dopo è solo suo contesto.
                 const check = parseInsertedCommand(text, ['ai-check'])
                 if (!check) return busy ? queueMessage(text, mode === 'now') : send(text)
-                const request = aiCheckRequest(check.extra)
-                return busy ? queueMessage(request.text, mode === 'now') : send(request.text, request.attachment)
+                const request = aiCheckRequest(check.extra, contextTab ? { id: contextTab.id, title: contextTab.title, path: contextTab.filePath || contextTab.sourcePath } : null)
+                return busy ? queueMessage(request.text, mode === 'now') : send(request.text, request.attachment, { documentId: request.documentId })
               }}
               onStop={stop}
               attachments={pendingFiles}

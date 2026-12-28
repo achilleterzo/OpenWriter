@@ -1028,6 +1028,7 @@ export function createToolRunner(context) {
     async set_ai_score(args) {
       needProject()
       const { tab } = context.getDocument(args.path)
+      if (context.aiCheckTarget && tab.id !== context.aiCheckTarget) throw new Error(`Refused: the user asked to check another document, not "${tab.title}". Read and score the one named in the request.`)
       const score = Number(args.score)
       if (!Number.isFinite(score) || score < 0 || score > 100) throw new Error('"score" must be a number from 0 to 100')
       const confidence = text(args.confidence).toLowerCase()
