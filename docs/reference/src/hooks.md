@@ -14,8 +14,8 @@ Hook that applies native-menu document commands to the active tab, subscribing t
 - `open`: file dialog through `electronAPI.openDocument`, then `workspace.openLoaded`.
 - `extract-markdown-images`: extracts the embedded images of the active document with `workspace.extractImages`.
 - On a text tab (`kind === 'text'`) only `save` and `save-as` are handled, through `workspace.saveText` (status "Saved"); the export and print commands do not concern the text reader.
-- `save` / `save-as`: `workspace.saveTab` with the save-as flag; on success the status says "Saved".
-- `export-docx` / `export-pdf`: exports the editor HTML through the corresponding IPC, reporting the result.
+- `save` / `save-as`: `workspace.saveWithReview` with the save-as flag, the same save as the toolbar button: with edits by the assistant still to review it asks for confirmation and accepts them all (cancelling saves and accepts nothing). On success the status says "Saved".
+- `export-docx` / `export-pdf` / `export-markdown-embedded` / `print`: run through [documentExport.js](lib/documentExport.js.md) on the editor of the active tab.
 - `export-markdown-embedded`: exports a self-contained Markdown ([markdown-embed.cjs](../../electron/markdown-embed.cjs.md)) with the editor Markdown and the document path, reporting how many images were embedded and how many could not be.
 - `print`: prints the editor HTML through the hidden print window.
 

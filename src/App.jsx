@@ -22,6 +22,8 @@ import WebReferencesPanel from './components/WebReferencesPanel.jsx'
 import { WEB_REFERENCES_CHANGED } from './lib/webReferences.js'
 import AboutDialog from './components/AboutDialog.jsx'
 import ExportDocumentsDialog from './components/ExportDocumentsDialog.jsx'
+import BrowserAuthDialog from './components/BrowserAuthDialog.jsx'
+import { detachedEditor, runExportCommand } from './lib/documentExport.js'
 import FirstRunModelsDialog from './components/FirstRunModelsDialog.jsx'
 import { SettingsActionsContext } from './components/SettingsActions.jsx'
 import { useDialogs } from './components/Dialogs.jsx'
@@ -1163,6 +1165,23 @@ export default function App() {
 
   const getEditor = useCallback((id) => editors[id], [editors])
 
+  // Stampa, esportazioni ed estrazione delle immagini chieste dal file manager per un file, aperto o no.
+  // Aperto in una scheda vale il testo dell'editor, modifiche non salvate comprese (non l'anteprima troncata di un file grande); se no, il file su disco.
+  async function runFileCommand(command, filePath) {
+    if (command === 'extract-markdown-images') return workspace.extractImages(filePath, filePath)
+    let detached = null
+    try {
+      const tab = tabs.find((item) => item.filePath === filePath && !item.largeFile && editors[item.id])
+      if (!tab) detached = detachedEditor(await electronAPI.openDocumentPath(filePath), filePath)
+      await runExportCommand(command, tab ? editors[tab.id] : detached, { documentPath: filePath, name: baseName(filePath) }, setStatus)
+    } catch (error) {
+      console.error(error)
+      setStatus(t('The operation failed'))
+    } finally {
+      detached?.destroy()
+    }
+  }
+
   // Ctrl+F / Ctrl+H anche quando il menu nativo non intercetta il tasto.
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -1930,7 +1949,7 @@ export default function App() {
             </div>
             {sideTab === 'projects' && <SettingsActionsContext.Provider value={sideActions}><ProjectsPanel project={project} onMove={moveProject} onOpenFile={(file) => openFromExplorer(file)} onOpen={(directory) => showFiles(openProject(directory))} onChoose={() => showFiles(chooseProject())} onSettingsChanged={() => setSettingsVersion((value) => value + 1)} onListChanged={() => setProjectsVersion((value) => value + 1)} /></SettingsActionsContext.Provider>}
             {sideTab === 'files' && (
-              <FileExplorer project={project} activePath={activeTab?.kind === 'image' ? activeTab.imagePath : activeTab?.kind === 'text' ? activeTab.textPath : contextTab?.sourcePath} refreshToken={explorerRefresh} expandedPaths={expandedPaths} onToggle={toggleExpanded} onChooseProject={chooseProject} onOpenProject={openProject} onOpenFile={openFromExplorer} onStatus={setStatus} onRenamed={workspace.pathRenamed} onDeleted={workspace.pathDeleted} onSettingsChanged={() => setSettingsVersion((value) => value + 1)} settingsVersion={settingsVersion} command={explorerCommand} onCommandHandled={() => setExplorerCommand(null)} />
+              <FileExplorer project={project} activePath={activeTab?.kind === 'image' ? activeTab.imagePath : activeTab?.kind === 'text' ? activeTab.textPath : contextTab?.sourcePath} refreshToken={explorerRefresh} expandedPaths={expandedPaths} onToggle={toggleExpanded} onChooseProject={chooseProject} onOpenProject={openProject} onOpenFile={openFromExplorer} onStatus={setStatus} onRenamed={workspace.pathRenamed} onDeleted={workspace.pathDeleted} onSettingsChanged={() => setSettingsVersion((value) => value + 1)} settingsVersion={settingsVersion} command={explorerCommand} onCommandHandled={() => setExplorerCommand(null)} onFileCommand={runFileCommand} />
             )}
             {sideTab === 'outline' && <OutlinePanel editor={editors[contextTab?.id]} onJump={rememberPlace} />}
             {sideTab === 'anchors' && <AnchorsPanel editor={editors[contextTab?.id]} onJump={rememberPlace} />}
@@ -1974,6 +1993,7 @@ export default function App() {
           </div>
           {(homeOpen || homeSeen) && <div className={homeOpen ? 'contents' : 'hidden'}><ProjectsHome project={project} visible={homeOpen} projectsVersion={projectsVersion} onOpenProject={openFromHome} onOpenResult={openHomeResult} onMove={moveProject} onOpenFile={(file) => openFromExplorer(file)} onSettingsChanged={() => setSettingsVersion((value) => value + 1)} /></div>}
           <ToastHost />
+          <BrowserAuthDialog />
           {largeLoading && (
             <div role="status" aria-live="polite" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
               <div className="flex max-w-sm items-center gap-3 rounded-xl border border-slate-700 bg-slate-900 px-5 py-4 text-sm text-slate-200 shadow-xl">

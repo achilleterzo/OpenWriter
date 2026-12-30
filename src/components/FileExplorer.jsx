@@ -10,6 +10,7 @@ import ProjectSettings from './ProjectSettings.jsx'
 import { t } from '../i18n/index.js'
 import { isInsidePath, samePath } from '../lib/pathCompare.js'
 import { FOLDER_MARKS } from '../lib/folderMarks.js'
+import { droppedFiles } from '../lib/droppedFiles.js'
 
 const electronAPI = window.electronAPI
 const revealLabel = /Win/.test(navigator.platform) ? t('Show in File Explorer') : /Mac/.test(navigator.platform) ? t('Reveal in Finder') : t('Show in file manager')
@@ -312,9 +313,28 @@ function TreeNode({ entry, depth, activePath, refreshToken, expandedPaths, onTog
   )
 }
 
-export default function FileExplorer({ project, activePath, refreshToken, expandedPaths, onToggle, onChooseProject, onOpenProject, onOpenFile, onStatus, onRenamed, onDeleted, onSettingsChanged, settingsVersion = 0, command = null, onCommandHandled }) {
+export default function FileExplorer({ project, activePath, refreshToken, expandedPaths, onToggle, onChooseProject, onOpenProject, onOpenFile, onStatus, onRenamed, onDeleted, onSettingsChanged, settingsVersion = 0, command = null, onCommandHandled, onFileCommand }) {
   // Il nome scelto nelle impostazioni del progetto (vuoto: si mostra il nome della cartella). Si rilegge quando le impostazioni cambiano.
   const [projectName, setProjectName] = useState('')
+  // Le azioni del menu File che valgono per un file Markdown, anche se non è aperto.
+  function documentItems(entry) {
+    if (entry.isDirectory || !/\.(md|markdown|mdown)$/i.test(entry.path)) return []
+    const run = (name) => () => onFileCommand?.(name, entry.path)
+    return [
+      { separator: true },
+      { label: t('Print…'), onClick: run('print') },
+      {
+        label: t('Export'),
+        items: [
+          { label: t('Word document (.docx)…'), onClick: run('export-docx') },
+          { label: t('PDF document (.pdf)…'), onClick: run('export-pdf') },
+          { label: t('Markdown with embedded images (.md)…'), onClick: run('export-markdown-embedded') },
+        ],
+      },
+      { label: t('Extract the images of a Markdown file…'), onClick: run('extract-markdown-images') },
+      { separator: true },
+    ]
+  }
   useEffect(() => {
     if (!project) { setProjectName(''); return undefined }
     let cancelled = false
@@ -507,6 +527,7 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
         y: event.clientY,
         items: [
           !entry.isDirectory && entry.openable !== false && { label: t('Open'), onClick: () => onOpenFile(entry.path) },
+          ...documentItems(entry),
           entry.isDirectory && { label: t('New folder…'), onClick: () => startCreate(entry.path, 'directory') },
           entry.isDirectory && { label: t('New document…'), onClick: () => startCreate(entry.path, 'file') },
           entry.isDirectory && { label: t('New text file…'), onClick: () => startCreate(entry.path, 'text') },
@@ -663,18 +684,14 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
       event.preventDefault()
       event.stopPropagation()
       setDropTarget(null)
-      // Una cartella può comparire tra gli elementi del trascinamento e non tra i file: si guardano entrambi.
-      const fromItems = Array.from(event.dataTransfer.items || []).filter((item) => item.kind === 'file').map((item) => item.getAsFile()).filter(Boolean)
-      const dropped = [...Array.from(event.dataTransfer.files), ...fromItems]
+      const dropped = droppedFiles(event.dataTransfer)
       let paths = electronAPI.getDroppedPaths(dropped)
       const dragged = internalDrag.current
       internalDrag.current = null
       if (dragged && paths.length < dragged.length) paths = dragged
       const folderName = directory === project ? name : directory.split(/[\\/]/).filter(Boolean).at(-1)
       // Un file senza percorso sul disco (un'immagine trascinata da una pagina web o da un'altra app, che la passa solo come dati): se ne salva il contenuto nella cartella.
-      // Lo stesso file compare due volte (tra i file e tra gli elementi del trascinamento, come oggetti diversi): si tiene una copia sola per nome, tipo, dimensione e data.
-      const sameFile = (one, other) => one === other || (one.name === other.name && one.type === other.type && one.size === other.size && one.lastModified === other.lastModified)
-      const pathless = dragged ? [] : dropped.filter((file, index) => file.size > 0 && dropped.findIndex((other) => sameFile(other, file)) === index && !electronAPI.getDroppedPaths([file]).length)
+      const pathless = dragged ? [] : dropped.filter((file) => file.size > 0 && !electronAPI.getDroppedPaths([file]).length)
       if (pathless.length) {
         try {
           const files = await Promise.all(pathless.map(async (file) => ({ name: file.name, mime: file.type, data: await fileToBase64(file) })))
@@ -817,6 +834,7 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
       y: event.clientY,
       items: [
         !link.missing && { label: t('Open'), onClick: () => onOpenFile(link.path) },
+        ...(link.missing ? [] : documentItems(link)),
         { label: t('Update link…'), onClick: () => updateLink(link) },
         !link.missing && { label: revealLabel, onClick: () => electronAPI.revealLink(link.path).catch((reason) => onStatus(reason.message)) },
         { separator: true },
