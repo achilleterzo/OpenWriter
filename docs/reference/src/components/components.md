@@ -14,6 +14,7 @@ React UI components. Each file has its own reference page under [`docs/reference
 - [AssistantToolsSettings.jsx](pages/AssistantToolsSettings.jsx.md) — Settings sections Tools (assistant tool groups), Permissions (approval of edits, Web isolation and allowed tabs, tool-chain limits) and Advanced (notifications)
 - [AppearanceSettings.jsx](pages/AppearanceSettings.jsx.md) — Theme, accent color, typography, and live preview
 - [BookmarksPanel.jsx](pages/BookmarksPanel.jsx.md) — Bookmarks: named points of the document and of the project
+- [BrowserAuthDialog.jsx](pages/BrowserAuthDialog.jsx.md) — The HTTP sign-in dialog of the browser
 - [BrowserPane.jsx](pages/BrowserPane.jsx.md) — Browser tab and reading view
 - [ChangeMarkers.jsx](pages/ChangeMarkers.jsx.md) — Strip of markers for pending edits and open notes
 - [ContextMenu.jsx](pages/ContextMenu.jsx.md) — Context menu for files, folders, and documents

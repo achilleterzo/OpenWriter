@@ -234,10 +234,12 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
   - [images.cjs.md](reference/electron/images.cjs.md) ([images.cjs](../electron/images.cjs)) — Image downloads, screenshots, normalization
   - [mcp-server.cjs.md](reference/electron/mcp-server.cjs.md) ([mcp-server.cjs](../electron/mcp-server.cjs)) — MCP server for external agents, on stdio or HTTP
   - [mcp-http.cjs.md](reference/electron/mcp-http.cjs.md) ([mcp-http.cjs](../electron/mcp-http.cjs)) — HTTP transport of the MCP server, started by the app
+  - [dropped-duplicates.cjs.md](reference/electron/dropped-duplicates.cjs.md) ([dropped-duplicates.cjs](../electron/dropped-duplicates.cjs)) — A file given twice in one drop is saved once
   - [mcp-bridge.cjs.md](reference/electron/mcp-bridge.cjs.md) ([mcp-bridge.cjs](../electron/mcp-bridge.cjs)) — Local bridge from the MCP server to the running app
   - [mcp-servers-store.cjs.md](reference/electron/mcp-servers-store.cjs.md) ([mcp-servers-store.cjs](../electron/mcp-servers-store.cjs)) — Servers the assistant connects to as an MCP client: global and per project, encrypted credentials, trust of project servers
   - [mcp-client.cjs.md](reference/electron/mcp-client.cjs.md) ([mcp-client.cjs](../electron/mcp-client.cjs)) — MCP client on the official SDK: stdio and HTTP, lazy start, timeouts
   - [mcp-oauth.cjs.md](reference/electron/mcp-oauth.cjs.md) ([mcp-oauth.cjs](../electron/mcp-oauth.cjs)) — OAuth sign-in for MCP services: discovery, PKCE with a local redirect, token refresh
+  - [browser-auth.cjs.md](reference/electron/browser-auth.cjs.md) ([browser-auth.cjs](../electron/browser-auth.cjs)) — HTTP sign-in of the pages of the internal browser
   - [browser-passwords.cjs.md](reference/electron/browser-passwords.cjs.md) ([browser-passwords.cjs](../electron/browser-passwords.cjs)) — saved passwords of the internal browser: encrypted store, form capture in an isolated world, filling
   - [mcp-service.cjs.md](reference/electron/mcp-service.cjs.md) ([mcp-service.cjs](../electron/mcp-service.cjs)) — The MCP client as the assistant sees it: tools offered, confirmation before a call, limits
   - [path-compare.cjs.md](reference/electron/path-compare.cjs.md) ([path-compare.cjs](../electron/path-compare.cjs)) — Platform-aware path comparison
@@ -275,6 +277,7 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
     - [bookmarkLinks.js.md](reference/src/lib/bookmarkLinks.js.md) ([bookmarkLinks.js](../src/lib/bookmarkLinks.js)) — Links to bookmarks and headings
     - [chatAttachments.js.md](reference/src/lib/chatAttachments.js.md) ([chatAttachments.js](../src/lib/chatAttachments.js)) — Chat attachments and token usage
     - [documentStats.js.md](reference/src/lib/documentStats.js.md) ([documentStats.js](../src/lib/documentStats.js)) — Word, sentence and reading-time statistics of a document
+    - [documentExport.js.md](reference/src/lib/documentExport.js.md) ([documentExport.js](../src/lib/documentExport.js)) — Print and exports of a document, open in a tab or only on disk
     - [documentSchema.js.md](reference/src/lib/documentSchema.js.md) ([documentSchema.js](../src/lib/documentSchema.js)) — The extensions that read a document from Markdown and write it back
     - [safeWriteExtensions.js.md](reference/src/lib/safeWriteExtensions.js.md) ([safeWriteExtensions.js](../src/lib/safeWriteExtensions.js)) — Corrections where saving lost or changed text
     - [editorInsert.js.md](reference/src/lib/editorInsert.js.md) ([editorInsert.js](../src/lib/editorInsert.js)) — Markdown inserted into the editor in place of a range
@@ -288,7 +291,10 @@ Documentation pages under `docs/reference/`, in their real directory hierarchy. 
     - [inlineDiff.js.md](reference/src/lib/inlineDiff.js.md) ([inlineDiff.js](../src/lib/inlineDiff.js)) — Word-level differences for the review
     - [keepSelectionExtension.js.md](reference/src/lib/keepSelectionExtension.js.md) ([keepSelectionExtension.js](../src/lib/keepSelectionExtension.js)) — Selection kept visible without focus
     - [layout.js.md](reference/src/lib/layout.js.md) ([layout.js](../src/lib/layout.js)) — Panel widths and persistence
+    - [droppedFiles.js.md](reference/src/lib/droppedFiles.js.md) ([droppedFiles.js](../src/lib/droppedFiles.js)) — The files of a drop, each listed once
     - [lineDiff.js.md](reference/src/lib/lineDiff.js.md) ([lineDiff.js](../src/lib/lineDiff.js)) — Line-level diff
+    - [diffLines.js.md](reference/src/lib/diffLines.js.md) ([diffLines.js](../src/lib/diffLines.js)) — Line-level diff without dependencies
+    - [revisionConflict.js.md](reference/src/lib/revisionConflict.js.md) ([revisionConflict.js](../src/lib/revisionConflict.js)) — What changed, when an agent's rewrite is refused
     - [merge3.js.md](reference/src/lib/merge3.js.md) ([merge3.js](../src/lib/merge3.js)) — Three-way merge of blocks
     - [listItemExtension.js.md](reference/src/lib/listItemExtension.js.md) ([listItemExtension.js](../src/lib/listItemExtension.js)) — List items indented by their marker
     - [markdownSyntax.js.md](reference/src/lib/markdownSyntax.js.md) ([markdownSyntax.js](../src/lib/markdownSyntax.js)) — Destination, text and title of links and images, written correctly

@@ -10,12 +10,15 @@ Non-React helpers used by the editor and the assistant.
 - [bookmarkExtension.js](bookmarkExtension.js.md) — Bookmarks drawn in the text as decorations
 - [bookmarkLinks.js](bookmarkLinks.js.md) — Links to bookmarks and headings (`file.md#name`)
 - [chatAttachments.js](chatAttachments.js.md) — Chat attachments (images, PDF) and token usage formatting
+- [documentExport.js](documentExport.js.md) — Print and exports of a document, open in a tab or only on disk
 - [documentSchema.js](documentSchema.js.md) — The extensions that read a document from Markdown and write it back
 - [safeWriteExtensions.js](safeWriteExtensions.js.md) — Corrections where saving lost or changed text
 - [documentStats.js](documentStats.js.md) — Word, sentence and reading-time statistics of a document
+- [droppedFiles.js](droppedFiles.js.md) — The files of a drop, each listed once
 - [editorInsert.js](editorInsert.js.md) — Inserts a Markdown text into the editor in place of a range, keeping formatting
 - [embeddedImages.js](embeddedImages.js.md) — Embedded base64 images collapsed for display and for the assistant
 - [exportHtml.js](exportHtml.js.md) — HTML for PDF, print and DOCX: real anchors and heading ids
+- [diffLines.js](diffLines.js.md) — Line-level diff without dependencies
 - [fonts.js](fonts.js.md) — Editor fonts: bundled families and the Google Fonts catalog
 - [footnoteExtensions.js](footnoteExtensions.js.md) — Footnote references and definitions kept as written
 - [imageExtension.js](imageExtension.js.md) — Tiptap image node, also inside a link
@@ -24,6 +27,7 @@ Non-React helpers used by the editor and the assistant.
 - [keepSelectionExtension.js](keepSelectionExtension.js.md) — Tiptap extension keeping the selection visible when the editor loses focus
 - [layout.js](layout.js.md) — Panel layout: widths, clamping, persistence, and fitting on resize
 - [lineDiff.js](lineDiff.js.md) — Line-level diff used by the version diff dialog
+- [revisionConflict.js](revisionConflict.js.md) — What changed, when an agent's rewrite is refused
 - [listItemExtension.js](listItemExtension.js.md) — List items indented by the width of their own marker
 - [markdownSyntax.js](markdownSyntax.js.md) — Destination, text and title of links and images, written correctly
 - [markExtensions.js](markExtensions.js.md) — Safe writing of the Markdown marks and italic delimiters
