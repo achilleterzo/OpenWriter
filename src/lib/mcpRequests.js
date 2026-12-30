@@ -5,6 +5,7 @@ import { isInsidePath, samePath } from './pathCompare.js'
 import { t } from '../i18n/index.js'
 import { webIsolationNow } from './webIsolation.js'
 import { documentRevision } from './documentRevision.js'
+import { describeRevisionConflict, rememberRead } from './revisionConflict.js'
 import { agentTabAllowed, allowAgentTab, hostOf } from './agentTabAccess.js'
 
 /**
@@ -144,6 +145,7 @@ export async function handleMcpRequest({ tool, args = {} }, { api, toolBridge, p
     const size = Math.min(READ_MAX_CHARS, Math.max(1, Number.parseInt(args.limit, 10) || READ_DEFAULT_CHARS))
     const content = markdown.slice(offset, offset + size)
     const end = offset + content.length
+    rememberRead(markdown)
     return JSON.stringify({
       title: tab.title,
       unsavedChanges: Boolean(tab.dirty),
@@ -184,7 +186,16 @@ export async function handleMcpRequest({ tool, args = {} }, { api, toolBridge, p
   if (given) {
     try { toolBridge.getDocument(given) } catch { await run('open_document', { path: given }) }
   }
-  const result = await run(tool, args)
+  let result
+  try {
+    result = await run(tool, args)
+  } catch (error) {
+    // Rifiuto per revisione superata (vedi aiTools.js): si aggiunge che cosa è cambiato.
+    if (tool !== 'replace_document') throw error
+    const current = toolBridge.getDocument(given || undefined).editor.getMarkdown()
+    if (args.base_revision === documentRevision(current)) throw error
+    throw new Error(`${error.message}\n\n${describeRevisionConflict(args.base_revision, current)}`)
+  }
   if (edited) {
     activate(edited.id)
     notify(edited.title)
