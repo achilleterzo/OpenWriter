@@ -191,8 +191,10 @@ test('mcp: la credenziale arriva al processo del server come variabile d\'ambien
   const broken = store.save({ project, server: { name: 'Broken', type: 'stdio', command: process.execPath, args: ['-e', 'process.exit(1)'], enabledTools: ['x'] } })
   store.trust(project, broken.id)
   const result = await service.tools(project)
-  assert.ok(result.problems.some((problem) => problem.server === 'Broken' && problem.error), 'un server che si chiude subito è un problema, non un blocco')
-  assert.ok(result.tools.length >= 1, 'gli altri server restano')
+  assert.deepEqual(result.problems, [], 'un server spento non è un problema finché non lo si usa')
+  assert.ok(result.tools.some((tool) => tool.name === 'broken__call_tool'), 'resta offerto al modello')
+  await assert.rejects(service.call(project, 'broken__call_tool', { tool: 'x' }), /"Broken" is not available right now.*probably not open/)
+  assert.match(await service.call(project, 'fake__list_tools', {}), /tools/, 'gli altri server restano')
 
   // L'esito di ogni collegamento resta salvato: strumenti già letti per il server che risponde, errore per quello spento (con gli strumenti di prima).
   const listed = store.list(project).project

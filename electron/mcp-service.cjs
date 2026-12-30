@@ -8,6 +8,9 @@ const MAX_RESULT_CHARS = 20000
 const MAX_SCHEMA_CHARS = 6000
 const MAX_NAME_CHARS = 64
 
+// Errori di un collegamento che non c'è (applicazione chiusa, server spento): non sono risposte dello strumento.
+const OFFLINE = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|EPIPE|not connected|connection closed/i
+
 const slugOf = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20) || 'server'
 const safePart = (value) => String(value).replace(/[^a-zA-Z0-9_-]/g, '_')
 
@@ -63,6 +66,10 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
     return tools
   }
 
+  // Quello che legge il modello quando il servizio non risponde: di solito è un programma che l'utente non ha aperto.
+  const unavailable = (entry, error) => new Error(`The service "${entry.server.name}" is not available right now (${error.message}). If it is an application on this computer, it is probably not open: tell the user to open it (or to check it in the project settings, Services) and then ask again. Do not retry on your own and do not work around it.`)
+  const reach = (entry) => toolsOf(entry).catch((error) => { throw unavailable(entry, error) })
+
   // Chiede il permesso di usare il server (se non l'ha già), chiama lo strumento e accorcia il risultato.
   // Non si chiede con «sempre», con «questa sessione» già dato o con «Approva per me»; il servizio impostato su «chiedi ogni volta» chiede sempre; «mai» blocca tutto.
   async function authorize(entry, tool, args, { project, autoApprove, session }) {
@@ -84,7 +91,13 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
 
   async function runTool(entry, tool, args, options) {
     await authorize(entry, tool, args, options)
-    const { text, isError } = await client.callTool(entry, tool.name, args)
+    const { text, isError } = await client.callTool(entry, tool.name, args).catch((error) => {
+      if (!OFFLINE.test(error.message)) throw error
+      // L'elenco in memoria non vale più: alla prossima richiesta il servizio si interroga di nuovo.
+      listed.delete(entry.key)
+      store.setStatus?.(entry.server.id, { error: error.message })
+      throw unavailable(entry, error)
+    })
     const clipped = text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n[…result cut at ${MAX_RESULT_CHARS} characters]` : text
     if (isError) throw new Error(clipped || 'The tool reported an error')
     return clipped || '(no output)'
@@ -108,9 +121,9 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
 
   return {
     /**
-     * Gli strumenti da offrire al modello per il progetto: { tools: [{ name, description, inputSchema, server, readOnly }], problems: [{ server, state | error }] }.
+     * Gli strumenti da offrire al modello per il progetto: { tools: [{ name, description, inputSchema, server, readOnly }], problems: [{ server, state }] }.
      * Ogni servizio è un nome («servizio__») con due strumenti: elenca e chiama. I suoi strumenti entrano nel contesto solo quando il modello li chiede.
-     * Un server che non parte non blocca gli altri: finisce tra i problemi.
+     * Qui non si collega nessun server: un programma chiuso non è un problema finché il modello non lo usa, e allora la chiamata glielo dice.
      */
     async tools(project) {
       const table = new Map()
@@ -122,7 +135,6 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
         if (!server.enabledTools.length) continue
         if (store.permission(project, entry.key, entry.hash) === 'never') { problems.push({ server: server.name, state: 'denied' }); continue }
         if (entry.state !== 'ready') { problems.push({ server: server.name, state: entry.state }); continue }
-        try { await toolsOf(entry) } catch (error) { problems.push({ server: server.name, error: error.message }); continue }
         let slug = slugOf(server.name)
         for (let n = 2; slugs.has(slug); n += 1) slug = `${slugOf(server.name).slice(0, 17)}_${n}`
         slugs.add(slug)
@@ -159,8 +171,8 @@ function createMcpService({ store, client, confirm, oauth = null, openExternal =
       if (!found) throw new Error(`Tool not available: ${name}`)
       const { entry, meta } = found
       const given = args && typeof args === 'object' ? args : {}
-      if (meta === 'list') return listServiceTools(entry, await toolsOf(entry), given)
-      const tool = (await toolsOf(entry)).find((item) => item.name === String(given.tool ?? ''))
+      if (meta === 'list') return listServiceTools(entry, await reach(entry), given)
+      const tool = (await reach(entry)).find((item) => item.name === String(given.tool ?? ''))
       // La selezione si rilegge a ogni chiamata: uno strumento spento nel frattempo non si chiama.
       const current = store.active(project).find((item) => item.key === entry.key)
       if (!tool || !current?.server.enabledTools.includes(tool.name)) throw new Error(`Tool not available: ${given.tool}. Use the list tool of this service to see the ones you can call.`)
