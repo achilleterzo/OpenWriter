@@ -15,3 +15,5 @@ Text search in the files of a project, literal or with a regular expression — 
 - When a literal pattern has no matches and contains regular-expression symbols, the result carries a `hint` suggesting `regex=true`.
 - The result holds `pattern`, `regex`, `output`, `filesSearched`, `filesMatched`, `totalMatches`, `shown`, `results`, and optionally `unsavedEditsIncluded`, `hint`, `autoRegex` and `truncated`.
 - `formatSearch(result)`: the text an AI model reads — a header ("N matches in M files (K files searched[, U with unsaved edits from the editor]) for text “pattern”", with the note when the pattern was read as an expression), then one line per file (`path (N)`) or one per match (`path:line: text`, with the context lines indented as `path-  text`), and the truncation note at the end.
+
+Folders and files are read in parallel (3 at a time, one less than the threads Node uses for files), which matters on a network disk where the time is mostly waiting; they are examined in tree order, so the results and where they are cut do not depend on which read ends first.

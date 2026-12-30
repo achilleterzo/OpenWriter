@@ -8,6 +8,9 @@ const { decodeBytes } = require('./text-encoding.cjs')
  * Restituisce l'elenco dei file che contengono il testo (output "files", il più economico: poi si leggono solo quelli), le righe (output "lines",
  * con contesto facoltativo) o solo i conti (output "count"). Salta `.ow`, `.git`, `node_modules`, le cartelle nascoste, i file troppo grandi e i binari.
  *
+ * Cartelle e file si leggono in parallelo (su un disco di rete il tempo è quasi tutto attesa), ma si esaminano nell'ordine dell'albero: i risultati, e dove
+ * vengono tagliati, non dipendono da quale lettura finisce prima.
+ *
  * Si cerca sempre in un worker: leggere un progetto intero, su un disco lento, non deve fermare l'applicazione. Allo scadere di BUDGET_MS la ricerca si ferma
  * tra un file e l'altro e restituisce quel che ha trovato, dicendolo. Se non si ferma da sé (una regex catastrofica, con il backtracking, o una lettura bloccata)
  * il worker si interrompe dopo HARD_TIMEOUT_MS. Se il worker non parte (ambiente senza worker_threads) si cerca nel thread, rifiutando i pattern con
@@ -26,6 +29,8 @@ const MAX_OUTPUT_CHARS = 30000
 const MAX_VISITED_FILES = 20000
 const BUDGET_MS = 20000
 const HARD_TIMEOUT_MS = 30000
+// Letture insieme: una in meno dei thread che Node usa per i file (4), così le altre operazioni del processo (un salvataggio) non aspettano la ricerca.
+const PARALLEL_READS = 3
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -45,10 +50,36 @@ function buildExpression({ pattern, regex, caseSensitive }) {
   try { return new RegExp(regex ? source : escapeRegExp(source), caseSensitive ? '' : 'i') } catch (error) { throw new Error(error.message.startsWith('Invalid regular expression') ? error.message : `Invalid regular expression: ${error.message}`) }
 }
 
+// Coda di letture: al più PARALLEL_READS insieme. `first` passa davanti alle altre. Un compito non deve fallire: restituisce lui un valore di ripiego.
+function readQueue() {
+  const waiting = []
+  let active = 0
+  let stopped = false
+  const pump = () => {
+    while (!stopped && active < PARALLEL_READS && waiting.length) {
+      active += 1
+      const { task, resolve } = waiting.shift()
+      task().then((value) => { active -= 1; resolve(value); pump() })
+    }
+  }
+  const job = (task, resolve) => ({ task, resolve })
+  return {
+    // Più compiti insieme, davanti a tutti e nel loro ordine.
+    first(tasks) {
+      const jobs = []
+      const promises = tasks.map((task) => new Promise((resolve) => { jobs.push(job(task, resolve)) }))
+      waiting.unshift(...jobs)
+      pump()
+      return promises
+    },
+    stop() { stopped = true; waiting.length = 0 },
+  }
+}
+
 // Quantificatore dentro un gruppo che a sua volta è quantificato, per esempio (a+)+ : tipico del backtracking esponenziale.
 const NESTED_QUANTIFIER = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)[+*{]/
 
-function runSearch(options) {
+async function runSearch(options) {
   const { root, start, output = 'files', context = 0, regex = false } = options
   const expression = buildExpression(options)
   const mode = ['files', 'lines', 'count'].includes(output) ? output : 'files'
@@ -90,20 +121,27 @@ function runSearch(options) {
     return `${from > 0 ? '…' : ''}${trimmed.slice(from, to)}${to < trimmed.length ? '…' : ''}`
   }
 
-  const searchFile = (file) => {
-    let content = unsaved.get(key(file))
-    if (content !== undefined) unsavedUsed += 1
-    else {
-      let buffer
-      try {
-        const size = fs.statSync(file).size
-        if (size > MAX_FILE_BYTES) { skipped.push({ path: relative(file), reason: `too large (${(size / 1048576).toFixed(1)} MB)` }); return }
-        buffer = fs.readFileSync(file)
-      } catch { return }
-      const decoded = decodeBytes(buffer)
-      if (!decoded) { skipped.push({ path: relative(file), reason: 'binary' }); return }
-      content = decoded.text
-    }
+  const queue = readQueue()
+
+  // Il contenuto di un file: { text }, { unsaved }, { skipped: motivo } o {} se non si legge.
+  const load = async (file) => {
+    const edited = unsaved.get(key(file))
+    if (edited !== undefined) return { text: edited, unsaved: true }
+    let buffer
+    try {
+      const { size } = await fs.promises.stat(file)
+      if (size > MAX_FILE_BYTES) return { skipped: `too large (${(size / 1048576).toFixed(1)} MB)` }
+      buffer = await fs.promises.readFile(file)
+    } catch { return {} }
+    const decoded = decodeBytes(buffer)
+    return decoded ? { text: decoded.text } : { skipped: 'binary' }
+  }
+
+  const searchFile = (file, loaded) => {
+    if (loaded.skipped) skipped.push({ path: relative(file), reason: loaded.skipped })
+    const content = loaded.text
+    if (content === undefined) return
+    if (loaded.unsaved) unsavedUsed += 1
     filesSearched += 1
     const lines = content.split(/\r?\n/)
     const hits = []
@@ -143,30 +181,62 @@ function runSearch(options) {
     return !out
   })
 
-  const walk = (directory) => {
+  const isExcluded = (folder) => excluded.some((item) => key(item) === key(folder))
+  const listings = new Map()
+  // Appena una cartella è elencata si chiedono le sue sottocartelle, davanti alle altre in coda: si va avanti più o meno nell'ordine in cui si esamineranno.
+  const list = async (directory) => {
     let entries = []
-    try { entries = fs.readdirSync(directory, { withFileTypes: true }) } catch { return }
+    try { entries = await fs.promises.readdir(directory, { withFileTypes: true }) } catch { return [] }
     entries.sort((left, right) => left.name.localeCompare(right.name))
+    entries = entries.filter((entry) => !SKIPPED_NAMES.has(entry.name) && !entry.name.startsWith('.'))
+    if (!expired()) prefetch(entries.filter((entry) => entry.isDirectory()).map((entry) => path.join(directory, entry.name)).filter((folder) => !isExcluded(folder)))
+    return entries
+  }
+  const prefetch = (folders) => {
+    const promises = queue.first(folders.map((folder) => () => list(folder)))
+    folders.forEach((folder, index) => listings.set(folder, promises[index]))
+  }
+
+  // I file da cercare, nell'ordine dell'albero.
+  async function* walk(directory) {
+    if (!listings.has(directory)) prefetch([directory])
+    const entries = await listings.get(directory)
+    listings.delete(directory)
     for (const entry of entries) {
       if (expired()) return
       if (visited > MAX_VISITED_FILES) { truncated = true; return }
-      if (SKIPPED_NAMES.has(entry.name) || entry.name.startsWith('.')) continue
       const full = path.join(directory, entry.name)
       if (entry.isDirectory()) {
-        if (excluded.some((folder) => key(folder) === key(full))) excludedSeen.add(relative(full))
-        else walk(full)
+        if (isExcluded(full)) excludedSeen.add(relative(full))
+        else yield* walk(full)
       }
-      else if (accept(full, entry.name)) { visited += 1; searchFile(full) }
+      else if (accept(full, entry.name)) { visited += 1; yield full }
+    }
+  }
+
+  async function* files() {
+    for (const from of starts) {
+      if (expired()) return
+      let isFile = false
+      try { isFile = (await fs.promises.stat(from)).isFile() } catch { /* cartella */ }
+      if (isFile) yield from; else yield* walk(from)
     }
   }
 
   if (regex && NESTED_QUANTIFIER.test(String(options.pattern)) && options.guardNested) throw new Error('This regular expression can take exponential time (a quantified group with a quantifier inside): simplify it')
-  for (const from of starts) {
-    if (expired()) break
-    let isFile = false
-    try { isFile = fs.statSync(from).isFile() } catch { /* cartella */ }
-    if (isFile) searchFile(from); else walk(from)
+  // Le letture avviate e non ancora esaminate, in ordine.
+  const reading = []
+  const examine = async () => {
+    const { file, loaded } = reading.shift()
+    const result = await loaded
+    searchFile(file, result)
   }
+  for await (const file of files()) {
+    reading.push({ file, loaded: queue.first([() => load(file)])[0] })
+    if (reading.length >= PARALLEL_READS) await examine()
+  }
+  while (reading.length && !expired()) await examine()
+  queue.stop()
   // Un testo letterale con i simboli di una regex senza risultati: probabilmente era un'espressione regolare.
   const hint = !regex && totalMatches === 0 && /[|()[\]\\^$*+?]/.test(String(options.pattern)) ? 'No literal matches. The pattern contains regular-expression symbols: if you meant a regular expression (for example a|b), pass regex=true.' : ''
   return { pattern: String(options.pattern), regex: Boolean(regex), output: mode, filesSearched, filesMatched, totalMatches, ...(unsavedUsed ? { unsavedEditsIncluded: unsavedUsed } : {}), ...(mode === 'count' ? {} : { shown: results.length, results }), ...(hint ? { hint } : {}), ...(skipped.length ? { skipped: skipped.slice(0, 10), skippedCount: skipped.length } : {}), ...(excludedSeen.size ? { excludedFolders: [...excludedSeen] } : {}), ...(timedOut ? { timedOut: true, truncated: true, note: `INCOMPLETE: the search stopped after ${Math.round(budget / 1000)} seconds, having searched only ${filesSearched} files (large project or slow disk): narrow it with path or glob` } : truncated ? { truncated: true, note: 'The result was cut: narrow it with path, glob or a more specific pattern, or raise maxResults' } : {}) }
@@ -174,7 +244,7 @@ function runSearch(options) {
 
 // Dentro un worker: si esegue la ricerca e si risponde al thread principale.
 if (!isMainThread && workerData?.type === 'project-search') {
-  try { parentPort.postMessage({ ok: true, value: runSearch(workerData.options) }) } catch (error) { parentPort.postMessage({ ok: false, error: error.message }) }
+  runSearch(workerData.options).then((value) => parentPort.postMessage({ ok: true, value }), (error) => parentPort.postMessage({ ok: false, error: error.message }))
 }
 
 function searchFiles(input) {
@@ -192,7 +262,7 @@ function searchFiles(input) {
   return new Promise((resolve, reject) => {
     let worker
     try { worker = new Worker(__filename, { workerData: { type: 'project-search', options } }) } catch {
-      try { resolve(mark(runSearch({ ...options, guardNested: true }))) } catch (error) { reject(error) }
+      runSearch({ ...options, guardNested: true }).then((value) => resolve(mark(value)), reject)
       return
     }
     const timer = setTimeout(() => { worker.terminate(); reject(new Error(`The search did not finish within ${HARD_TIMEOUT_MS / 1000} seconds and was stopped: ${options.regex ? 'simplify the regular expression or ' : ''}narrow it with path or glob (a slow or sleeping disk can cause this: try again)`)) }, HARD_TIMEOUT_MS)
