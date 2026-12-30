@@ -57,7 +57,8 @@ function parseArguments(argv) {
   const result = {}
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index]
-    if (flag === '--project' || flag === '--data') result[flag.slice(2)] = argv[(index += 1)]
+    if (flag === '--trace') result.trace = true
+    else if (flag === '--project' || flag === '--data') result[flag.slice(2)] = argv[(index += 1)]
     else if (flag === '--read-only') result.readOnly = true
     else if (flag === '--http') result.http = true
     else if (flag === '--port' || flag === '--token') result[flag.slice(2)] = argv[(index += 1)]
@@ -378,9 +379,9 @@ function readChat({ id, from, limit, includeTools }) {
 const TOOLS = [
   {
     name: 'project_info',
-    description: 'Describes the OpenWriter project this server is reading: folder, how it was chosen, name, sub-projects, languages and active skills, the documents it can reach outside the project folder (linked documents and documents open in OpenWriter; any other path is refused), the folders the user marked (markedFolders: documentation, adr = decision records, design, source = code, bibliography = source material by others to cite and not rewrite, manuscript = the work itself, sheets = reference sheets to check consistency against, or excluded: search_files and search_knowledge skip an excluded folder unless their path points into it, so search there only when the user asks) and the DOCUMENT THE USER HAS IN FRONT in OpenWriter (activeDocument) with the other open ones. Call it first to know where you are and what the user is working on: tools that take a "document" default to the active one.',
+    description: 'Describes the OpenWriter project this server is reading: folder, how it was chosen, name, sub-projects, languages and active skills, the documents it can reach outside the project folder (linked documents and documents open in OpenWriter; any other path is refused), the folders the user marked (markedFolders: documentation, adr = decision records, design, source = code, bibliography = source material by others to cite and not rewrite, manuscript = the work itself, sheets = reference sheets to check consistency against, or excluded: search_files and search_knowledge skip an excluded folder unless their path points into it, so search there only when the user asks) the DOCUMENT THE USER HAS IN FRONT in OpenWriter (activeDocument) with the other open ones, and editorBridge: whether editing in the editor works right now (reachable, the pid and mode, development or production, of the OpenWriter instance that answers, how many instances are running, editor, and a code saying what failed; if it is not reachable do not keep retrying the editor tools). Call it first to know where you are and what the user is working on: tools that take a "document" default to the active one.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    run() {
+    async run() {
       const { path: project, source } = resolveProject()
       const settings = projectFile.getSettings()
       const app = appContext(project)
@@ -388,6 +389,8 @@ const TOOLS = [
         project,
         chosenFrom: source,
         activeDocument: app?.active || null,
+        // Se le modifiche nell'editor sono possibili adesso, e in caso contrario in quale fase si ferma il collegamento.
+        editorBridge: await editorBridgeStatus(),
         // Lo spazio di lavoro attivo limita i progetti offerti sotto (sharedWithThisProject): list_workspaces li elenca, open_workspace cambia quello attivo.
         workspace: workspacesStore.active() === 'all' ? 'All' : workspacesStore.get(workspacesStore.active()).name,
         openDocuments: app?.open || [],
@@ -510,7 +513,7 @@ const TOOLS = [
   },
   {
     name: 'search_files',
-    description: 'Searches the text of the project files for a word, a phrase or a regular expression, so you read only the files that matter. By default it returns the LIST OF FILES that contain it, with the number of matches; to judge whether a file really is about the subject do not open it whole: output=lines gives the matching lines (long lines are shown around the match) (with "context" lines around them), output=count only the totals. Case-insensitive and literal unless regex=true. Searches .md, .markdown and .txt unless you give "glob" (for example "*.md, *.js", "src/**/*.js"), so it also covers code. Sub-projects included; .ow, .git, node_modules, hidden folders, binaries and files over 2 MB are skipped. It uses the unsaved text of the documents open in OpenWriter when the app is running (otherwise the files on disk). search_documents is an alias.',
+    description: 'Searches the text of the project files for a word, a phrase or a regular expression, so you read only the files that matter. By default it returns the LIST OF FILES that contain it, with the number of matches; to judge whether a file really is about the subject do not open it whole: output=lines gives the matching lines (long lines are shown around the match) (with "context" lines around them), output=count only the totals. Case-insensitive and literal unless regex=true. Searches .md, .markdown and .txt unless you give "glob" (for example "*.md, *.js", "src/**/*.js"), so it also covers code. Sub-projects included; .ow, .git, node_modules, hidden folders, binaries and files over 64 MB are skipped. Reference folders and other shared projects are searched too, one at a time, with path="@name/" (read-only). It uses the unsaved text of the documents open in OpenWriter when the app is running (otherwise the files on disk). search_documents is an alias.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -518,7 +521,7 @@ const TOOLS = [
         query: { type: 'string', description: 'alias of pattern' },
         regex: { type: 'boolean', description: 'true to read the pattern as a regular expression (default: literal text, but a pattern with | or other regex symbols such as \\s, \\w, .* is read as a regular expression, so a|b works); false forces literal text' },
         caseSensitive: { type: 'boolean', description: 'default false' },
-        path: { type: 'string', description: 'optional: folder (or file) relative to the project root' },
+        path: { type: 'string', description: 'optional: folder (or file) relative to the project root, or "@name/…" for a reference folder or another shared project' },
         label: { type: 'string', enum: LABELS, description: 'optional: only the folders the user marked so (project_info lists them); with "source" and no glob every text file is searched, code included' },
         glob: { type: 'string', description: 'optional: file names to search, comma separated (default: .md, .markdown, .txt)' },
         output: { type: 'string', enum: ['files', 'lines', 'count'], description: 'default "files"' },
@@ -528,10 +531,23 @@ const TOOLS = [
       additionalProperties: false,
     },
     async run(args) {
+      const options = { pattern: args.pattern ?? args.query, regex: args.regex === undefined || args.regex === null || args.regex === '' ? undefined : isTrue(args.regex), caseSensitive: isTrue(args.caseSensitive), label: args.label, glob: args.glob, output: args.output || 'files', context: args.context, maxResults: args.maxResults }
+      // Una cartella di riferimento o un altro progetto (`@sigla/…`): stessa ricerca, chiusa in quella cartella, con gli stessi limiti; i percorsi tornano con la sigla.
+      const outside = outsideRoot(args.path)
+      if (outside) {
+        const found = await outsideTools(outside.root).search({ ...options, path: outside.relative })
+        const named = (file) => withPrefix(outside.name, file)
+        return {
+          ...found,
+          ...(found.results ? { results: found.results.map((entry) => ({ ...entry, path: named(entry.path) })) } : {}),
+          ...(found.skipped ? { skipped: found.skipped.map((entry) => ({ ...entry, path: named(entry.path) })) } : {}),
+          ...(found.excludedFolders ? { excludedFolders: found.excludedFolders.map(named) } : {}),
+        }
+      }
       // Con l'app aperta, il testo non salvato dei documenti aperti vale al posto del file su disco (altrimenti si cercherebbe in una versione vecchia).
       let overrides = []
       try { overrides = JSON.parse(await bridgeCall('dirty_documents', {})) } catch { /* app chiusa o modifiche degli agenti spente: si cerca su disco */ }
-      return projectTools.search({ overrides, pattern: args.pattern ?? args.query, regex: args.regex === undefined || args.regex === null || args.regex === '' ? undefined : isTrue(args.regex), caseSensitive: isTrue(args.caseSensitive), path: args.path, label: args.label, glob: args.glob, output: args.output || 'files', context: args.context, maxResults: args.maxResults })
+      return projectTools.search({ ...options, overrides, path: args.path })
     },
   },
   {
@@ -563,7 +579,7 @@ const TOOLS = [
       // Con l'app aperta sullo stesso progetto la ricerca la fa l'app (ponte locale): è la stessa dell'assistente, quindi anche per significato se il
       // progetto l'ha acceso. Se l'app non c'è, ha un'altra versione o ha aperto un altro progetto, si ripiega sull'indice letto direttamente.
       try { return await bridgeCall('search_knowledge', args) } catch (error) {
-        if (!/does not seem to be running|project open in OpenWriter|No project is open|did not answer|Unknown tool|Unexpected answer|socket hang up/i.test(String(error.message))) throw error
+        if (!BRIDGE_DOWN.test(error.message) && !/project open in OpenWriter|No project is open/i.test(error.message)) throw error
       }
       const query = String(args.query ?? '').trim()
       if (!query) throw new Error('Missing parameter "query"')
@@ -748,31 +764,110 @@ function bookmarkLink(file, name) {
   return /\s/.test(target) ? `<${target}>` : target
 }
 
-// Chiamata al ponte dell'app aperta (porta e token in mcp-bridge.json nei dati dell'app). Lancia con un messaggio chiaro se l'app non c'è.
-function bridgeCall(tool, args) {
-  let bridge
-  try { bridge = JSON.parse(fs.readFileSync(path.join(dataDirectory, 'mcp-bridge.json'), 'utf8')) } catch { bridge = null }
-  const notRunning = 'OpenWriter does not seem to be running (or this install has no editing bridge). Open the app with this project to edit documents in the editor; meanwhile you can leave notes and suggestions (add_note, suggest_insertion), which do not need the app.'
-  if (!bridge?.port || !bridge?.token) return Promise.reject(new Error(notRunning))
-  let project = null
-  try { project = projectPath() } catch { /* open_project funziona anche senza un progetto */ }
-  const payload = JSON.stringify({ project, tool, arguments: args, granted: [...granted] })
+// Chiamata al ponte dell'app aperta (porta e token nei dati dell'app: un file per istanza in bridges/, vedi mcp-bridge.cjs). Lancia con un messaggio chiaro se l'app non c'è.
+// Ogni fase che può fallire ha il suo codice, tra parentesi quadre nel messaggio e in `error.code`: `project_info` lo riporta. Mai il token né il contenuto del file.
+const BRIDGE_HINT = 'Open the app with this project to edit documents in the editor (if it is already open, restart it); meanwhile you can leave notes and suggestions (add_note, suggest_insertion), which do not need the app.'
+const bridgeError = (code, message) => Object.assign(new Error(`${message} [${code}]`), { code })
+const notRunning = (code, reason) => bridgeError(code, `OpenWriter does not seem to be running (or this install has no editing bridge): ${reason}. ${BRIDGE_HINT}`)
+// Gli errori del ponte per cui chi può fare da sé (ricerca, spazio di lavoro) ripiega senza l'app.
+const BRIDGE_DOWN = /does not seem to be running|did not answer|Unknown tool|Unexpected answer|connection to OpenWriter was lost/i
+
+// Le istanze pubblicate, dalla più recente: i file di bridges/ e quello comune (l'unico di un'app di versione precedente). I processi chiusi si saltano.
+// Lancia, con il codice della fase, se non ce n'è nessuna utilizzabile.
+function publishedBridges() {
+  const folder = path.join(dataDirectory, 'bridges')
+  let names = []
+  try { names = fs.readdirSync(folder).filter((name) => /^\d+\.json$/.test(name)) } catch { /* nessuna istanza con un file suo */ }
+  const common = path.join(dataDirectory, 'mcp-bridge.json')
+  const found = []
+  let problem = null
+  let closed = false
+  for (const file of [...names.map((name) => path.join(folder, name)), common]) {
+    let bridge
+    try { bridge = JSON.parse(fs.readFileSync(file, 'utf8')) } catch (error) {
+      if (error.code === 'ENOENT') continue
+      problem = error.code ? notRunning('bridge-file-unreadable', `${file} cannot be read (${error.code})`) : notRunning('bridge-file-invalid', `${file} is not valid`)
+      continue
+    }
+    if (!bridge?.port || !bridge?.token) { problem = notRunning('bridge-file-invalid', `${file} is not valid`); continue }
+    if (bridge.pid && !isAlive(bridge.pid)) { closed = true; continue }
+    if (!found.some((other) => other.token === bridge.token)) found.push(bridge)
+  }
+  if (!found.length) throw problem || (closed ? notRunning('bridge-unreachable', 'the app that published the bridge is no longer running') : notRunning('bridge-file-missing', `there is no ${common}`))
+  return found.sort((left, right) => String(right.startedAt || '').localeCompare(String(left.startedAt || '')))
+}
+
+function isAlive(pid) {
+  try { process.kill(pid, 0); return true } catch (error) { return error.code === 'EPERM' }
+}
+
+function postBridge(bridge, message, timeout) {
+  const payload = JSON.stringify(message)
   return new Promise((resolve, reject) => {
-    const request = http.request({ host: '127.0.0.1', port: bridge.port, path: '/call', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Authorization: `Bearer ${bridge.token}` }, timeout: 130000 }, (response) => {
+    const request = http.request({ host: '127.0.0.1', port: bridge.port, path: '/call', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Authorization: `Bearer ${bridge.token}` }, timeout }, (response) => {
       let body = ''
       response.setEncoding('utf8')
       response.on('data', (chunk) => { body += chunk })
       response.on('end', () => {
+        if (response.statusCode === 401) { reject(notRunning('bridge-unauthorized', 'the app refused the credentials of the bridge file, which is out of date')); return }
         let parsed
-        try { parsed = JSON.parse(body) } catch { reject(new Error(`Unexpected answer from OpenWriter (${response.statusCode})`)); return }
+        try { parsed = JSON.parse(body) } catch { reject(bridgeError('bridge-bad-answer', `Unexpected answer from OpenWriter (${response.statusCode})`)); return }
         if (parsed.ok) resolve(String(parsed.text ?? ''))
         else reject(new Error(parsed.error || `OpenWriter refused the request (${response.statusCode})`))
       })
     })
-    request.on('timeout', () => request.destroy(new Error('OpenWriter did not answer in time')))
-    request.on('error', (error) => reject(error.code === 'ECONNREFUSED' || error.code === 'ECONNRESET' ? new Error(notRunning) : error))
+    request.on('timeout', () => request.destroy(bridgeError('bridge-timeout', 'OpenWriter did not answer in time')))
+    request.on('error', (error) => {
+      if (error.code === 'ECONNREFUSED') reject(notRunning('bridge-unreachable', 'nothing answers at the address of the bridge file'))
+      else if (error.code === 'ECONNRESET') reject(bridgeError('bridge-connection-lost', 'The connection to OpenWriter was lost: the request may or may not have been applied, read the document again before repeating it'))
+      else reject(error)
+    })
     request.end(payload)
   })
+}
+
+// Tra più istanze si sceglie quella che ha aperto il progetto (la più recente, se sono più d'una); poi una che non lo sa dire (versione precedente), poi la più recente.
+async function chooseBridge(project) {
+  const bridges = publishedBridges()
+  if (bridges.length === 1) return bridges[0]
+  const ranks = await Promise.all(bridges.map(async (bridge) => {
+    try { return JSON.parse(await postBridge(bridge, { project, tool: 'bridge_status', arguments: { probe: false } }, 3000)).project === 'open' ? 3 : 1 } catch (error) { return /Unknown tool/.test(error.message) ? 2 : 0 }
+  }))
+  return bridges[ranks.indexOf(Math.max(...ranks))]
+}
+
+async function bridgeCall(tool, args, { timeout = 130000, bridge } = {}) {
+  let project = null
+  try { project = projectPath() } catch { /* open_project funziona anche senza un progetto */ }
+  // `open_project` va all'istanza che ha già il progetto richiesto, se c'è; altrimenti a quella che ha il progetto dell'agente.
+  let chosen = bridge
+  if (!chosen && tool === 'open_project') {
+    const target = await chooseBridge(args.path)
+    const shows = await postBridge(target, { project: args.path, tool: 'bridge_status', arguments: { probe: false } }, 3000).then((text) => JSON.parse(text).project === 'open', () => false)
+    chosen = shows ? target : await chooseBridge(project)
+  }
+  chosen ||= await chooseBridge(project)
+  return postBridge(chosen, { project, tool, arguments: args, granted: [...granted] }, timeout)
+}
+
+// Stato del collegamento con l'editor, per `project_info`: si controlla a ogni chiamata, senza ritentare. `pid` e `mode` dicono quale istanza risponde.
+async function editorBridgeStatus() {
+  const checkedAt = new Date().toISOString()
+  let bridge
+  let instances = 0
+  try {
+    let project = null
+    try { project = projectPath() } catch { /* senza progetto */ }
+    instances = publishedBridges().length
+    bridge = await chooseBridge(project)
+    const status = JSON.parse(await bridgeCall('bridge_status', {}, { timeout: 5000, bridge }))
+    return { reachable: true, ...status, instances, checkedAt }
+  } catch (error) {
+    const known = bridge ? { ...(bridge.pid ? { pid: bridge.pid } : {}), ...(bridge.mode ? { mode: bridge.mode } : {}), instances } : {}
+    // Un'app di una versione precedente risponde ma non conosce il controllo: lo stato dell'editor resta sconosciuto.
+    if (/Unknown tool/.test(error.message)) return { reachable: true, ...known, editor: 'unknown', checkedAt }
+    return { reachable: false, ...known, editor: 'unknown', code: error.code || 'bridge-error', detail: error.message, checkedAt }
+  }
 }
 
 const EDIT_NOTE = 'Only when the user asks for a direct change (otherwise propose with add_note). They accept or reject it in OpenWriter, which must be running (a closed document is opened); the file is written only when they save.'
@@ -870,7 +965,7 @@ const WRITE_TOOLS = [
       const found = isAll ? null : workspacesStore.find(wanted)
       if (!isAll && !found) throw new Error(`Workspace "${wanted}" not found. Available: ${['All', ...workspacesStore.list().map((item) => item.name)].join(', ')}`)
       try { return await bridgeCall('open_workspace', { name: wanted }) } catch (error) {
-        if (!/does not seem to be running|did not answer|Unknown tool|Unexpected answer|socket hang up/i.test(String(error.message))) throw error
+        if (!BRIDGE_DOWN.test(error.message)) throw error
       }
       workspacesStore.setActive(found ? found.id : 'all')
       return `The workspace "${found ? found.name : 'All'}" is now active (OpenWriter is not running: it takes effect when the app starts).`
@@ -1103,7 +1198,28 @@ function textResult(value, isError = false) {
   return { content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) }
 }
 
+// `--trace` (o OPENWRITER_MCP_TRACE=1): una riga su stderr per ogni chiamata, per isolare gli errori di trasporto. Identificativo, strumento, durata,
+// richieste in corso ed esito: mai argomenti né contenuti.
+const TRACE = args.trace === true || /^(1|true)$/i.test(process.env.OPENWRITER_MCP_TRACE || '')
+let running = 0
+
 async function handle(message) {
+  if (!TRACE || message.method !== 'tools/call') return dispatch(message)
+  const started = Date.now()
+  running += 1
+  log(`call id=${JSON.stringify(message.id)} tool=${JSON.stringify(message.params?.name)} concurrent=${running} start`)
+  let outcome = 'failed'
+  try {
+    const result = await dispatch(message)
+    outcome = result.isError ? 'error' : 'ok'
+    return result
+  } finally {
+    running -= 1
+    log(`call id=${JSON.stringify(message.id)} ms=${Date.now() - started} outcome=${outcome}`)
+  }
+}
+
+async function dispatch(message) {
   switch (message.method) {
     case 'initialize': {
       const requested = message.params?.protocolVersion
@@ -1140,6 +1256,8 @@ async function handle(message) {
 
 // Trasporto HTTP (Streamable HTTP, solo risposte JSON) per i client che non possono avviare un processo: `--http --port <n> --token <segreto>`.
 // Ascolta solo su 127.0.0.1; ogni richiesta richiede il token (Authorization: Bearer) e niente Origin (contro le pagine web e il DNS rebinding).
+const HTTP_KEEP_ALIVE_MS = 120_000
+
 function startHttp() {
   const crypto = require('node:crypto')
   const token = String(args.token || '')
@@ -1185,6 +1303,10 @@ function startHttp() {
       try { reply(response, 500, failure(null, -32603, error.message)) } catch { /* connessione chiusa */ }
     }
   })
+  // I client tengono aperta la connessione per riusarla (spesso 90 secondi). Il predefinito di Node la chiude dopo 5: la richiesta che parte in quel momento,
+  // o mentre il processo è fermo su un disco lento, trova la connessione chiusa e il client riporta un errore di trasporto.
+  server.keepAliveTimeout = HTTP_KEEP_ALIVE_MS
+  server.headersTimeout = HTTP_KEEP_ALIVE_MS + 5000
   server.on('error', (error) => { log('HTTP server error:', error.message); process.exit(1) })
   server.listen(Number.isInteger(port) ? port : 0, '127.0.0.1', () => log(`HTTP listening on http://127.0.0.1:${server.address().port}/mcp (data: ${dataDirectory})`))
 }
