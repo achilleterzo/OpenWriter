@@ -40,7 +40,6 @@
   "Apply correction…": "Korrektur anwenden…",
   "Apply the correction suggested by this note": "Wende die von dieser Notiz vorgeschlagene Korrektur an",
   "Apply to the document": "Auf das Dokument anwenden",
-  "Archives the note without changing the document": "Archiviert die Notiz, ohne das Dokument zu ändern",
   "Ash": "Asche",
   "Ask the assistant to check whether the note still applies: if not it is archived, otherwise it is aligned to the current text": "Lässt den Assistenten prüfen, ob die Notiz noch zutrifft: Wenn nicht, wird sie archiviert, sonst an den aktuellen Text angepasst",
   "Ask to proofread, rewrite or discuss the document. If you select some text, the assistant works on that.": "Bitte darum, das Dokument zu korrigieren, umzuschreiben oder zu besprechen. Wenn du Text markierst, arbeitet der Assistent damit.",
@@ -1688,7 +1687,6 @@
   "no answer": "keine Antwort",
   "Responding · {count} tools offered": "Antwortet · {count} Werkzeuge angeboten",
   "Check the service": "Dienst prüfen",
-  "The service “{name}” is not reachable: {error}": "Der Dienst „{name}“ ist nicht erreichbar: {error}",
   "Tools of this project": "Werkzeuge dieses Projekts",
   "Use the selection of the computer": "Auswahl des Computers verwenden",
   "Customize for this project": "Für dieses Projekt anpassen",
@@ -1795,5 +1793,13 @@
   "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter kann die Datei mit Ihren Tabs und Entwürfen nicht lesen",
   "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.\nFile: {file}": "Damit ihr Inhalt erhalten bleibt, wird die Datei nicht überschrieben: Änderungen an Tabs und Entwürfen werden erst gespeichert, wenn sie gelesen werden kann. Speichern Sie Ihre Dokumente in Dateien.\nDatei: {file}",
   "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Eine Kopie mit dem Text Ihrer Entwürfe wurde beiseitegelegt. Sie können sie mit einem Texteditor öffnen:\n{file}",
-  "Show the file": "Datei anzeigen"
+  "Show the file": "Datei anzeigen",
+  "Sign in to {site}": "Anmelden bei {site}",
+  "The site says: “{realm}”": "Die Website meldet: „{realm}“",
+  "The user name or password was not accepted.": "Benutzername oder Passwort wurden nicht akzeptiert.",
+  "This connection is not secure: the password travels unencrypted and cannot be saved.": "Diese Verbindung ist nicht sicher: Das Passwort wird unverschlüsselt übertragen und kann nicht gespeichert werden.",
+  "User name": "Benutzername",
+  "Password": "Passwort",
+  "Save for this site": "Für diese Website speichern",
+  "HTTP sign-in": "HTTP-Anmeldung"
 }

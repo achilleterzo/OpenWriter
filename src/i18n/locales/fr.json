@@ -40,7 +40,6 @@
   "Apply correction…": "Appliquer la correction…",
   "Apply the correction suggested by this note": "Applique la correction suggérée par cette note",
   "Apply to the document": "Appliquer au document",
-  "Archives the note without changing the document": "Archive la note sans modifier le document",
   "Ash": "Cendre",
   "Ask the assistant to check whether the note still applies: if not it is archived, otherwise it is aligned to the current text": "Demande à l'assistant si la note est encore valable : sinon elle est archivée, sinon elle est alignée sur le texte actuel",
   "Ask to proofread, rewrite or discuss the document. If you select some text, the assistant works on that.": "Demandez de corriger, de réécrire ou de discuter le document. Si vous sélectionnez du texte, l'assistant travaille dessus.",
@@ -1688,7 +1687,6 @@
   "no answer": "aucune réponse",
   "Responding · {count} tools offered": "Répond · {count} outils proposés",
   "Check the service": "Vérifier le service",
-  "The service “{name}” is not reachable: {error}": "Le service « {name} » est injoignable : {error}",
   "Tools of this project": "Outils de ce projet",
   "Use the selection of the computer": "Utiliser la sélection de l'ordinateur",
   "Customize for this project": "Personnaliser pour ce projet",
@@ -1795,5 +1793,13 @@
   "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter ne peut pas lire le fichier de vos onglets et brouillons",
   "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.\nFile: {file}": "Pour conserver son contenu, le fichier n'est pas écrasé : les modifications des onglets et brouillons ne sont pas enregistrées tant qu'il est illisible. Enregistrez vos documents dans des fichiers.\nFichier : {file}",
   "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "Une copie contenant le texte de vos brouillons a été mise de côté. Vous pouvez l'ouvrir avec un éditeur de texte :\n{file}",
-  "Show the file": "Afficher le fichier"
+  "Show the file": "Afficher le fichier",
+  "Sign in to {site}": "Se connecter à {site}",
+  "The site says: “{realm}”": "Le site indique : « {realm} »",
+  "The user name or password was not accepted.": "Le nom d’utilisateur ou le mot de passe a été refusé.",
+  "This connection is not secure: the password travels unencrypted and cannot be saved.": "Cette connexion n’est pas sécurisée : le mot de passe circule en clair et ne peut pas être enregistré.",
+  "User name": "Nom d’utilisateur",
+  "Password": "Mot de passe",
+  "Save for this site": "Enregistrer pour ce site",
+  "HTTP sign-in": "Accès HTTP"
 }

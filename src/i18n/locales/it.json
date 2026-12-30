@@ -40,7 +40,6 @@
   "Apply correction…": "Applica correzione…",
   "Apply the correction suggested by this note": "Applica la correzione suggerita da questa nota",
   "Apply to the document": "Applica al documento",
-  "Archives the note without changing the document": "Archivia la nota senza modificare il documento",
   "Ash": "Cenere",
   "Ask the assistant to check whether the note still applies: if not it is archived, otherwise it is aligned to the current text": "Chiede all'assistente se la nota vale ancora: se no viene archiviata, altrimenti viene riallineata al testo attuale",
   "Ask to proofread, rewrite or discuss the document. If you select some text, the assistant works on that.": "Chiedi di correggere, riscrivere o discutere il documento. Se selezioni del testo, l'assistente lavora su quello.",
@@ -1689,7 +1688,6 @@
   "no answer": "nessuna risposta",
   "Responding · {count} tools offered": "Risponde · {count} strumenti offerti",
   "Check the service": "Controlla il servizio",
-  "The service “{name}” is not reachable: {error}": "Il servizio «{name}» non è raggiungibile: {error}",
   "Tools of this project": "Strumenti di questo progetto",
   "Use the selection of the computer": "Usa la selezione del computer",
   "Customize for this project": "Personalizza per questo progetto",
@@ -1796,5 +1794,13 @@
   "OpenWriter cannot read the file with your tabs and drafts": "OpenWriter non riesce a leggere il file con le schede e le bozze",
   "To keep what it contains, the file is not overwritten: changes to tabs and drafts are not saved until it can be read. Save your documents to files.\nFile: {file}": "Per non perdere quello che contiene, il file non viene sovrascritto: le modifiche a schede e bozze non si salvano finché non si riesce a leggerlo. Salva i documenti su file.\nFile: {file}",
   "A copy was set aside with the text of your drafts. You can open it with a text editor:\n{file}": "È stata messa da parte una copia con il testo delle bozze. Puoi aprirla con un editor di testo:\n{file}",
-  "Show the file": "Mostra il file"
+  "Show the file": "Mostra il file",
+  "Sign in to {site}": "Accedi a {site}",
+  "The site says: “{realm}”": "Il sito dice: «{realm}»",
+  "The user name or password was not accepted.": "Nome utente o password non accettati.",
+  "This connection is not secure: the password travels unencrypted and cannot be saved.": "Questa connessione non è sicura: la password viaggia in chiaro e non si può salvare.",
+  "User name": "Nome utente",
+  "Password": "Password",
+  "Save for this site": "Salva per questo sito",
+  "HTTP sign-in": "Accesso HTTP"
 }
