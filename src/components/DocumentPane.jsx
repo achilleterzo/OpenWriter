@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { replaceDocumentMarkdown } from '../lib/editorInsert.js'
@@ -16,6 +16,8 @@ import SelectionToolbar from './SelectionToolbar.jsx'
 import ImageViewer from './ImageViewer.jsx'
 import ChangeMarkers from './ChangeMarkers.jsx'
 import SourceEditor from './SourceEditor.jsx'
+import TextFindBar from './TextFindBar.jsx'
+import { collapseEmbeddedImages, expandEmbeddedImages, placeholderRanges } from '../lib/embeddedImages.js'
 import { displaySource, isInside, dirname, resolveDocumentLink, sourceForImage } from '../lib/imagePaths.js'
 import { t } from '../i18n/index.js'
 import { rejectedEdits, rejectionKey } from '../lib/rejectedStore.js'
@@ -35,7 +37,7 @@ const toBase64 = (file) => new Promise((resolve, reject) => {
 // Ogni scheda monta il proprio editor: così cronologia di annullamento e scroll restano per documento.
 function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onExtractImages, onConvert, onViewPdf, findRequest, onReady, onDirty, onClean, onDismissNotice, onInteract, onCheckAi, onPendingRestored, onPendingChange, onNoteSelect, onBookmarkSelect, onStatus, onOpenLink, onSave, onDiscuss }) {
   // Vista sorgente: il Markdown grezzo del documento in un campo di testo. È solo un modo di lavorare o copiare il testo:
-  // note, assistente e ricerca restano sull'editor visuale, che si aggiorna man mano che si scrive.
+  // note e assistente restano sull'editor visuale, che si aggiorna man mano che si scrive. La ricerca lavora sul testo (TextFindBar).
   const [sourceOpen, setSourceOpen] = useState(false)
   const [viewedImage, setViewedImage] = useState(null)
   const [sourceText, setSourceText] = useState('')
@@ -49,6 +51,12 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
   const [findOpen, setFindOpen] = useState(false)
   const [replaceMode, setReplaceMode] = useState(false)
   const [focusToken, setFocusToken] = useState(0)
+  // Ricerca nella vista sorgente: lavora sul testo mostrato (immagini incorporate abbreviate), non sull'editor visuale.
+  const [sourceQuery, setSourceQuery] = useState('')
+  const [sourceMarks, setSourceMarks] = useState(null)
+  const [sourceReveal, setSourceReveal] = useState(null)
+  const sourceShown = useMemo(() => (sourceOpen && findOpen ? collapseEmbeddedImages(sourceText) : null), [sourceOpen, findOpen, sourceText])
+  const sourceArea = () => editorArea.current?.querySelector('textarea.source-input')
 
   // Percorso del documento e progetto sempre aggiornati, per risolvere le immagini anche dopo "Salva con nome".
   const context = useRef({})
@@ -186,6 +194,8 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
   }
 
   function toggleSource() {
+    // La barra di ricerca è di una vista: passando all'altra si chiude.
+    resetFind()
     if (sourceOpen) {
       flushSource()
       setSourceOpen(false)
@@ -194,7 +204,6 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
       sourceLatest.current = text
       setSourceText(text)
       setSourceOpen(true)
-      setFindOpen(false)
     }
   }
 
@@ -253,16 +262,31 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
   // Ctrl+F / Ctrl+H (o l'icona) aprono la barra solo nel documento attivo.
   useEffect(() => {
     if (!active || !findRequest?.nonce) return
-    setFindOpen(true)
+    openFind()
     setReplaceMode(Boolean(findRequest.replace))
-    setFocusToken((value) => value + 1)
     // Reagisce solo a una nuova richiesta, non ai cambi di scheda.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [findRequest?.nonce])
 
-  function closeFind() {
+  function openFind() {
+    // Nella vista sorgente si parte dal testo selezionato nel campo, se è su una riga (nell'editor visuale lo fa FindBar).
+    const area = sourceOpen ? sourceArea() : null
+    const selected = area ? area.value.slice(area.selectionStart, area.selectionEnd) : ''
+    setSourceQuery(selected.includes('\n') ? '' : selected)
+    setFindOpen(true)
+    setFocusToken((value) => value + 1)
+  }
+
+  function resetFind() {
     setFindOpen(false)
-    editor?.commands.focus()
+    setSourceMarks(null)
+    setSourceReveal(null)
+  }
+
+  function closeFind() {
+    resetFind()
+    if (sourceOpen) sourceArea()?.focus()
+    else editor?.commands.focus()
   }
 
   // Modifiche dell'assistente ancora da rivedere in questo documento.
@@ -274,7 +298,7 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
   const isOriginal = tab.readOnly && !tab.heldElsewhere && !tab.largeFile && /\.(docx|pdf)$/i.test(tab.sourcePath || '')
   return (
     <div className={active ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-      {!isOriginal && <DocumentToolbar editor={editor} onSave={onSave} dirty={tab.dirty} sourceOpen={sourceOpen} onToggleSource={toggleSource} aiScore={tab.aiScore} onCheckAi={onCheckAi} onCopySource={() => navigator.clipboard.writeText(sourceLatest.current)} onImage={pickImage} onLink={() => { editor.commands.focus(); setLinkRequest((value) => value + 1) }} onFind={() => { if (findOpen) closeFind(); else { setFindOpen(true); setFocusToken((value) => value + 1) } }} findOpen={findOpen} />}
+      {!isOriginal && <DocumentToolbar editor={editor} onSave={onSave} dirty={tab.dirty} sourceOpen={sourceOpen} onToggleSource={toggleSource} aiScore={tab.aiScore} onCheckAi={onCheckAi} onCopySource={() => navigator.clipboard.writeText(sourceLatest.current)} onImage={pickImage} onLink={() => { editor.commands.focus(); setLinkRequest((value) => value + 1) }} onFind={() => { if (findOpen) closeFind(); else openFind() }} findOpen={findOpen} />}
       {tab.heldElsewhere && (
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-800 bg-amber-400/10 px-4 py-2 text-xs text-slate-200">
           <span>{t('This document is being edited in another window: here it is read-only and follows what is saved.')}</span>
@@ -313,8 +337,24 @@ function LiveDocumentPane({ tab, project, active, onOpenFull, onFocusOwner, onEx
       )}
       <div ref={editorArea} className="relative min-h-0 flex-1">
         {findOpen && !sourceOpen && <FindBar editor={editor} replaceMode={replaceMode} onReplaceMode={setReplaceMode} focusToken={focusToken} onClose={closeFind} />}
+        {sourceShown && (
+          <TextFindBar
+            text={sourceShown.text}
+            onText={(next) => editSource(expandEmbeddedImages(next, sourceShown.blobs))}
+            onMarks={setSourceMarks}
+            onReveal={(position) => setSourceReveal({ position, nonce: Date.now() + Math.random() })}
+            replaceMode={replaceMode}
+            onReplaceMode={setReplaceMode}
+            focusToken={focusToken}
+            initialQuery={sourceQuery}
+            onClose={closeFind}
+            getTextarea={sourceArea}
+            skip={placeholderRanges}
+            readOnly={Boolean(tab.readOnly)}
+          />
+        )}
         {sourceOpen && (
-          <SourceEditor value={sourceText} label={t('Markdown source')} onChange={editSource} />
+          <SourceEditor value={sourceText} label={t('Markdown source')} onChange={editSource} marks={sourceMarks} reveal={sourceReveal} readOnly={Boolean(tab.readOnly)} />
         )}
         {/* Qualunque operazione sul documento (anche uno scorrimento o un clic) toglie alla scheda lo stato di anteprima. */}
         <div className={`document-scroll h-full overflow-y-auto ${sourceOpen ? 'hidden' : ''}`} data-document-scroll={tab.id} onScroll={interact} onWheel={interact} onMouseDown={interact} onKeyDown={interact}>

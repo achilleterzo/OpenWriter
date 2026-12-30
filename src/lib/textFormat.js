@@ -1,4 +1,8 @@
 import { t } from '../i18n/index.js'
+import { changedRange } from './textSearch.js'
+
+// Oltre questa lunghezza `insertText` blocca la finestra: si rinuncia all'annullamento e il testo si assegna.
+const MAX_UNDOABLE_INSERT = 200000
 
 // Gli stili Unicode del lettore testuale, come si leggono nel menu (gli identificatori sono quelli di electron/unicode-text.cjs, che dà anche l'elenco e l'ordine).
 export function styleName(id) {
@@ -54,5 +58,19 @@ export function replaceInTextarea(textarea, from, to, replacement) {
   let done = false
   try { done = Boolean(document.execCommand?.('insertText', false, replacement)) } catch { done = false }
   if (done) textarea.setSelectionRange(from, from + replacement.length)
+  return done
+}
+
+/**
+ * Porta il campo di testo al valore `next` cambiando solo il tratto diverso, così Ctrl+Z lo annulla (vedi replaceInTextarea), e lascia il fuoco dov'era.
+ * Restituisce falso se non è possibile: il chiamante assegna il testo da sé.
+ */
+export function writeTextarea(textarea, next) {
+  const change = changedRange(textarea.value, next)
+  if (!change) return true
+  if (change.insert.length > MAX_UNDOABLE_INSERT) return false
+  const focused = /** @type {HTMLElement | null} */ (document.activeElement)
+  const done = replaceInTextarea(textarea, change.from, change.to, change.insert)
+  focused?.focus?.({ preventScroll: true })
   return done
 }

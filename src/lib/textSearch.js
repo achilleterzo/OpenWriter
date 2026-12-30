@@ -1,7 +1,9 @@
 /**
  * Cerca e sostituisci in un testo semplice (il lettore testuale, `TextPane`). Funzioni pure: lavorano su stringhe e posizioni (indici nel testo), non sul DOM.
  *
- *   findMatches(text, { query, caseSensitive, wholeWord, regex, limit }) → (limit: massimo di corrispondenze, MAX_MATCHES se omesso) { matches: [{ from, to, groups }], error, truncated }
+ *   findMatches(text, { query, caseSensitive, wholeWord, regex, limit, skip }) → (limit: massimo di corrispondenze, MAX_MATCHES se omesso) { matches: [{ from, to, groups }], error, truncated }
+ *     (skip: tratti [{ from, to }] in ordine che non si toccano: le corrispondenze che li intersecano si scartano)
+ *   changedRange(before, after) → { from, to, insert } il tratto da sostituire per passare da un testo all'altro, o null se sono uguali
  *   replaceOne(text, match, replacement, { regex })               → { text, caret }       (caret: dove finisce il testo inserito)
  *   replaceAll(text, matches, replacement, { regex })             → { text, count }
  *   lineStarts(text) / lineOf(starts, position)                    posizioni di inizio riga e riga di una posizione (per i numeri di riga)
@@ -28,8 +30,12 @@ export function findMatches(text, options) {
   const matches = []
   let truncated = false
   let found
+  const skip = options.skip || []
+  let next = 0 // il primo tratto protetto che può ancora toccare una corrispondenza
   while ((found = pattern.exec(text)) !== null) {
     if (found[0] === '') { pattern.lastIndex += 1; continue }
+    while (next < skip.length && skip[next].to <= found.index) next += 1
+    if (next < skip.length && skip[next].from < found.index + found[0].length) continue
     if (matches.length >= limit) { truncated = true; break }
     matches.push({ from: found.index, to: found.index + found[0].length, groups: options.regex ? { list: [...found], named: found.groups || {} } : null })
   }
@@ -66,6 +72,22 @@ export function replaceAll(text, matches, replacement) {
     cursor = match.to
   }
   return { text: result + text.slice(cursor), count: matches.length }
+}
+
+const isHighSurrogate = (code) => code >= 0xd800 && code <= 0xdbff
+const isLowSurrogate = (code) => code >= 0xdc00 && code <= 0xdfff
+
+// Il solo tratto che cambia, senza spezzare i caratteri fatti di due unità (emoji, lettere con stile).
+export function changedRange(before, after) {
+  if (before === after) return null
+  const shorter = Math.min(before.length, after.length)
+  let from = 0
+  while (from < shorter && before[from] === after[from]) from += 1
+  if (from && isHighSurrogate(before.charCodeAt(from - 1))) from -= 1
+  let tail = 0
+  while (tail < shorter - from && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1
+  if (tail && isLowSurrogate(before.charCodeAt(before.length - tail))) tail -= 1
+  return { from, to: before.length - tail, insert: after.slice(from, after.length - tail) }
 }
 
 // Posizioni di inizio di ogni riga, e riga (da 0) in cui cade una posizione.

@@ -56,8 +56,9 @@ const Numbers = memo(function Numbers({ text, marks, numbers }) {
 
 /**
  * Il campo di testo con i numeri di riga: la vista sorgente del Markdown e il lettore testuale.
- * `lineNumbers`: mostra i numeri (sì per il Markdown). `plain`: testo semplice, senza il trattamento delle immagini incorporate del Markdown; solo qui valgono `marks`
- * (le corrispondenze trovate: [{ from, to, current }] come posizioni nel testo) e `reveal` ({ position, nonce }: porta in vista quella posizione).
+ * `lineNumbers`: mostra i numeri (sì per il Markdown). `plain`: testo semplice, senza il trattamento delle immagini incorporate del Markdown.
+ * `marks` (le corrispondenze trovate: [{ from, to, current }]) e `reveal` ({ position, nonce }: porta in vista quella posizione) sono posizioni nel testo
+ * mostrato: senza `plain`, quello con le immagini abbreviate.
  */
 export default function SourceEditor({ value, onChange, label, lineNumbers = true, plain = false, marks = null, reveal = null, readOnly = false }) {
   const container = useRef(null)
@@ -84,7 +85,7 @@ export default function SourceEditor({ value, onChange, label, lineNumbers = tru
   return (
     <div ref={container} className={`document-source h-full overflow-y-auto ${lineNumbers ? '' : 'source-plain'}`}>
       <div className="source-wrap">
-        <Numbers text={shown.text} marks={plain ? marks : null} numbers={lineNumbers} />
+        <Numbers text={shown.text} marks={marks} numbers={lineNumbers} />
         <textarea
           value={shown.text}
           spellCheck={false}

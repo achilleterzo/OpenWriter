@@ -21,6 +21,11 @@ export function expandEmbeddedImages(text, blobs) {
   return String(text).replace(PLACEHOLDER, (all, index) => blobs[Number(index) - 1] ?? all)
 }
 
+/** I tratti occupati dai segnaposto ([{ from, to }], in ordine): la ricerca non deve toccarli, o l'immagine andrebbe persa. */
+export function placeholderRanges(text) {
+  return Array.from(String(text).matchAll(PLACEHOLDER), (found) => ({ from: found.index, to: found.index + found[0].length }))
+}
+
 /** Per l'assistente: i dati dell'immagine non servono e riempirebbero il contesto. */
 export function abbreviateEmbeddedImages(text) {
   return String(text).replace(EMBEDDED, (_all, prefix, data) => `${prefix}[${size(data.length)} of image data omitted]`)

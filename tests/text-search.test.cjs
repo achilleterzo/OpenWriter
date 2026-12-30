@@ -51,3 +51,22 @@ test('lineStarts e lineOf', async () => {
   assert.deepEqual(starts, [0, 3, 6, 7])
   assert.deepEqual([0, 2, 3, 5, 6, 7, 8].map((position) => lineOf(starts, position)), [0, 0, 1, 1, 2, 3, 3])
 })
+
+test('findMatches: i tratti protetti (i segnaposto delle immagini) non si toccano', async () => {
+  const { findMatches } = await load()
+  const { collapseEmbeddedImages, expandEmbeddedImages, placeholderRanges } = await import('../src/lib/embeddedImages.js')
+  const original = `image ![image](data:image/png;base64,${'A'.repeat(2000)}) image`
+  const { text, blobs } = collapseEmbeddedImages(original)
+  const { matches } = findMatches(text, { query: 'image', skip: placeholderRanges(text) })
+  assert.equal(matches.length, 4, 'fuori dal segnaposto: due parole, il testo alternativo e il tipo MIME')
+  assert.equal(expandEmbeddedImages(text, blobs), original)
+  assert.equal(findMatches(text, { query: '1', skip: placeholderRanges(text) }).matches.length, 0)
+})
+
+test('changedRange: solo il tratto diverso, senza spezzare i caratteri doppi', async () => {
+  const { changedRange } = await load()
+  assert.equal(changedRange('uguale', 'uguale'), null)
+  assert.deepEqual(changedRange('un gatto nero', 'un cane nero'), { from: 3, to: 8, insert: 'cane' })
+  assert.deepEqual(changedRange('aaa', 'aa'), { from: 2, to: 3, insert: '' })
+  assert.deepEqual(changedRange('a\u{1F600}b', 'a\u{1F601}b'), { from: 1, to: 3, insert: '\u{1F601}' })
+})

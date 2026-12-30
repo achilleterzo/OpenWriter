@@ -188,6 +188,8 @@ export default function TextPane({ tab, active, findRequest, lineNumbers, onTogg
             focusToken={focusToken}
             initialQuery={initialQuery}
             onClose={closeFind}
+            getTextarea={() => root.current?.querySelector('textarea.source-input')}
+            readOnly={Boolean(tab.readOnly)}
           />
         )}
         <SourceEditor value={text} onChange={apply} label={tab.title} lineNumbers={lineNumbers} plain marks={marks} reveal={reveal} readOnly={Boolean(tab.readOnly)} />

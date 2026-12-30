@@ -5,7 +5,7 @@ Everything the editor does with a document: Markdown, notes, bookmarks, history,
 [Back to the technical documentation](../README.md) · [Back to the README](../../README.md)
 
 - Rich-text editing with Markdown as the native format, plus a Markdown source view.
-- Find and replace with match counter, match-case, whole-word, and regular-expression options.
+- Find and replace with match counter, match-case, whole-word, and regular-expression options, also in the Markdown source view and in the text reader.
 - Notes anchored to the text of a document, with accept, reject, and resolve actions. They are stored outside the Markdown file so it stays clean.
 - Document history with automatic and manually labelled versions, comparison with the current document, and restore.
 - DOCX and PDF files are imported as editable Markdown. In a project, the original file is shown under its Markdown file in the explorer and opens read-only.
@@ -42,3 +42,4 @@ Another program, or an agent working on the Markdown file, can change a document
 
 A document is edited in one window at a time. If you open it in a second window while the first has it open, the second shows it read-only, with a bar that says so and a button that brings the first window to the front. The read-only copy follows what is saved: when the first window saves, the text updates by itself. When the first window closes the document (or is closed), the second one becomes editable. Documents outside the project follow the same rule.
 
+Print, export and "Extract the images" are in the File menu for the document in front, and in the right-click menu of a Markdown file in the file list, open or not.

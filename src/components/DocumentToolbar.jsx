@@ -105,13 +105,14 @@ export default function DocumentToolbar({ editor, onImage, onFind, findOpen, onL
       <ToolbarButton label={t('Save (Ctrl+S)')} active={Boolean(dirty)} onClick={onSave}><Save size={17} /></ToolbarButton>
   )
 
-  // Vista sorgente: la barra mostra solo salvataggio, copia e ritorno alla vista formattata.
+  // Vista sorgente: la barra mostra solo salvataggio, copia, ricerca e ritorno alla vista formattata.
   if (sourceOpen) {
     return (
       <div className="flex flex-wrap items-center gap-1 border-b border-slate-800 bg-slate-950/40 p-3">
         {saveButton}
         <ToolbarDivider />
         <ToolbarButton label={copied ? t('Copied') : t('Copy all')} onClick={() => { onCopySource(); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>{copied ? <Check size={17} /> : <Copy size={17} />}</ToolbarButton>
+        <ToolbarButton label={t('Find and replace (Ctrl+F)')} active={findOpen} onClick={onFind}><Search size={17} /></ToolbarButton>
         <span className="ml-auto"><ToolbarButton label={t('Back to the formatted view')} active onClick={onToggleSource}><FileCode size={17} /></ToolbarButton></span>
       </div>
     )
