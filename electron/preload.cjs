@@ -233,6 +233,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
       return () => ipcRenderer.removeListener('browser:password-offer', listener)
     },
   },
+  // Accesso HTTP chiesto da un sito del browser: la password scritta va al processo principale, quella salvata non arriva mai qui.
+  browserAuth: {
+    respond: (requestId, answer) => ipcRenderer.invoke('browser-auth:respond', { requestId, answer }),
+    onRequest: (callback) => {
+      const listener = (_event, request) => callback(request)
+      ipcRenderer.on('browser:auth-request', listener)
+      return () => ipcRenderer.removeListener('browser:auth-request', listener)
+    },
+    onDismiss: (callback) => {
+      const listener = (_event, requestId) => callback(requestId)
+      ipcRenderer.on('browser:auth-dismiss', listener)
+      return () => ipcRenderer.removeListener('browser:auth-dismiss', listener)
+    },
+  },
   onBrowserOpenTab: (callback) => {
     const listener = (_event, info) => callback(info)
     ipcRenderer.on('browser:open-tab', listener)

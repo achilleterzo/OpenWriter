@@ -3,6 +3,7 @@
  * del sito (`https://sito.it`). La password non arriva mai all'interfaccia: la tiene questo modulo, che la compila nella pagina quando l'utente lo chiede.
  *
  * Il file `browser-passwords.json`: { entries: [{ id, origin, username, secret, updatedAt }], never: [origin] }.
+ * Una voce con `realm` è di un accesso HTTP (vedi browser-auth.cjs): si tiene distinta da quelle dei moduli.
  * `never` sono i siti per cui l'utente ha scelto «Mai»: non si propone più di salvare.
  */
 const fs = require('node:fs')
@@ -41,7 +42,9 @@ function createPasswordStore({ directory, secrets }) {
     fs.mkdirSync(directory, { recursive: true })
     writeFileAtomic(file, JSON.stringify(data, null, 2), { mode: 0o600 })
   }
-  const plain = (entry) => ({ id: entry.id, origin: entry.origin, username: entry.username || '', updatedAt: entry.updatedAt || 0 })
+  const plain = (entry) => ({ id: entry.id, origin: entry.origin, username: entry.username || '', updatedAt: entry.updatedAt || 0, ...(typeof entry.realm === 'string' ? { realm: entry.realm } : {}) })
+  const realmOf = (entry) => (typeof entry.realm === 'string' ? entry.realm : null)
+  const same = (entry, origin, username, realm = null) => entry.origin === origin && (entry.username || '') === (username || '') && realmOf(entry) === realm
   const decrypt = (entry) => { try { return secrets.decrypt(entry.secret) } catch { return null } }
 
   return {
@@ -49,12 +52,18 @@ function createPasswordStore({ directory, secrets }) {
     available: () => secrets.available(),
 
     list() { return read().entries.map(plain).sort((a, b) => a.origin.localeCompare(b.origin) || a.username.localeCompare(b.username)) },
-    listFor(origin) { return read().entries.filter((entry) => entry.origin === origin).map(plain).sort((a, b) => b.updatedAt - a.updatedAt) },
+    listFor(origin) { return read().entries.filter((entry) => entry.origin === origin && realmOf(entry) === null).map(plain).sort((a, b) => b.updatedAt - a.updatedAt) },
 
     /** La password di un sito e di un utente, se c'è (uso interno, per confrontare con quella appena scritta). */
     find(origin, username) {
-      const entry = read().entries.find((item) => item.origin === origin && (item.username || '') === (username || ''))
+      const entry = read().entries.find((item) => same(item, origin, username))
       return entry ? { id: entry.id, password: decrypt(entry) } : null
+    },
+    /** L'accesso HTTP più recente di un sito e di un'area, con la password (solo per rispondere al sito). */
+    findHttp(origin, realm) {
+      const entry = read().entries.filter((item) => item.origin === origin && realmOf(item) === realm).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0]
+      const password = entry ? decrypt(entry) : null
+      return password === null ? null : { username: entry.username || '', password }
     },
     /** Una voce con la password in chiaro: solo per compilare la pagina. */
     get(id) {
@@ -65,14 +74,14 @@ function createPasswordStore({ directory, secrets }) {
     },
 
     /** Salva (o aggiorna, per lo stesso sito e utente). → id. */
-    save({ origin, username = '', password }) {
+    save({ origin, username = '', password, realm = null }) {
       if (!secrets.available()) throw new Error('Encryption is not available on this computer')
       if (!originOf(origin) || originOf(origin) !== origin) throw new Error('Invalid site')
       const user = String(username || '').slice(0, MAX_USERNAME)
       const secret = String(password || '')
       if (!secret || secret.length > MAX_PASSWORD) throw new Error('Invalid password')
       const data = read()
-      const existing = data.entries.find((entry) => entry.origin === origin && (entry.username || '') === user)
+      const existing = data.entries.find((entry) => same(entry, origin, user, realm))
       const encrypted = secrets.encrypt(secret)
       if (existing) {
         existing.secret = encrypted
@@ -82,7 +91,7 @@ function createPasswordStore({ directory, secrets }) {
       }
       if (data.entries.length >= MAX_ENTRIES) throw new Error('Too many saved passwords')
       const id = crypto.randomUUID()
-      data.entries.push({ id, origin, username: user, secret: encrypted, updatedAt: Date.now() })
+      data.entries.push({ id, origin, username: user, secret: encrypted, updatedAt: Date.now(), ...(realm === null ? {} : { realm: String(realm) }) })
       data.never = data.never.filter((item) => item !== origin)
       write(data)
       return id

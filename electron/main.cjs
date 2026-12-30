@@ -18,6 +18,7 @@ const { createDocumentOwners } = require('./document-owners.cjs')
 const { AsyncLocalStorage } = require('node:async_hooks')
 const { createMcpServersStore } = require('./mcp-servers-store.cjs')
 const { createPasswordStore, originOf, parseCapture, fillScript, CAPTURE_SCRIPT } = require('./browser-passwords.cjs')
+const { createBrowserAuth } = require('./browser-auth.cjs')
 const { createMcpClient } = require('./mcp-client.cjs')
 const { createMcpService, slugOf } = require('./mcp-service.cjs')
 const mcpOauth = require('./mcp-oauth.cjs')
@@ -26,6 +27,7 @@ const { createProjectsStore } = require('./projects.cjs')
 const { execFile } = require('node:child_process')
 const { createSystemIntegration } = require('./system-integration.cjs')
 const { createMcpBridge } = require('./mcp-bridge.cjs')
+const { createDuplicateCheck } = require('./dropped-duplicates.cjs')
 const { createMcpHttp } = require('./mcp-http.cjs')
 const { formatSearch } = require('./project-search.cjs')
 const { isSameOrInside, samePath, pathKey } = require('./path-compare.cjs')
@@ -702,7 +704,12 @@ async function importFiles({ paths, targetDirectory }) {
   if (!(await fs.stat(directory)).isDirectory()) throw new Error(t('The destination is not a folder'))
   const copied = []
   const skipped = []
-  for (const source of Array.isArray(paths) ? paths : []) {
+  const sources = Array.isArray(paths) ? paths : []
+  const isDuplicate = createDuplicateCheck()
+  // Il contenuto si legge solo se nel trascinamento ci sono due file con lo stesso nome.
+  const named = (source) => path.basename(String(source)).toLowerCase()
+  const repeated = new Set(sources.map(named).filter((name, index, all) => all.indexOf(name) !== index))
+  for (const source of sources) {
     try {
       const stats = await fs.stat(source)
       // Una cartella arriva con tutto il suo contenuto (come con "incolla"), tranne .ow, .git e node_modules; mai dentro se stessa.
@@ -715,6 +722,7 @@ async function importFiles({ paths, targetDirectory }) {
       }
       // Qualsiasi file entra nel progetto: anche un formato che l'editor non apre si può dare all'assistente (per ricavarne un Markdown).
       if (!stats.isFile()) { skipped.push(source); continue }
+      if (repeated.has(named(source)) && isDuplicate(named(source), await fs.readFile(source))) continue
       const destination = await uniqueDestination(directory, path.basename(source))
       await fs.copyFile(source, destination, fsSync.constants.COPYFILE_EXCL)
       copied.push(destination)
@@ -732,6 +740,7 @@ async function importFileData({ files, targetDirectory }) {
   const directory = resolveInProject(targetDirectory)
   if (!(await fs.stat(directory)).isDirectory()) throw new Error(t('The destination is not a folder'))
   const copied = []
+  const isDuplicate = createDuplicateCheck()
   let total = 0
   for (const file of Array.isArray(files) ? files : []) {
     if (typeof file?.data !== 'string') continue
@@ -742,6 +751,7 @@ async function importFileData({ files, targetDirectory }) {
     let base = path.basename(String(file.name || '').replace(/\\/g, '/')).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim()
     if (!base || base === '.' || base === '..') base = 'image'
     if (!path.extname(base)) base += MIME_EXTENSIONS[String(file.mime || '').toLowerCase()] || ''
+    if (isDuplicate(base, buffer)) continue
     const destination = await uniqueDestination(directory, base)
     await fs.writeFile(destination, buffer, { flag: 'wx' })
     copied.push(destination)
@@ -3220,6 +3230,29 @@ ipcMain.handle('browser-passwords:respond', (_event, { offerId, action }) => {
   return { saved: false }
 })
 
+// --- Accesso HTTP (Basic e Digest) delle pagine del browser interno: vedi browser-auth.cjs.
+let authParts = null
+function browserAuth() {
+  authParts ||= createBrowserAuth({
+    store: passwords().store,
+    ask: (contents, request) => events.toHostOf(contents, 'browser:auth-request', request) > 0,
+    dismiss: (contents, requestId) => events.toHostOf(contents, 'browser:auth-dismiss', requestId),
+  })
+  return authParts
+}
+ipcMain.handle('browser-auth:respond', (event, { requestId, answer } = {}) => {
+  browserAuth().respond(String(requestId), answer || null, (contents) => contents.hostWebContents === event.sender)
+})
+function watchHttpAuth(contents) {
+  contents.on('login', (event, details, authInfo, callback) => {
+    if (!browserAuth().handles(authInfo)) return
+    event.preventDefault()
+    browserAuth().challenge(contents, details.url, authInfo, callback, { isolated: isIsolatedBrowser(contents) })
+  })
+  contents.on('did-stop-loading', () => authParts?.settled(contents))
+  contents.on('destroyed', () => authParts?.closed(contents))
+}
+
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() !== 'webview') return
   // Come in un browser: il clic centrale (o Ctrl+clic) su un link lo apre in una scheda nuova in secondo piano, un link con target="_blank" in una scheda nuova davanti.
@@ -3230,6 +3263,7 @@ app.on('web-contents-created', (_event, contents) => {
   })
   contents.on('will-navigate', (event, url) => { if (!/^(https?:|about:blank)/i.test(url) && !PDF_FILE_URL.test(url)) event.preventDefault() })
   watchPasswordForms(contents)
+  watchHttpAuth(contents)
   // Un clic (o la rotella) dentro la pagina non arriva alla finestra dell'app: la si avvisa, così i menu aperti si chiudono come con un clic altrove.
   contents.on('input-event', (_event, input) => {
     if (input.type === 'mouseDown' || input.type === 'mouseWheel') events.toHostOf(contents, 'browser:pointer-down', contents.id)
@@ -3501,7 +3535,13 @@ app.on('will-quit', () => { knowledge.close().catch(() => {}); gpuContext.close(
 // L'utente lo spegne dalle impostazioni (Agenti (MCP)): preferenza openwriter.mcpEdit = "off".
 const mcpBridge = createMcpBridge({
   directory: app.getPath('userData'),
-  getWindow: () => (events.forProject(windowContext.project) || events.focused())?.window || null,
+  mode: app.isPackaged ? 'production' : 'development',
+  // La finestra che mostra il progetto della richiesta (quella in primo piano, se lo mostra anche lei); se nessuna lo mostra (`open_project`), quella in primo piano.
+  getWindow: (project) => {
+    const front = events.focused()
+    const shows = project && front?.context.project && samePath(front.context.project, project)
+    return (shows ? front : events.forProject(project) || front)?.window || null
+  },
   // Il progetto che un agente chiede è «aperto» se una finestra lo mostra; altrimenti vale quello della finestra in primo piano.
   getProjectPath: (wanted) => (wanted && events.forProject(wanted) ? wanted : events.focused()?.context.project || null),
   isEnabled: () => loadPreferences()['openwriter.mcpEdit'] !== 'off',

@@ -45,6 +45,7 @@ export default function PasswordsSettings() {
               <KeyRound size={14} className="shrink-0 text-slate-500" />
               <span className="min-w-0 flex-1 truncate text-slate-100">{site(entry.origin)}</span>
               <span className="min-w-0 max-w-[40%] truncate text-slate-400">{entry.username || t('(no username)')}</span>
+              {entry.realm !== undefined && <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-slate-400" title={entry.realm}>{t('HTTP sign-in')}</span>}
               <button type="button" aria-label={t('Delete')} title={t('Delete')} className={smallButton} onClick={() => run(() => electronAPI.browserPasswords.remove(entry.id))}><Trash2 size={13} /></button>
             </li>
           ))}
