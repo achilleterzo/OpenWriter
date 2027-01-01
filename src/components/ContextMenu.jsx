@@ -88,14 +88,16 @@ export default function ContextMenu({ x, y, items, above = false, onClose }) {
     window.addEventListener('contextmenu', onPointerDown, true)
     window.addEventListener('blur', onClose)
     window.addEventListener('resize', onClose)
-    window.addEventListener('wheel', onClose, { passive: true })
+    // La rotella fuori dal menu lo chiude; dentro scorre un elenco più alto della finestra.
+    const onWheel = (event) => { if (!ref.current?.contains(event.target)) onClose() }
+    window.addEventListener('wheel', onWheel, { passive: true })
     return () => {
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('mousedown', onPointerDown, true)
       window.removeEventListener('contextmenu', onPointerDown, true)
       window.removeEventListener('blur', onClose)
       window.removeEventListener('resize', onClose)
-      window.removeEventListener('wheel', onClose)
+      window.removeEventListener('wheel', onWheel)
     }
   }, [items, onClose])
 
