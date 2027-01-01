@@ -11,6 +11,7 @@ const READ_EDITOR_TOOL = 'read_open_document'
 const WRITE_TOOL_NAMES = 'open_document, open_project, ask_agent, add_note, suggest_insertion, update_note, add_bookmark, update_bookmark, create_file, create_folder, mark_folder, propose_memory, replace_text, insert_text, replace_document'
 const EDIT_PREFERENCE = 'openwriter.mcpEdit'
 const HTTP_READ_ONLY_PREFERENCE = 'openwriter.mcpHttpReadOnly'
+const STATUS_EVERY_MS = 3000
 
 // Virgolette per una riga di comando: i percorsi con spazi vanno racchiusi.
 const shell = (value) => (/[\s"\\]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value)
@@ -73,6 +74,19 @@ function HttpServer() {
     return () => { cancelled = true }
   }, [])
 
+  // Lo stato si rilegge finché la sezione è aperta: il server può fermarsi da sé, o mettersi in ascolto più tardi di quanto si è aspettato all'avvio.
+  useEffect(() => {
+    if (busy) return undefined
+    let cancelled = false
+    const timer = setInterval(() => { electronAPI.getMcpHttp().then((value) => { if (!cancelled) setStatus(value) }).catch(() => {}) }, STATUS_EVERY_MS)
+    return () => { cancelled = true; clearInterval(timer) }
+  }, [busy])
+
+  const state = busy ? { label: t('Starting…'), dot: 'bg-amber-400' }
+    : status?.running ? { label: t('Running'), dot: 'bg-emerald-400' }
+      : status?.error ? { label: t('Not running: error'), dot: 'bg-rose-400' }
+        : { label: t('Stopped'), dot: 'bg-slate-500' }
+
   async function apply(request) {
     setBusy(true)
     try { setStatus(await electronAPI.setMcpHttp(request)) } catch (reason) { setStatus((current) => ({ ...current, running: false, error: reason.message })) } finally { setBusy(false) }
@@ -113,7 +127,15 @@ function HttpServer() {
 
   return (
     <section className="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-6">
-      <h2 className="text-lg font-semibold">{t('HTTP server')}</h2>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 className="text-lg font-semibold">{t('HTTP server')}</h2>
+        {status && (
+          <div className="ml-auto flex items-center gap-3 text-sm text-slate-300">
+            <span role="status" className="flex items-center gap-2"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${state.dot}`} />{state.label}</span>
+            <button type="button" className="rounded-md border border-slate-700 px-2.5 py-1 text-xs text-slate-300 transition hover:border-accent-400 hover:text-slate-50 disabled:opacity-50" disabled={busy} onClick={() => apply({ enabled: true })}>{status.running ? t('Restart') : t('Start')}</button>
+          </div>
+        )}
+      </div>
       <p className="max-w-2xl text-sm leading-6 text-slate-400">{t('For agents that cannot start a program. The server listens only on this computer (127.0.0.1) and every request needs the token below. It works while OpenWriter is running.')}</p>
       <label className="flex items-start gap-2 text-sm text-slate-300">
         <Switch checked={Boolean(status?.running)} onChange={(value) => apply({ enabled: value })} disabled={busy || !status} />
