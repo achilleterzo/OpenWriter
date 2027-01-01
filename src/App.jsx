@@ -20,6 +20,7 @@ import ProjectsHome from './components/ProjectsHome.jsx'
 import MemoryPanel from './components/MemoryPanel.jsx'
 import WebReferencesPanel from './components/WebReferencesPanel.jsx'
 import { WEB_REFERENCES_CHANGED } from './lib/webReferences.js'
+import WorkspaceDialog from './components/WorkspaceDialog.jsx'
 import AboutDialog from './components/AboutDialog.jsx'
 import ExportDocumentsDialog from './components/ExportDocumentsDialog.jsx'
 import BrowserAuthDialog from './components/BrowserAuthDialog.jsx'
@@ -200,6 +201,8 @@ export default function App() {
   // con il pannello dei file chiuso). Si entra scegliendo la scheda Progetti e se ne esce scegliendo un'altra scheda; chiudere il pannello non la cambia.
   const [homeMode, setHomeMode] = useState(false)
   // Il posto a destra del titolo del pannello laterale per le azioni del pannello (SettingsActions.jsx).
+  // Finestra di uno spazio di lavoro aperta dal menu: {} per crearne uno, { workspace } per modificarlo.
+  const [workspaceDialog, setWorkspaceDialog] = useState(null)
   const [sideActions, setSideActions] = useState(null)
   const sideTabRef = useRef('files')
   const setSideTab = useCallback((value) => {
@@ -583,6 +586,9 @@ export default function App() {
       if (command === 'about' || command === 'check-updates') { setAboutCheck(command === 'check-updates'); setAboutOpen(true) }
       if (command === 'settings') openSettings()
       if (command === 'open-project') chooseProject()
+      // Menu «Workspace»: la finestra per crearne uno o modificare quello attivo (la scelta di quello attivo la fa il processo principale).
+      if (command === 'workspace-new') setWorkspaceDialog({})
+      if (command === 'workspace-edit') electronAPI.listWorkspaces().then(({ active, workspaces }) => { const found = workspaces.find((item) => item.id === active); if (found) setWorkspaceDialog({ workspace: found }) }).catch((reason) => setStatus(reason.message))
       // Menu «Progetto»: le impostazioni si aprono qui; le azioni sull'albero dei file passano da lì (si mostra, se era chiuso).
       if (command === 'project-settings') setProjectSettingsOpen(true)
       else if (command === 'project-reveal') electronAPI.openProjectFolder().catch((reason) => setStatus(reason.message))
@@ -1949,7 +1955,7 @@ export default function App() {
             </div>
             {sideTab === 'projects' && <SettingsActionsContext.Provider value={sideActions}><ProjectsPanel project={project} onMove={moveProject} onOpenFile={(file) => openFromExplorer(file)} onOpen={(directory) => showFiles(openProject(directory))} onChoose={() => showFiles(chooseProject())} onSettingsChanged={() => setSettingsVersion((value) => value + 1)} onListChanged={() => setProjectsVersion((value) => value + 1)} /></SettingsActionsContext.Provider>}
             {sideTab === 'files' && (
-              <FileExplorer project={project} activePath={activeTab?.kind === 'image' ? activeTab.imagePath : activeTab?.kind === 'text' ? activeTab.textPath : contextTab?.sourcePath} refreshToken={explorerRefresh} expandedPaths={expandedPaths} onToggle={toggleExpanded} onChooseProject={chooseProject} onOpenProject={openProject} onOpenFile={openFromExplorer} onStatus={setStatus} onRenamed={workspace.pathRenamed} onDeleted={workspace.pathDeleted} onSettingsChanged={() => setSettingsVersion((value) => value + 1)} settingsVersion={settingsVersion} command={explorerCommand} onCommandHandled={() => setExplorerCommand(null)} onFileCommand={runFileCommand} />
+              <FileExplorer project={project} activePath={activeTab?.kind === 'image' ? activeTab.imagePath : activeTab?.kind === 'text' ? activeTab.textPath : contextTab?.sourcePath} refreshToken={explorerRefresh} expandedPaths={expandedPaths} onToggle={toggleExpanded} onChooseProject={chooseProject} onOpenProject={(directory) => showFiles(openProject(directory))} onOpenFile={openFromExplorer} onStatus={setStatus} onRenamed={workspace.pathRenamed} onDeleted={workspace.pathDeleted} onSettingsChanged={() => setSettingsVersion((value) => value + 1)} settingsVersion={settingsVersion} command={explorerCommand} onCommandHandled={() => setExplorerCommand(null)} onFileCommand={runFileCommand} />
             )}
             {sideTab === 'outline' && <OutlinePanel editor={editors[contextTab?.id]} onJump={rememberPlace} />}
             {sideTab === 'anchors' && <AnchorsPanel editor={editors[contextTab?.id]} onJump={rememberPlace} />}
@@ -2046,6 +2052,7 @@ export default function App() {
       )}
       {modelsIntroOpen && <FirstRunModelsDialog onClose={closeModelsIntro} />}
       {exportDocumentsOpen && <ExportDocumentsDialog onClose={() => setExportDocumentsOpen(false)} onDone={(result) => setStatus(t('Exported {count} documents to {path}', { count: result.files, path: result.path }))} />}
+      {workspaceDialog && <WorkspaceDialog workspace={workspaceDialog.workspace || null} onClose={() => setWorkspaceDialog(null)} />}
       {aboutOpen && <AboutDialog version={appVersion} release={updateRelease} checkOnOpen={aboutCheck} onCheck={() => checkForUpdate(false)} onClose={() => setAboutOpen(false)} />}
       {projectSettingsOpen && project && (
         <ProjectSettings

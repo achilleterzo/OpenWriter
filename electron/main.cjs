@@ -1884,6 +1884,8 @@ ipcMain.on('projects:search-cancel', (_event, id) => { const state = activeSearc
 // Spazi di lavoro (workspace): le definizioni, quello attivo e i membri temporanei. Ogni modifica avvisa l'interfaccia (`workspaces:changed`).
 function notifyWorkspaces() {
   events.broadcast('workspaces:changed')
+  // Il menu elenca gli spazi e spunta quello attivo.
+  buildMenu()
 }
 const workspacesState = () => ({ active: workspacesStore.active(), workspaces: workspacesStore.list(), temporary: workspacesStore.temporary() })
 const changesWorkspaces = (action) => (_event, ...args) => { const result = action(...args); notifyWorkspaces(); return result }
@@ -3355,6 +3357,12 @@ ipcMain.handle('project:open-new-window', (_event, directory) => openProjectInNe
 function buildMenu() {
   createApplicationMenu((command) => {
     if (command === 'open-project-new-window') { openProjectInNewWindow().catch((error) => console.error(error.message)); return }
+    if (command.startsWith('workspace:')) {
+      try { workspacesStore.setActive(command.slice('workspace:'.length)) } catch (error) { console.error('Spazio di lavoro non cambiato:', error.message) }
+      // Si ricostruisce anche se non è cambiato nulla: la spunta torna su quello attivo.
+      notifyWorkspaces()
+      return
+    }
     // «Seleziona tutto» vale solo per il riquadro in uso: con il focus dentro una pagina del browser, quella pagina; altrimenti decide l'interfaccia
     // (campo di testo, documento, scheda del browser, testo della chat). Il ruolo di sistema selezionava l'intera finestra: albero dei file, chat, editor.
     if (command === 'select-all') {
@@ -3363,9 +3371,9 @@ function buildMenu() {
       else events.toFocused('document:command', 'select-all')
       return
     }
-    if (['settings', 'open-project', 'about', 'check-updates', 'view-endless', 'view-pages'].includes(command) || command.startsWith('project-')) events.toFocused('app:command', command)
+    if (['settings', 'open-project', 'about', 'check-updates', 'view-endless', 'view-pages'].includes(command) || command.startsWith('project-') || command.startsWith('workspace-')) events.toFocused('app:command', command)
     else events.toFocused('document:command', command)
-  }, { view: windowContext.viewMode, home: windowContext.homeOpen, project: Boolean(windowContext.project) })
+  }, { view: windowContext.viewMode, home: windowContext.homeOpen, project: Boolean(windowContext.project), workspaces: workspacesStore.list(), activeWorkspace: workspacesStore.active() })
 }
 
 ipcMain.on('view:changed', (_event, mode) => {
