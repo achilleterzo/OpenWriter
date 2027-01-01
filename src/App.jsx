@@ -20,7 +20,7 @@ import ProjectsHome from './components/ProjectsHome.jsx'
 import MemoryPanel from './components/MemoryPanel.jsx'
 import WebReferencesPanel from './components/WebReferencesPanel.jsx'
 import { WEB_REFERENCES_CHANGED } from './lib/webReferences.js'
-import WorkspaceDialog from './components/WorkspaceDialog.jsx'
+import WorkspaceSelector from './components/WorkspaceSelector.jsx'
 import AboutDialog from './components/AboutDialog.jsx'
 import ExportDocumentsDialog from './components/ExportDocumentsDialog.jsx'
 import BrowserAuthDialog from './components/BrowserAuthDialog.jsx'
@@ -201,8 +201,6 @@ export default function App() {
   // con il pannello dei file chiuso). Si entra scegliendo la scheda Progetti e se ne esce scegliendo un'altra scheda; chiudere il pannello non la cambia.
   const [homeMode, setHomeMode] = useState(false)
   // Il posto a destra del titolo del pannello laterale per le azioni del pannello (SettingsActions.jsx).
-  // Finestra di uno spazio di lavoro aperta dal menu: {} per crearne uno, { workspace } per modificarlo.
-  const [workspaceDialog, setWorkspaceDialog] = useState(null)
   const [sideActions, setSideActions] = useState(null)
   const sideTabRef = useRef('files')
   const setSideTab = useCallback((value) => {
@@ -586,9 +584,6 @@ export default function App() {
       if (command === 'about' || command === 'check-updates') { setAboutCheck(command === 'check-updates'); setAboutOpen(true) }
       if (command === 'settings') openSettings()
       if (command === 'open-project') chooseProject()
-      // Menu «Workspace»: la finestra per crearne uno o modificare quello attivo (la scelta di quello attivo la fa il processo principale).
-      if (command === 'workspace-new') setWorkspaceDialog({})
-      if (command === 'workspace-edit') electronAPI.listWorkspaces().then(({ active, workspaces }) => { const found = workspaces.find((item) => item.id === active); if (found) setWorkspaceDialog({ workspace: found }) }).catch((reason) => setStatus(reason.message))
       // Menu «Progetto»: le impostazioni si aprono qui; le azioni sull'albero dei file passano da lì (si mostra, se era chiuso).
       if (command === 'project-settings') setProjectSettingsOpen(true)
       else if (command === 'project-reveal') electronAPI.openProjectFolder().catch((reason) => setStatus(reason.message))
@@ -1949,7 +1944,10 @@ export default function App() {
           <aside style={{ width: widths.left }} className="relative flex shrink-0 flex-col border-r border-slate-800 bg-slate-900/60">
             <PanelResizer side="left" label={t('Side panel width')} width={widths.left} min={PANELS.left.min} max={maxWidthFor('left', resizeContext('left'))} defaultWidth={PANELS.left.default} onChange={resizePanel('left')} onCommit={commitLayout} />
             <div className="flex items-center justify-between gap-2 pb-1 pr-3">
-              <h2 className="min-w-0 truncate px-3 pt-3 text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{sideTabs.find((item) => item.id === sideTab)?.label}</h2>
+              {/* La scheda File non ha un titolo (l'albero si riconosce da sé): al suo posto, su tutta la riga, si cambia lo spazio di lavoro attivo, che limita anche la tendina dei progetti. */}
+              {sideTab === 'files'
+                ? <div className="min-w-0 flex-1 pl-2.5 pt-2"><WorkspaceSelector fullWidth /></div>
+                : <h2 className="min-w-0 truncate px-3 pt-3 text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{sideTabs.find((item) => item.id === sideTab)?.label}</h2>}
               {/* Le azioni del pannello (per ora «Apri cartella» dei progetti) stanno a destra del titolo: vedi SettingsActions.jsx. */}
               <div ref={setSideActions} className="flex shrink-0 items-center gap-1.5 pt-2 empty:hidden" />
             </div>
@@ -2052,7 +2050,6 @@ export default function App() {
       )}
       {modelsIntroOpen && <FirstRunModelsDialog onClose={closeModelsIntro} />}
       {exportDocumentsOpen && <ExportDocumentsDialog onClose={() => setExportDocumentsOpen(false)} onDone={(result) => setStatus(t('Exported {count} documents to {path}', { count: result.files, path: result.path }))} />}
-      {workspaceDialog && <WorkspaceDialog workspace={workspaceDialog.workspace || null} onClose={() => setWorkspaceDialog(null)} />}
       {aboutOpen && <AboutDialog version={appVersion} release={updateRelease} checkOnOpen={aboutCheck} onCheck={() => checkForUpdate(false)} onClose={() => setAboutOpen(false)} />}
       {projectSettingsOpen && project && (
         <ProjectSettings

@@ -11,10 +11,6 @@ function createApplicationMenu(sendCommand, state = {}) {
   const onDocument = !state.home
   // Le voci di «Progetto» agiscono sul progetto aperto: senza, restano spente.
   const hasProject = Boolean(state.project)
-  // Spazi di lavoro: quello attivo è spuntato; «Tutti i progetti» non è uno spazio e non si modifica. Una «&» nel nome va raddoppiata (altrimenti è un tasto di scelta rapida).
-  const workspaces = state.workspaces || []
-  const activeWorkspace = workspaces.find((item) => item.id === state.activeWorkspace) || null
-  const literal = (name) => String(name).replace(/&/g, '&&')
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {
@@ -46,18 +42,6 @@ function createApplicationMenu(sendCommand, state = {}) {
         { label: t('Settings…'), accelerator: 'CmdOrCtrl+,', click: command('settings') },
         { type: 'separator' },
         { role: 'quit', label: t('Quit') },
-      ],
-    },
-    {
-      label: t('Workspace'),
-      submenu: [
-        { label: t('All projects'), type: 'radio', checked: !activeWorkspace, click: command('workspace:all') },
-        ...workspaces.map((item) => ({ label: literal(item.name), type: 'radio', checked: item === activeWorkspace, click: command(`workspace:${item.id}`) })),
-        { type: 'separator' },
-        { label: t('New workspace…'), click: command('workspace-new') },
-        activeWorkspace
-          ? { label: t('Edit “{name}”…', { name: literal(activeWorkspace.name) }), click: command('workspace-edit') }
-          : { label: t('Edit workspace…'), enabled: false },
       ],
     },
     {

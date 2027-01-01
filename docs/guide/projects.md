@@ -14,8 +14,8 @@ The projects view lists the known projects with an avatar (the project's icon, o
 
 ### File explorer
 
+- **Workspace.** The selector at the top of the Files panel (which has no title) switches the active workspace, creates one and edits it.
 - **Header.** The project name is a drop-down to switch to another project of the active workspace; the button beside it opens the project folder in the file manager.
-- **Workspace menu.** In the application menu, after File: it switches the active workspace, creates one and edits the active one.
 - Move through the tree with the arrow keys, Home, and End; Enter opens a file, F2 renames, Del deletes. Dropping on a folder moves, from outside the project it copies.
 - **Selection.** Ctrl/Cmd+click adds or removes a row, Shift+click (or Shift+arrows) selects a range, Ctrl/Cmd+A selects everything visible. Dragging, the context menu, copy, cut, and delete all act on the whole selection, with a single confirmation.
 - **Any file.** Dragging, dropping and pasting accept every kind of file, not only the supported formats: the assistant can read what the app cannot open and turn it into a Markdown document.
