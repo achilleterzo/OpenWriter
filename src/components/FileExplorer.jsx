@@ -316,6 +316,7 @@ function TreeNode({ entry, depth, activePath, refreshToken, expandedPaths, onTog
 export default function FileExplorer({ project, activePath, refreshToken, expandedPaths, onToggle, onChooseProject, onOpenProject, onOpenFile, onStatus, onRenamed, onDeleted, onSettingsChanged, settingsVersion = 0, command = null, onCommandHandled, onFileCommand }) {
   // Il nome scelto nelle impostazioni del progetto (vuoto: si mostra il nome della cartella). Si rilegge quando le impostazioni cambiano.
   const [projectName, setProjectName] = useState('')
+  const switcher = useRef(null)
   // Le azioni del menu File che valgono per un file Markdown, anche se non è aperto.
   function documentItems(entry) {
     if (entry.isDirectory || !/\.(md|markdown|mdown)$/i.test(entry.path)) return []
@@ -905,10 +906,32 @@ export default function FileExplorer({ project, activePath, refreshToken, expand
 
   const name = projectName || project.split(/[\\/]/).filter(Boolean).at(-1) || project
 
+  // La tendina dei progetti: quelli dell'elenco (dello spazio di lavoro attivo), riletti a ogni apertura.
+  async function openProjectList() {
+    const rect = switcher.current.getBoundingClientRect()
+    try {
+      const projects = (await electronAPI.listProjects()).filter((item) => !item.missing)
+      openMenu({
+        x: rect.left,
+        y: rect.bottom + 2,
+        items: projects.map((item) => {
+          const current = samePath(item.path, project)
+          return { label: item.name, hint: current ? '✓' : undefined, bold: current, onClick: current ? undefined : () => Promise.resolve(onOpenProject(item.path)).catch((reason) => onStatus(reason.message)) }
+        }),
+      })
+    } catch (reason) {
+      onStatus(reason.message)
+    }
+  }
+
   return (
     <div ref={setExplorer} className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-slate-800 px-3 py-2">
-        <button type="button" title={t('{project}\nClick to open the folder in the file manager', { project })} className="min-w-[7rem] flex-1 truncate text-left text-xs font-semibold uppercase tracking-wider text-slate-300 hover:text-slate-50" onClick={() => electronAPI.openProjectFolder().catch((reason) => onStatus(reason.message))}><span className="flex items-center gap-2"><ProjectAvatar directory={project} name={name} active size={28} /><span className="truncate">{name}</span></span></button>
+        <div className="flex min-w-[9rem] flex-1 items-center gap-1">
+          <ProjectAvatar directory={project} name={name} active size={28} />
+          <button ref={switcher} type="button" aria-haspopup="menu" aria-label={`${t('Switch project')}: ${name}`} title={`${t('Switch project')}\n${project}`} className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-semibold uppercase tracking-wider text-slate-300 outline-none transition hover:bg-slate-800 hover:text-slate-50 focus-visible:ring-1 focus-visible:ring-accent-400" onClick={openProjectList}><span className="truncate">{name}</span><ChevronDown size={12} className="shrink-0 opacity-70" /></button>
+          <button type="button" aria-label={revealLabel} title={`${revealLabel}\n${project}`} className="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50" onClick={() => electronAPI.openProjectFolder().catch((reason) => onStatus(reason.message))}><FolderOpen size={14} /></button>
+        </div>
         <div className="ml-auto flex flex-wrap items-center gap-1">
         <button type="button" aria-label={t('Add a reference folder…')} title={t('Add a reference folder…')} className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50" onClick={addReference}><Library size={14} /></button>
         <button type="button" aria-label={t('Move a project here…')} title={t('Move a project here…')} className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-slate-50" onClick={() => moveProjectIn(project)}><FolderInput size={14} /></button>
