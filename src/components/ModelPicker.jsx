@@ -91,7 +91,7 @@ export default function ModelPicker({ value, models, onChange, disabled = false,
 
   const filtersReady = inputsState === 'ready'
   const button = compact
-    ? 'flex w-full min-w-0 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-1.5 py-1 text-left text-xs text-slate-100 outline-none focus:border-accent-400 disabled:opacity-50'
+    ? 'flex w-full min-w-0 items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-left text-xs text-slate-300 outline-none transition hover:bg-slate-800 focus-visible:border-accent-400 disabled:opacity-50 disabled:hover:bg-transparent'
     : 'mt-2 flex w-full min-w-0 items-center gap-2 rounded-md border border-slate-700 bg-slate-800 px-3 py-2.5 text-left text-slate-100 outline-none focus:border-accent-400 disabled:opacity-60'
 
   return (

@@ -1,5 +1,6 @@
-import { Fragment, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { ArrowDown, Brain, Check, ChevronLeft, ChevronRight, Image as ImageIcon, Clock, Copy, CornerDownLeft, Download, FileText, FolderOpen, GitBranch, Loader2, Paperclip, Pencil, Pin, Plus, Quote, RotateCcw, ScrollText, Send, Settings, Sparkles, Square, Trash2, Wand2, Wrench, X, ExternalLink } from 'lucide-react'
+import { useContext, Fragment, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { ContextMenuContext } from './ContextMenu.jsx'
+import { ChevronDown, ArrowDown, Brain, Check, ChevronLeft, ChevronRight, Image as ImageIcon, Clock, Copy, CornerDownLeft, Download, FileText, FolderOpen, GitBranch, Loader2, Paperclip, Pencil, Pin, Plus, Quote, RotateCcw, ScrollText, Send, Settings, Sparkles, Square, Trash2, Wand2, Wrench, X, ExternalLink } from 'lucide-react'
 import MarkdownMessage from './MarkdownMessage.jsx'
 import ChatComposer from './ChatComposer.jsx'
 import { useDialogs } from './Dialogs.jsx'
@@ -727,6 +728,8 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
   }
   const contextPathsKey = JSON.stringify(contextFilePaths())
   const [conversations, setConversations] = useState([])
+  const conversationButton = useRef(null)
+  const openMenu = useContext(ContextMenuContext)
   const [current, setCurrent] = useState(blankConversation)
   // La conversazione in uso è stata caricata: prima di allora una richiesta dall'esterno finirebbe in una chat nuova.
   const [loaded, setLoaded] = useState(false)
@@ -1090,6 +1093,20 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
     } catch (reason) {
       setError(reason.message)
     }
+  }
+
+  // L'elenco delle conversazioni è un menu dell'app, come gli altri selettori (spazio di lavoro, progetto).
+  function openConversationList() {
+    const rect = conversationButton.current.getBoundingClientRect()
+    const entry = (id, label, hint) => ({ label, hint: id === current.id ? `✓ ${hint}`.trim() : hint, bold: id === current.id, onClick: id === current.id ? undefined : () => openConversation(id) })
+    openMenu({
+      x: rect.left,
+      y: rect.bottom + 2,
+      items: [
+        ...(current.id ? [] : [entry(null, t('New conversation'), '')]),
+        ...conversations.map((item) => entry(item.id, `${item.parentId ? '↳ ' : ''}${ellipsize(item.title, 38)}`, formatDateTime(item.updatedAt, SHORT_DATE))),
+      ],
+    })
   }
 
   async function removeConversation() {
@@ -1965,16 +1982,19 @@ export default function AiChatPanel({ editor, contextTab, openDocuments = [], co
                 onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') setRenaming(false) }}
               />
             ) : (
-              <select
-                aria-label={t('Conversation')}
-                value={current.id || ''}
+              <button
+                ref={conversationButton}
+                type="button"
+                aria-haspopup="menu"
+                aria-label={`${t('Conversation')}: ${current.id ? current.title : t('New conversation')}`}
+                title={current.id ? current.title : t('Conversation')}
                 disabled={busy}
-                className="w-0 min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap rounded border border-slate-700 bg-slate-800 px-2 py-1 text-sm text-slate-100 outline-none focus:border-accent-400"
-                onChange={(event) => openConversation(event.target.value || null)}
+                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
+                onClick={openConversationList}
               >
-                {!current.id && <option value="">{t('New conversation')}</option>}
-                {conversations.map((item) => <option key={item.id} value={item.id} title={item.title}>{item.parentId ? '↳ ' : ''}{ellipsize(item.title, 38)} · {formatDateTime(item.updatedAt, SHORT_DATE)}</option>)}
-              </select>
+                <span className="min-w-0 flex-1 truncate text-left">{current.id ? `${current.parentId ? '↳ ' : ''}${current.title}` : t('New conversation')}</span>
+                <ChevronDown size={12} className="shrink-0 opacity-70" />
+              </button>
             )}
             <button type="button" aria-label={t('Rename conversation')} title={t('Rename')} disabled={!current.id || busy || renaming} className={iconButton} onClick={() => setRenaming(true)}><Pencil size={14} /></button>
             <button type="button" aria-label={t('Delete conversation')} title={t('Delete')} disabled={!current.id || busy} className={`${iconButton} hover:text-rose-400`} onClick={removeConversation}><Trash2 size={14} /></button>
