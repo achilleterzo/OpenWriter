@@ -5,6 +5,13 @@
  *   project(x, y, z = 0)      → { x, y, z, scale }  posizione sullo schermo (origine al centro), profondità (positiva = più lontano) e fattore di scala della prospettiva.
  *   unproject(px, py, z = 0)  → { x, y }            il punto del piano di profondità `z` che finisce in (px, py): serve a trascinare una bolla alla sua profondità.
  */
+/**
+ * Lo zoom a «microscopio»: le distanze crescono quanto lo zoom, le bolle (e le misure che le seguono) molto meno, così avvicinandosi si entra nello spazio
+ * tra un progetto e l'altro. Fino a 1 (allontanandosi) tutto si rimpicciolisce insieme, perché le bolle non si accavallino.
+ * Restituisce l'ingrandimento delle bolle per lo zoom dato.
+ */
+export const bubbleZoom = (zoom) => (zoom <= 1 ? zoom : zoom ** 0.35)
+
 export function createProjection({ yaw = 0, pitch = 0, depth = 1300 } = {}) {
   const cy = Math.cos(yaw)
   const sy = Math.sin(yaw)

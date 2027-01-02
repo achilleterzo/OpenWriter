@@ -54,3 +54,13 @@ test('girando sull\'asse X il lato in basso si allontana con il beccheggio posit
   assert.ok(projection.project(0, 300).z > 0)
   assert.ok(projection.project(0, -300).z < 0)
 })
+
+test('lo zoom a microscopio allarga le distanze più di quanto ingrandisce le bolle', async () => {
+  const { bubbleZoom } = await load()
+  assert.equal(bubbleZoom(1), 1)
+  // Allontanandosi tutto si rimpicciolisce insieme.
+  assert.equal(bubbleZoom(0.4), 0.4)
+  // Avvicinandosi le bolle crescono, ma meno dello zoom, e sempre di più.
+  assert.ok(bubbleZoom(2) > 1 && bubbleZoom(2) < 2)
+  assert.ok(bubbleZoom(6) > bubbleZoom(2) && bubbleZoom(6) < 2)
+})
