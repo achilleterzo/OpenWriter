@@ -37,6 +37,7 @@ function createWindowContext({ mainDirectory, readDocument }) {
     knowledgeOn: true, // l'indice di ricerca è acceso per il progetto di questa finestra
     referenceWatchers: [],
     workspaceWatcher: null,
+    dataWatcher: null,
     workspaceWatchTimer: null,
     annotationsWatchTimer: null,
     changedPaths: new Set(),

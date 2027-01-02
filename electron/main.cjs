@@ -73,6 +73,8 @@ const MAX_SKILL_FILE_BYTES = MAX_SKILL_CHARS * 4
 const images = require('./images.cjs')
 const { captureElement, withTimeout } = require('./page-capture.cjs')
 const { t, setLocale, getLocale } = require('./i18n.cjs')
+const { owDir, configure: configureOwLocation, setExternal, isExternal, relocate: relocateOwData, ensureGitignore } = require('./ow-location.cjs')
+configureOwLocation(app.getPath('userData'))
 
 const isDevelopment = !app.isPackaged
 // Ogni evento verso le finestre passa da qui (event-bus.cjs): dice a chi è diretto.
@@ -376,7 +378,7 @@ const outsideFolders = () => {
     return outsideFoldersOf({
       current, references: referencesStore.list(), projects: workspacesStore.visibleProjects(projectsStore.list(), {}),
       isShared: (directory) => projectCache.entry(directory).shared,
-      webFolderOf: (directory) => (samePath(directory, current) ? webFolderOf(directory) : projectCache.entry(directory).web ? path.join(directory, '.ow', 'web') : null),
+      webFolderOf: (directory) => (samePath(directory, current) ? webFolderOf(directory) : projectCache.entry(directory).web ? path.join(owDir(directory), 'web') : null),
     })
   } catch { return [] }
 }
@@ -395,7 +397,7 @@ async function outsideNow({ base = windowContext.project, references = null, eve
       outside: outsideFoldersOf({
         current: base, references: linked, projects,
         isShared: (directory) => Boolean(everything ? of(directory)?.searchIndex : of(directory)?.shared),
-        webFolderOf: (directory) => (of(directory)?.web ? path.join(directory, '.ow', 'web') : null),
+        webFolderOf: (directory) => (of(directory)?.web ? path.join(owDir(directory), 'web') : null),
       }),
     }
   } catch { return { outside: [], seen: new Map() } }
@@ -646,6 +648,8 @@ function initializeProject() {
   if (windowContext.project) {
     // Il suo disco è già in moto: la cache si rilegge.
     projectCache.refresh(windowContext.project).catch((error) => console.error('Progetto non letto:', error.message))
+    // Anche i sotto-progetti già esistenti ricevono il loro `.gitignore`.
+    projectCache.scanOwners(windowContext.project).then((found) => found.forEach(ensureGitignore)).catch((error) => console.error('Sotto-progetti non letti:', error.message))
     try { createProjectFile({ getProjectPath: mainDirectory }).initialize() } catch (error) { console.error('Inizializzazione .ow del progetto main non riuscita:', error.message) }
   }
   startKnowledge()
@@ -799,6 +803,7 @@ function announceMoved(from, to) {
 // anche in un altro progetto (sotto-progetto o progetto padre).
 function moveArtifacts(source, destination) {
   announceMoved(source, destination)
+  try { relocateOwData(source, destination) } catch (error) { console.error('Dati del progetto non spostati:', error) }
   try { projectFile.moveHistory(source, destination) } catch (error) { console.error('Cronologia non spostata:', error) }
   try { notesStore.move(source, destination) } catch (error) { console.error('Note non spostate:', error) }
   try { bookmarksStore.move(source, destination) } catch (error) { console.error('Segnalibri non spostati:', error) }
@@ -892,7 +897,7 @@ async function deletePaths(targets, { confirm = true } = {}) {
     const [only] = info
     message = t('Delete "{basename}"?', { basename: path.basename(only.source) })
     detail = only.isDirectory
-      ? t('The folder and all its contents will be moved to the trash.') + (fsSync.existsSync(path.join(only.source, projectFile.directoryName)) ? ` ${t('It is a sub-project: its history, notes and settings go with it.')}` : '')
+      ? t('The folder and all its contents will be moved to the trash.') + (fsSync.existsSync(owDir(only.source)) ? ` ${t('It is a sub-project: its history, notes and settings go with it.')}` : '')
       : t('The file will be moved to the trash.') + (only.originals.length ? ` ${originalsNote(only)}` : '')
   } else {
     const names = info.slice(0, 8).map((item) => `• ${path.basename(item.source)}${item.isDirectory ? '/' : ''}`)
@@ -1018,7 +1023,7 @@ async function listDirectory(directory) {
       path: path.join(directory, entry.name),
       isDirectory: entry.isDirectory(),
       ...(windowContext.project ? marksOf(entry.name) : {}),
-      isProject: entry.isDirectory() && fsSync.existsSync(path.join(resolved, entry.name, projectFile.directoryName)),
+      isProject: entry.isDirectory() && fsSync.existsSync(owDir(path.join(resolved, entry.name))),
       ...(entry.isDirectory() && states.get(entry.name) ? { emptiness: states.get(entry.name) } : {}),
       // Documenti e immagini si aprono come sempre; ogni altro file che non sia di un tipo noto come binario si apre nel lettore testuale (se poi non è testo lo dice).
       ...(!entry.isDirectory() ? { openable: listedExtensions.includes(path.extname(entry.name).toLowerCase()) || !textFiles.isBinaryName(entry.name) } : {}),
@@ -1444,7 +1449,7 @@ ipcMain.handle('projects:copy-context', (_event, { from, to, mode } = {}) => {
   const sourceSettings = source.file.getSettings()
   const incoming = String(sourceSettings.ai?.context || '')
   const extras = sourceSettings.ai?.extraContext || []
-  const skillsSource = path.join(source.target, '.ow', 'skills')
+  const skillsSource = path.join(owDir(source.target), 'skills')
   const skillFiles = fsSync.existsSync(skillsSource) ? fsSync.readdirSync(skillsSource).filter((name) => /\.md$/i.test(name)) : []
   if (!incoming.trim() && !extras.length && !skillFiles.length) throw new Error(t('The source project has no context'))
   const current = destination.file.getSettings()
@@ -1454,13 +1459,13 @@ ipcMain.handle('projects:copy-context', (_event, { from, to, mode } = {}) => {
   // Gli altri file di istruzioni si copiano solo se nel progetto di destinazione non esistono già.
   let copied = 0
   for (const extra of extras) {
-    const target = path.join(destination.target, '.ow', extra.name)
+    const target = path.join(owDir(destination.target), extra.name)
     if (fsSync.existsSync(target)) continue
     fsSync.writeFileSync(target, extra.text)
     copied += 1
   }
   for (const name of skillFiles) {
-    const target = path.join(destination.target, '.ow', 'skills', name)
+    const target = path.join(owDir(destination.target), 'skills', name)
     if (fsSync.existsSync(target)) continue
     fsSync.mkdirSync(path.dirname(target), { recursive: true })
     fsSync.copyFileSync(path.join(skillsSource, name), target)
@@ -1501,6 +1506,26 @@ ipcMain.handle('skills:set-active', (_event, { directory, active } = {}) => {
   return projectFile.setActiveSkills(active)
 })
 ipcMain.handle('project:get-settings', () => projectFile.getSettings())
+// Dove stanno i dati di un progetto: dentro la sua cartella (`.ow`) o nei dati dell'app. Le schede aperte su un file spostato lo seguono e la sorveglianza riparte.
+ipcMain.handle('projects:set-data-location', (_event, { directory, external } = {}) => {
+  const { target, file } = projectFileFor(directory)
+  const before = owDir(target)
+  try {
+    if (!setExternal(target, Boolean(external))) return file.getSettings()
+  } catch (error) {
+    if (error.code === 'OW_EXISTS') throw new Error(t('The project folder already contains a .ow folder: remove or rename it first'))
+    throw error
+  }
+  // Rimessi dentro, la cartella va di nuovo nascosta e protetta dal suo .gitignore.
+  if (!external) file.initialize()
+  announceMoved(before, owDir(target))
+  projectCache.refresh(target).catch((error) => console.error('Progetto non letto:', error.message))
+  for (const entry of events.list()) {
+    if (entry.context.project && samePath(entry.context.project, target)) ambient.run(entry, watchWorkspace)
+  }
+  events.toProject(target, 'workspace:changed', null)
+  return file.getSettings()
+})
 // Il modello AI di un progetto qualsiasi (anche non aperto, o un sotto-progetto; null = quello generale): si salva da solo, dalla finestra apposita.
 ipcMain.handle('projects:set-model-choice', (_event, { directory, choice } = {}) => {
   const { file } = projectFileFor(directory)
@@ -2112,7 +2137,7 @@ function imageDescriptionFile(relativePath) {
   if (!windowContext.project) throw new Error(t('No project open'))
   const relative = String(relativePath || '').replace(/[\\]/g, '/').replace(/^\/+/, '')
   if (!relative || relative.split('/').some((part) => part === '..' || part === '.ow')) throw new Error(t('Invalid name'))
-  return path.join(windowContext.project, '.ow', 'image-descriptions', `${relative.replace(/\//g, '__')}.md`)
+  return path.join(owDir(windowContext.project), 'image-descriptions', `${relative.replace(/\//g, '__')}.md`)
 }
 ipcMain.handle('images:read-description', async (_event, relativePath) => fs.readFile(imageDescriptionFile(relativePath), 'utf8').catch(() => null))
 ipcMain.handle('images:write-description', async (_event, relativePath, description) => {
@@ -2763,7 +2788,7 @@ ipcMain.handle('workspace:create-subproject', async (_event, directory) => {
   const target = resolveInProject(directory)
   if (target === windowContext.project) throw new Error(t('The project folder is already a project'))
   if (!(await fs.stat(target).then((stat) => stat.isDirectory(), () => false))) throw new Error(t('Not a folder'))
-  if (fsSync.existsSync(path.join(target, projectFile.directoryName))) throw new Error(t('This folder is already a project'))
+  if (fsSync.existsSync(owDir(target))) throw new Error(t('This folder is already a project'))
   // Nasce che eredita il contesto del progetto padre; si può togliere dalle impostazioni del sotto-progetto.
   createProjectFile({ getProjectPath: () => target }).initialize({ inherit: true })
   return target
@@ -2777,6 +2802,7 @@ async function moveDirectory(source, destination) {
     await fs.cp(source, destination, { recursive: true, errorOnExist: true, force: false })
     await fs.rm(source, { recursive: true, force: true })
   }
+  try { relocateOwData(source, destination) } catch (error) { console.error('Dati del progetto non spostati:', error) }
 }
 
 const isInsideOf = isSameOrInside
@@ -2793,7 +2819,7 @@ function setInheritance(directory, inherit) {
 ipcMain.handle('workspace:move-subproject-out', async (_event, subproject) => {
   const source = resolveInProject(subproject)
   if (source === windowContext.project) throw new Error(t('The project folder cannot be renamed from here'))
-  if (!fsSync.existsSync(path.join(source, projectFile.directoryName))) throw new Error(t('This folder is not a sub-project'))
+  if (!fsSync.existsSync(owDir(source))) throw new Error(t('This folder is not a sub-project'))
   const confirmed = await confirmInApp({
     message: t('Make the sub-project "{name}" a standalone project?', { name: path.basename(source) }),
     detail: t('The folder is moved out of this project to the place you choose, with its history, notes and memory. It will no longer inherit the instructions of this project.'),
@@ -2821,7 +2847,7 @@ ipcMain.handle('workspace:move-project-in', async (_event, directory) => {
   const picked = await dialog.showOpenDialog(currentWindow(), { title: t('Choose the project to move here'), defaultPath: path.dirname(windowContext.project), properties: ['openDirectory'] })
   if (picked.canceled || !picked.filePaths[0]) return null
   const source = path.resolve(picked.filePaths[0])
-  if (!fsSync.existsSync(path.join(source, projectFile.directoryName))) throw new Error(t('This folder is not a project: it has no .ow folder'))
+  if (!fsSync.existsSync(owDir(source))) throw new Error(t('This folder is not a project: it has no .ow folder'))
   if (isInsideOf(source, windowContext.project)) throw new Error(t('The open project cannot be moved into itself'))
   if (isInsideOf(windowContext.project, source)) throw new Error(t('This folder is already inside the open project'))
   const target = path.join(destination, path.basename(source))
@@ -3487,9 +3513,11 @@ function stopWorkspaceWatch() {
   clearTimeout(windowContext.annotationsWatchTimer)
   try { windowContext.workspaceWatcher?.close() } catch { /* già chiuso */ }
   windowContext.workspaceWatcher = null
+  try { windowContext.dataWatcher?.close() } catch { /* già chiuso */ }
+  windowContext.dataWatcher = null
   stopReferenceWatch()
 }
-ipcMain.handle('workspace:watch', () => {
+function watchWorkspace() {
   stopWorkspaceWatch()
   const watched = windowContext.project
   if (!watched) return false
@@ -3498,6 +3526,24 @@ ipcMain.handle('workspace:watch', () => {
   try {
     context.workspaceWatcher = fsSync.watch(watched, { recursive: true }, (_event, name) => {
       const parts = name ? String(name).split(/[\\/]/) : []
+      onWorkspaceChange(parts, name)
+    })
+    context.workspaceWatcher.on('error', () => ambient.run(currentEntry(), stopWorkspaceWatch))
+    // Dati fuori dal progetto: si sorvegliano a parte, con gli stessi percorsi di quando stanno in `.ow`.
+    if (isExternal(watched)) {
+      context.dataWatcher = fsSync.watch(owDir(watched), { recursive: true }, (_event, name) => {
+        if (name) onWorkspaceChange(['.ow', ...String(name).split(/[\\/]/)], name)
+      })
+      context.dataWatcher.on('error', () => {})
+    }
+    watchReferences()
+    return true
+  } catch {
+    // La sorveglianza non è disponibile (es. cartella di rete): resta il pulsante "Aggiorna".
+    return false
+  }
+
+  function onWorkspaceChange(parts, name) {
       // Note e segnalibri scritti da altri programmi (per esempio l'agente tramite il server MCP): l'interfaccia li rilegge.
       const owner = parts.indexOf('.ow')
       if (owner !== -1 && (parts[owner + 1] === 'notes' || parts[owner + 1] === 'bookmarks' || parts[owner + 1] === 'memory.json')) {
@@ -3519,15 +3565,9 @@ ipcMain.handle('workspace:watch', () => {
         context.changedPaths = new Set()
         events.toProject(watched, 'workspace:changed', paths)
       }, 400)
-    })
-    context.workspaceWatcher.on('error', () => ambient.run(currentEntry(), stopWorkspaceWatch))
-    watchReferences()
-    return true
-  } catch {
-    // La sorveglianza non è disponibile (es. cartella di rete): resta il pulsante "Aggiorna".
-    return false
   }
-})
+}
+ipcMain.handle('workspace:watch', watchWorkspace)
 app.on('will-quit', () => { for (const entry of events.list()) ambient.run(entry, stopWorkspaceWatch) })
 app.on('will-quit', () => { knowledge.close().catch(() => {}); gpuContext.close().catch(() => {}) })
 
