@@ -49,7 +49,7 @@ import { foldText, noteIsShown } from './lib/anchoring.js'
 import { relativeToProject } from './lib/aiTools.js'
 import { handleMcpRequest } from './lib/mcpRequests.js'
 import InfoPanel from './components/InfoPanel.jsx'
-import { isInsidePath, samePath } from './lib/pathCompare.js'
+import { isInsidePath, samePath, instructionPath } from './lib/pathCompare.js'
 import { selectedText } from './lib/selectionText.js'
 import { PANELS, clampWidth, fitLayout, loadLayout, maxWidthFor, saveLayout } from './lib/layout.js'
 import { AFTER_LANGUAGE_RELOAD_KEY, t } from './i18n/index.js'
@@ -257,6 +257,7 @@ export default function App() {
   const [largeLoading, setLargeLoading] = useState(null)
   const [conversationId, setConversationId] = useState(null)
   const [settingsVersion, setSettingsVersion] = useState(0)
+  const [dataDirectory, setDataDirectory] = useState('')
   // Un'altra finestra ha cambiato le impostazioni generali: si rileggono come dopo una modifica fatta qui.
   useEffect(() => electronAPI?.onSettingsChanged?.(() => setSettingsVersion((value) => value + 1)), [])
   // Cambia quando l'elenco dei progetti cambia (tolto, spostato, rinominato): la Home ricarica il grafo.
@@ -312,7 +313,7 @@ export default function App() {
   // Gli ultimi valori restano in un ref: serve a salvare la sessione anche dai timer e da beforeunload.
   const latest = useRef({})
   const openProjectRef = useRef(null)
-  latest.current = { openProject: (directory, options) => openProjectRef.current?.(directory, options), ready, tabs, activeId, editors, project, sideTab, expandedPaths, assistantOpen, conversationId, contextPins, contextTabId: contextTab?.id }
+  latest.current = { openProject: (directory, options) => openProjectRef.current?.(directory, options), ready, tabs, activeId, editors, project, sideTab, expandedPaths, assistantOpen, conversationId, contextPins, contextTabId: contextTab?.id, dataDirectory }
   const saveTimer = useRef(null)
 
   const buildSession = useCallback(() => {
@@ -758,6 +759,12 @@ export default function App() {
     if (!electronAPI || !project) { setMemoryPending(0); return }
     electronAPI.listMemory().then((entries) => setMemoryPending(entries.filter((entry) => entry.status === 'proposed').length)).catch(() => setMemoryPending(0))
   }, [project, memoryVersion])
+
+  // Con i dati del progetto fuori dalla sua cartella, i file di istruzioni (`.ow/context.md`…) stanno lì.
+  useEffect(() => {
+    if (!electronAPI) return
+    electronAPI.getProjectSettings().then((settings) => setDataDirectory(settings.external ? settings.path : '')).catch(() => setDataDirectory(''))
+  }, [project, settingsVersion])
 
   // Carattere dell'editor specifico del progetto aperto, se le sue impostazioni ne indicano uno.
   useEffect(() => {
@@ -1205,9 +1212,9 @@ export default function App() {
   const toolBridge = useMemo(() => {
     const toolBridge = {
     getDocument(relativePath) {
-      const { tabs: currentTabs, editors: currentEditors, project: currentProject, contextTabId } = latest.current
+      const { tabs: currentTabs, editors: currentEditors, project: currentProject, contextTabId, dataDirectory: currentData } = latest.current
       const documents = currentTabs.filter(isLive)
-      const given = relativePath ? String(relativePath).replace(/\\/g, '/') : null
+      const given = relativePath ? instructionPath(String(relativePath).replace(/\\/g, '/'), currentProject, currentData) : null
       const wanted = given ? (isAbsolutePath(given) ? given : `${currentProject}/${given}`) : null
       const tab = wanted
         ? documents.find((item) => samePath(item.filePath, wanted) || samePath(item.sourcePath, wanted))
@@ -1490,7 +1497,7 @@ export default function App() {
       else workspaceRef.current.pathRenamed(from, to)
       setExplorerRefresh((value) => value + 1)
     },
-    openFile: (absolutePath) => openFileRef.current?.(absolutePath, { asDocument: true }),
+    openFile: (absolutePath) => openFileRef.current?.(instructionPath(absolutePath, latest.current.project, latest.current.dataDirectory), { asDocument: true }),
     }
     return toolBridge
   }, [setSideTab])

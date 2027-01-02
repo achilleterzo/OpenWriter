@@ -14,6 +14,16 @@ export const pathKey = (value) => {
 
 export const samePath = (left, right) => Boolean(left) && Boolean(right) && pathKey(left) === pathKey(right)
 
+// `.ow/context.md` e gli altri file di istruzioni, relativi o dentro il progetto, quando i dati del progetto stanno in `dataDirectory`.
+export function instructionPath(given, project, dataDirectory) {
+  if (!dataDirectory || !given) return given
+  const normalized = normalizeSeparators(given)
+  const prefix = `${normalizeSeparators(project).replace(/\/$/, '')}/`
+  const relative = pathKey(normalized).startsWith(pathKey(prefix)) ? normalized.slice(prefix.length) : normalized
+  const name = /^\.ow\/([^/]+\.md)$/i.exec(relative)?.[1]
+  return name ? `${normalizeSeparators(dataDirectory)}/${name}` : given
+}
+
 // `target` sta sotto `root` (non coincide con esso).
 export function isInsidePath(target, root) {
   if (!root || !target) return false
