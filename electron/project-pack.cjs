@@ -2,6 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { t } = require('./i18n.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 /**
  * Configurazione condivisibile di un progetto: tutto ciò che in `.ow` definisce *come si lavora* nel progetto, in un solo file JSON che si passa ad altri.
@@ -25,7 +26,7 @@ const validSkillName = (name) => typeof name === 'string' && /\.md$/i.test(name)
 
 // `settings`: quello che restituisce getSettings() del progetto; `directory`: la sua cartella.
 function buildPack({ settings, directory, appVersion = '' }) {
-  const skillsDirectory = path.join(directory, '.ow', 'skills')
+  const skillsDirectory = path.join(owDir(directory), 'skills')
   let skillNames = []
   try { skillNames = fs.readdirSync(skillsDirectory).filter(validSkillName).sort((left, right) => left.localeCompare(right)).slice(0, MAX_ITEMS) } catch { /* nessuna skill */ }
   return {
@@ -90,7 +91,7 @@ const summarize = (pack) => ({
 function applyPack({ pack, file, directory, mode = 'replace', overwrite = false, applySettings = true }) {
   file.initialize()
   const current = file.getSettings()
-  const root = path.join(directory, '.ow')
+  const root = owDir(directory)
   const existing = String(current.ai.context || '')
   const incoming = pack.context
   const context = incoming.trim() ? (mode === 'append' && existing.trim() ? `${existing.trimEnd()}\n\n${incoming}`.slice(0, MAX_TEXT_CHARS) : incoming) : existing

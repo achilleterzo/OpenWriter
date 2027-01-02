@@ -3,6 +3,7 @@ const path = require('node:path')
 const { t } = require('./i18n.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
 const { ownerRoot, findOwners, isInside } = require('./project-owner.cjs')
+const { owDir, hasOw } = require('./ow-location.cjs')
 
 /**
  * Segni sulle cartelle di un progetto, salvati in `.ow/folders.json` come [ { path: 'docs/adr', marks: ['adr'] } ].
@@ -37,8 +38,7 @@ const posix = (value) => value.split(path.sep).join('/')
 const fold = (value) => (process.platform === 'win32' ? value.toLowerCase() : value)
 const within = (folder, relative) => folder === '' || fold(relative) === fold(folder) || fold(relative).startsWith(`${fold(folder)}/`)
 const isDirectory = (target) => { try { return fs.statSync(target).isDirectory() } catch { return false } }
-const hasOw = (directory) => fs.existsSync(path.join(directory, '.ow'))
-const marksFile = (base) => path.join(base, '.ow', 'folders.json')
+const marksFile = (base) => path.join(owDir(base), 'folders.json')
 const cleanMarks = (marks) => MARKS.filter((mark) => Array.isArray(marks) && marks.includes(mark))
 
 function subProjects(root) {
@@ -60,7 +60,7 @@ function readAt(base) {
 }
 
 function writeAt(base, list) {
-  fs.mkdirSync(path.join(base, '.ow'), { recursive: true })
+  fs.mkdirSync(owDir(base), { recursive: true })
   writeFileAtomic(marksFile(base), JSON.stringify(list.filter((item) => item.marks.length), null, 2))
 }
 

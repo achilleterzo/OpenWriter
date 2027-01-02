@@ -4,6 +4,7 @@ const path = require('node:path')
 const { t } = require('./i18n.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
 const { ownerRoot, findOwners, isInside } = require('./project-owner.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const AUTHORS = ['ai', 'user']
 const MAX_ENTRIES = 300
@@ -29,7 +30,7 @@ function createMemoryStore({ getProjectPath }) {
     if (!current) throw new Error(t('No project open'))
     return path.resolve(current)
   }
-  const memoryFile = (base) => path.join(base, '.ow', 'memory.json')
+  const memoryFile = (base) => path.join(owDir(base), 'memory.json')
   const posix = (value) => value.split(path.sep).join('/')
   const originOf = (base) => posix(path.relative(project(), base))
   // Il progetto aperto e i suoi sotto-progetti.

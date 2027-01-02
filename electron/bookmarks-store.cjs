@@ -4,6 +4,7 @@ const path = require('node:path')
 const { t } = require('./i18n.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
 const { ownerRoot, findOwners, looseKey, looseFromKey } = require('./project-owner.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const AUTHORS = ['ai', 'user']
 const MAX_PER_DOCUMENT = 500
@@ -20,7 +21,7 @@ function slugify(value) {
 }
 
 function createBookmarksStore({ getProjectPath, getMainPath = () => null }) {
-  const root = (base) => path.join(base, '.ow', 'bookmarks')
+  const root = (base) => path.join(owDir(base), 'bookmarks')
 
   function locate(document) {
     if (!document) return null

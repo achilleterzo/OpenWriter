@@ -3,6 +3,7 @@ const path = require('node:path')
 const { samePath } = require('./path-compare.cjs')
 const { t } = require('./i18n.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const MARKDOWN_PATTERN = /\.(md|markdown|mdown)$/i
 const MAX_LINKS = 200
@@ -15,7 +16,7 @@ const MAX_LINKS = 200
 
 function readLinks(project) {
   try {
-    const list = JSON.parse(fs.readFileSync(path.join(project, '.ow', 'links.json'), 'utf8'))
+    const list = JSON.parse(fs.readFileSync(path.join(owDir(project), 'links.json'), 'utf8'))
     return (Array.isArray(list) ? list : []).filter((item) => item && typeof item.path === 'string' && path.isAbsolute(item.path))
   } catch (error) {
     if (error.code === 'ENOENT') return []
@@ -24,7 +25,7 @@ function readLinks(project) {
 }
 
 function writeLinks(project, list) {
-  const file = path.join(project, '.ow', 'links.json')
+  const file = path.join(owDir(project), 'links.json')
   fs.mkdirSync(path.dirname(file), { recursive: true })
   writeFileAtomic(file, JSON.stringify(list, null, 2))
 }

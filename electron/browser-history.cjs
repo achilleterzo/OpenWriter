@@ -1,6 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const MAX_ENTRIES = 500
 
@@ -11,7 +12,7 @@ const MAX_ENTRIES = 500
  * Solo indirizzi http(s), senza il frammento (#…): è la pagina, non la posizione nella pagina.
  */
 function createBrowserHistory({ getProjectPath, fileName = 'browser-history.json' }) {
-  const file = () => path.join(path.resolve(getProjectPath()), '.ow', fileName)
+  const file = () => path.join(owDir(path.resolve(getProjectPath())), fileName)
 
   function read() {
     try {

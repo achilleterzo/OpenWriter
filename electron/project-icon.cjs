@@ -1,6 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { t } = require('./i18n.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const MAX_SOURCE_BYTES = 8 * 1024 * 1024
 const MAX_SVG_BYTES = 512 * 1024
@@ -17,7 +18,7 @@ const ICON_EXTENSIONS = [...RASTER_EXTENSIONS, 'svg']
  * Icona di un progetto: `<progetto>/.ow/icon.png` (un'immagine qualunque, già ridimensionata a 256 px dall'interfaccia), `icon.svg` (copiato
  * com'è) oppure `icon.gif` / `icon.webp` (animati, copiati com'è). Se ne tiene una sola. Viaggia con il progetto, come il resto della `.ow`.
  */
-const iconFiles = (directory) => Object.fromEntries(['png', 'svg', 'gif', 'webp'].map((kind) => [kind, path.join(directory, '.ow', `icon.${kind}`)]))
+const iconFiles = (directory) => Object.fromEntries(['png', 'svg', 'gif', 'webp'].map((kind) => [kind, path.join(owDir(directory), `icon.${kind}`)]))
 const MIME_TYPES = { png: 'image/png', svg: 'image/svg+xml', gif: 'image/gif', webp: 'image/webp' }
 
 // Immagine come data URL (l'interfaccia la usa in un <img>: uno SVG così non esegue script), o null.

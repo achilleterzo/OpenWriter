@@ -15,6 +15,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const nodeCrypto = require('node:crypto')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const TYPES = ['stdio', 'http']
 const MAX_SERVERS = 50
@@ -81,7 +82,7 @@ function createMcpServersStore({ directory, secrets, getChain = (project) => [pr
   // Il permesso che l'utente ha dato a un server in un progetto: { «progetto|chiave del server»: { hash, value: 'always' | 'never' } }; senza voce si chiede al primo uso. Solo sul computer,
   // mai nel progetto (un file di progetto potrebbe portarsi dietro consensi non dati dall'utente). «Sempre» decade se cambia ciò che fa partire il server; «Mai» resta.
   const permissionsFile = path.join(directory, 'mcp-permissions.json')
-  const projectFile = (project) => path.join(project, '.ow', 'mcp.json')
+  const projectFile = (project) => path.join(owDir(project), 'mcp.json')
   // Ultimo esito del collegamento a ciascun server: { ok, at, error?, tools: [{ name, description, readOnly }] }. Sul computer, mai nel progetto:
   // serve a mostrare nelle impostazioni gli strumenti già letti e se il server risponde, senza riavviarlo a ogni apertura.
   const statusFile = path.join(directory, 'mcp-status.json')

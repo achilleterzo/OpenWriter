@@ -5,6 +5,7 @@ const { t } = require('./i18n.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
 const { cleanTemperature } = require('./temperature.cjs')
 const { cleanModelChoice } = require('./model-choice.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,80}$/
 const MAX_TITLE_CHARS = 200
@@ -29,7 +30,7 @@ function createChatStore({ getProjectPath }) {
   const directory = () => {
     const project = getProjectPath()
     if (!project) throw new Error(t('No project open'))
-    return path.join(project, '.ow', 'chat')
+    return path.join(owDir(project), 'chat')
   }
 
   function fileFor(id) {
@@ -249,7 +250,7 @@ function createChatStore({ getProjectPath }) {
   // Copia una conversazione (e gli allegati che usa) nella chat di un altro progetto: serve a proseguirla lì.
   function copyTo(id, targetProject) {
     const conversation = readConversation(id)
-    const targetChat = path.join(path.resolve(String(targetProject)), '.ow', 'chat')
+    const targetChat = path.join(owDir(path.resolve(String(targetProject))), 'chat')
     fs.mkdirSync(targetChat, { recursive: true })
     fs.writeFileSync(path.join(targetChat, `${id}.json`), JSON.stringify(conversation, null, 2))
     const state = getState(id)

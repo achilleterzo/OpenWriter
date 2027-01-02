@@ -2,6 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { t } = require('./i18n.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const MAX_SKILL_CHARS = 20000
 const MAX_SKILLS_PER_FOLDER = 100
@@ -90,12 +91,12 @@ function slugify(value) {
 }
 
 function createSkillsStore({ getGlobalDirectory }) {
-  const projectDirectory = (base) => path.join(base, '.ow', 'skills')
+  const projectDirectory = (base) => path.join(owDir(base), 'skills')
   const directoryFor = (scope, base) => {
     if (scope === 'global') return getGlobalDirectory()
     if (scope !== 'project' || !base) throw new Error(t('Invalid skill location'))
     const resolved = path.resolve(String(base))
-    if (!fs.existsSync(path.join(resolved, '.ow'))) throw new Error(t('The project folder no longer exists'))
+    if (!fs.existsSync(owDir(resolved))) throw new Error(t('The project folder no longer exists'))
     return projectDirectory(resolved)
   }
   const fileFor = (directory, id) => {

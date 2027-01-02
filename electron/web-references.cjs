@@ -3,6 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { t } = require('./i18n.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const MAX_ENTRIES = 300
 const MAX_MARKDOWN_CHARS = 1_500_000
@@ -67,8 +68,8 @@ function createWebReferencesStore({ getProjectPath }) {
     if (!current) throw new Error(t('No project open'))
     return path.resolve(current)
   }
-  const folder = () => path.join(project(), '.ow', 'web')
-  const indexFile = () => path.join(project(), '.ow', 'web.json')
+  const folder = () => path.join(owDir(project()), 'web')
+  const indexFile = () => path.join(owDir(project()), 'web.json')
 
   function read() {
     try {
@@ -180,7 +181,7 @@ function createWebReferencesStore({ getProjectPath }) {
 
 // La cartella `.ow/web` di un progetto, se contiene almeno una copia: è ciò che ricerca e lettura trattano come `@web`.
 function webFolderOf(directory) {
-  const target = path.join(directory, '.ow', 'web')
+  const target = path.join(owDir(directory), 'web')
   try { return fs.readdirSync(target).some((name) => name.toLowerCase().endsWith('.md')) ? target : null } catch { return null }
 }
 

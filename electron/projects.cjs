@@ -1,6 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { samePath } = require('./path-compare.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const MAX_PROJECTS = 100
 
@@ -11,7 +12,7 @@ const MAX_PROJECTS = 100
 // Il nome scelto per il progetto, o '' (nessun file, file rotto o nome vuoto).
 function customName(directory) {
   try {
-    const name = JSON.parse(fs.readFileSync(path.join(directory, '.ow', 'project.json'), 'utf8')).name
+    const name = JSON.parse(fs.readFileSync(path.join(owDir(directory), 'project.json'), 'utf8')).name
     return typeof name === 'string' ? name.trim() : ''
   } catch { return '' }
 }

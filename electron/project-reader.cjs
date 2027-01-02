@@ -6,6 +6,7 @@ const { findOwners } = require('./project-owner.cjs')
 const { createFolderMarksStore } = require('./folder-marks.cjs')
 const { createReferencesStore } = require('./project-references.cjs')
 const { markOutdated } = require('./decision-status.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 /**
  * Legge i dischi dei progetti per la cache (project-cache.cjs) fuori dal thread principale: un disco fermo o lento non blocca l'applicazione. C'è un thread per
@@ -27,14 +28,14 @@ function settingsOf(file) {
   } catch { return { name: '', searchIndex: false, shared: false } }
 }
 
-const hasWebPages = (root) => attempt(() => fs.readdirSync(path.join(root, '.ow', 'web')), []).some((name) => name.toLowerCase().endsWith('.md'))
+const hasWebPages = (root) => attempt(() => fs.readdirSync(path.join(owDir(root), 'web')), []).some((name) => name.toLowerCase().endsWith('.md'))
 
 const operations = {
   // Quel che serve a una ricerca, letto al momento (mai dalla cache: chi ha appena smesso di condividere non deve comparire): opzioni, pagine web e segni delle cartelle.
   look(root) {
     if (!fs.existsSync(root)) return { missing: true, searchIndex: false, shared: false, web: false, marks: [] }
     const marks = attempt(() => createFolderMarksStore({ getProjectPath: () => root }).list(), [])
-    return { ...settingsOf(path.join(root, '.ow', 'project.json')), missing: false, web: hasWebPages(root), marks }
+    return { ...settingsOf(path.join(owDir(root), 'project.json')), missing: false, web: hasWebPages(root), marks }
   },
   // Le cartelle di riferimento di un progetto non aperto.
   references: (root) => attempt(() => createReferencesStore({ getProjectPath: () => root }).list(), []),
@@ -46,7 +47,7 @@ const operations = {
     const files = iconFiles(root)
     const kind = Object.keys(MIME_TYPES).find((candidate) => fs.existsSync(files[candidate]))
     const image = kind ? attempt(() => ({ kind, buffer: fs.readFileSync(files[kind]) }), null) : null
-    return { ...settingsOf(path.join(root, '.ow', 'project.json')), web: hasWebPages(root), missing: false, image }
+    return { ...settingsOf(path.join(owDir(root), 'project.json')), web: hasWebPages(root), missing: false, image }
   },
   // I sotto-progetti, o null se la cartella non c'è (quelli ricordati restano).
   owners: (root) => (fs.existsSync(root) ? findOwners(root) : null),

@@ -4,6 +4,7 @@ const path = require('node:path')
 const { t } = require('./i18n.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
 const { ownerRoot, findOwners, looseKey, looseFromKey } = require('./project-owner.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const KINDS = ['comment', 'suggestion']
 const STATUSES = ['open', 'accepted', 'rejected', 'resolved']
@@ -17,7 +18,7 @@ const AUTHORS = ['ai', 'user']
  * `kind` = 'comment' (osservazione) oppure 'suggestion' (con `replacement` da accettare o rifiutare).
  */
 function createNotesStore({ getProjectPath, getMainPath = () => null }) {
-  const notesRoot = (base) => path.join(base, '.ow', 'notes')
+  const notesRoot = (base) => path.join(owDir(base), 'notes')
 
   // Dove stanno le note di un documento: { base: cartella proprietaria della `.ow`, key: percorso relativo a base con "/" };
   // un documento fuori dal progetto aperto sta nel progetto main (vedi looseKey).

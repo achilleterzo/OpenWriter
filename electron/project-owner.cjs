@@ -1,12 +1,10 @@
 const fs = require('node:fs')
 const path = require('node:path')
+const { hasOw } = require('./ow-location.cjs')
 
-const DIRECTORY_NAME = '.ow'
 const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', 'out'])
 const MAX_SCAN_DEPTH = 8
 
-const isDirectory = (target) => { try { return fs.statSync(target).isDirectory() } catch { return false } }
-const hasOw = (directory) => isDirectory(path.join(directory, DIRECTORY_NAME))
 const isInside = (root, target) => {
   const relative = path.relative(root, target)
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))

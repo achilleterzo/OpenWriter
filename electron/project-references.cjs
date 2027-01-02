@@ -3,6 +3,7 @@ const path = require('node:path')
 const { isSameOrInside, samePath } = require('./path-compare.cjs')
 const { t } = require('./i18n.cjs')
 const { writeFileAtomic } = require('./atomic-write.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const MAX_REFERENCES = 20
 
@@ -16,7 +17,7 @@ const isInside = isSameOrInside
 
 function readReferences(project) {
   try {
-    const list = JSON.parse(fs.readFileSync(path.join(project, '.ow', 'references.json'), 'utf8'))
+    const list = JSON.parse(fs.readFileSync(path.join(owDir(project), 'references.json'), 'utf8'))
     return (Array.isArray(list) ? list : []).filter((item) => item && typeof item.name === 'string' && typeof item.path === 'string' && path.isAbsolute(item.path))
   } catch (error) {
     if (error.code === 'ENOENT') return []
@@ -25,7 +26,7 @@ function readReferences(project) {
 }
 
 function writeReferences(project, list) {
-  const file = path.join(project, '.ow', 'references.json')
+  const file = path.join(owDir(project), 'references.json')
   fs.mkdirSync(path.dirname(file), { recursive: true })
   writeFileAtomic(file, JSON.stringify(list, null, 2))
 }

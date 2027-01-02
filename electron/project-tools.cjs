@@ -5,6 +5,7 @@ const { t } = require('./i18n.cjs')
 const { searchFiles } = require('./project-search.cjs')
 const { relationsOf, formatRelations } = require('./relations.cjs')
 const { excludedFolders, activeExclusions, searchLabel, labelledFolders } = require('./folder-marks.cjs')
+const { owDir } = require('./ow-location.cjs')
 
 const EXCLUDED_NAMES = new Set(['.ow', '.git', 'node_modules'])
 const BINARY_DOCUMENT_EXTENSIONS = new Set(['.docx', '.pdf'])
@@ -61,7 +62,7 @@ function createProjectTools({ getProjectPath, readDocument }) {
       let stats = null
       try { stats = await fs.promises.stat(path.join(target, entry.name)) } catch {}
       const modified = stats ? Math.round(stats.mtimeMs) : null
-      if (entry.isDirectory()) return { name: entry.name, type: 'directory', modified, project: fs.existsSync(path.join(target, entry.name, '.ow')) }
+      if (entry.isDirectory()) return { name: entry.name, type: 'directory', modified, project: fs.existsSync(owDir(path.join(target, entry.name))) }
       return { name: entry.name, type: 'file', size: stats ? stats.size : null, modified }
     }))
     const byName = (left, right) => left.name.localeCompare(right.name, 'it', { sensitivity: 'base' })
