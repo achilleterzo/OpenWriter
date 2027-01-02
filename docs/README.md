@@ -85,7 +85,11 @@ When a folder is opened, an `.ow` directory is created or reused at the project 
       <id>.md
 ```
 
-The directory contains settings, the assistant context, the linked documents and reference folders, the project icon, project memory, conversations, attachments, the descriptions the assistant saved of the project images, notes, bookmarks, the browser history, and document versions. Its contents are plain text or JSON and can be committed to Git or ignored, and every write is atomic ([atomic-write.cjs](reference/electron/atomic-write.cjs.md)).
+The directory contains settings, the assistant context, the linked documents and reference folders, the project icon, project memory, conversations, attachments, the descriptions the assistant saved of the project images, notes, bookmarks, the browser history, and document versions. Its contents are plain text or JSON, and every write is atomic ([atomic-write.cjs](reference/electron/atomic-write.cjs.md)).
+
+OpenWriter creates `.ow/.gitignore` when it is missing, so that conversations, document history, notes, bookmarks, browser history, saved web pages, image descriptions, linked documents and reference folders are not committed by mistake. Settings, assistant context, skills, memory, folder marks, MCP servers and the icon stay versionable. An existing `.gitignore` is never overwritten, and files already tracked by Git stay tracked.
+
+To leave nothing in the project, turn on **Project settings → Advanced → Keep the project data outside the folder**: the contents of `.ow` move to `project-data/` in the application data directory, listed in `external-projects.json` ([ow-location.cjs](../electron/ow-location.cjs)). The data then does not travel with the folder: it follows moves and renames made from OpenWriter, not those made outside it.
 
 A version is saved when the text changes. Manually labeled versions can also be created. Up to 100 versions are retained per document, with older automatic versions removed first.
 
