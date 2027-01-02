@@ -7,6 +7,7 @@ const { writeFileAtomic } = require('./atomic-write.cjs')
 const { ownerRoot, parentOwner, looseKey } = require('./project-owner.cjs')
 const { cleanTemperature } = require('./temperature.cjs')
 const { cleanModelChoice } = require('./model-choice.cjs')
+const { owDir, isExternal, ensureGitignore } = require('./ow-location.cjs')
 
 // Gruppi di strumenti dell'assistente che un progetto può accendere o spegnere (gli stessi delle impostazioni generali).
 const TOOL_GROUPS = ['files', 'create', 'memory', 'notes', 'edit', 'ask', 'vision', 'web']
@@ -70,17 +71,20 @@ function createProjectFile({ getProjectPath, getMainPath = () => null }) {
   const root = () => {
     const project = getProjectPath()
     if (!project) throw new Error(t('No project open'))
-    return path.join(project, DIRECTORY_NAME)
+    return owDir(project)
   }
   const settingsFile = () => path.join(root(), 'project.json')
   const contextFile = () => path.join(root(), 'context.md')
-  const rootAt = (base) => path.join(base, DIRECTORY_NAME)
+  const rootAt = (base) => owDir(base)
 
   // Su Windows il prefisso "." non nasconde la cartella: serve l'attributo Nascosto (idempotente, una volta per sessione).
   const hiddenRoots = new Set()
+  // Vale solo per una `.ow` dentro il progetto: lì c'è anche il suo `.gitignore`.
   function ensureHidden(base = getProjectPath()) {
-    if (process.platform !== 'win32' || !base) return
-    const directory = path.join(base, DIRECTORY_NAME)
+    if (!base || isExternal(base)) return
+    ensureGitignore(base)
+    if (process.platform !== 'win32') return
+    const directory = owDir(base)
     if (hiddenRoots.has(directory) || !fs.existsSync(directory)) return
     hiddenRoots.add(directory)
     try { execFileSync('attrib', ['+H', directory], { windowsHide: true, timeout: 5000 }) } catch (error) { console.error('Impossibile nascondere .ow:', error.message) }
@@ -144,7 +148,7 @@ function createProjectFile({ getProjectPath, getMainPath = () => null }) {
     return main ? { base: path.resolve(main), key: looseKey(resolved) } : null
   }
 
-  const historyDirectory = ({ base, key }) => path.join(base, DIRECTORY_NAME, 'history', ...key.split('/'))
+  const historyDirectory = ({ base, key }) => path.join(owDir(base), 'history', ...key.split('/'))
   const indexFile = (place) => path.join(historyDirectory(place), 'index.json')
   const readIndex = (place) => {
     const index = readJson(indexFile(place), [])
@@ -242,6 +246,8 @@ function createProjectFile({ getProjectPath, getMainPath = () => null }) {
       available: true,
       exists: fs.existsSync(root()),
       path: root(),
+      project: getProjectPath(),
+      external: isExternal(getProjectPath()),
       name: settings.name,
       // Sopra questo progetto c'è un altro progetto (`.ow`)? Se sì, si può scegliere di ereditarne il contesto.
       parent: parentProject(),
