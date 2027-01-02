@@ -1807,5 +1807,8 @@
   "User name": "Nombre de usuario",
   "Password": "Contraseña",
   "Save for this site": "Guardar para este sitio",
-  "HTTP sign-in": "Acceso HTTP"
+  "HTTP sign-in": "Acceso HTTP",
+  "Keep the project data outside the folder": "Guardar los datos del proyecto fuera de la carpeta",
+  "Moves settings, conversations, notes and history from .ow to the OpenWriter data folder, so nothing is left in the project. They no longer travel with the folder: move or rename it from OpenWriter to keep them.": "Mueve los ajustes, conversaciones, notas e historial de .ow a la carpeta de datos de OpenWriter, sin dejar nada en el proyecto. Ya no viajan con la carpeta: muévela o renómbrala desde OpenWriter para conservarlos.",
+  "The project folder already contains a .ow folder: remove or rename it first": "La carpeta del proyecto ya contiene una carpeta .ow: elimínala o cámbiale el nombre primero"
 }
