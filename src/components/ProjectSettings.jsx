@@ -26,10 +26,35 @@ const electronAPI = window.electronAPI
 const languages = ['Italiano', 'English', 'Español', 'Français', 'Deutsch', 'Português']
 // Il nome della cartella del progetto: da `settings.path` (la cartella .ow dentro il progetto) o, se si conosce, dal percorso del progetto.
 const folderOf = (settings, projectPath) => {
-  const source = projectPath || (settings?.path ? String(settings.path).replace(/[\\/]+\.ow[\\/]*$/i, '') : '')
+  const source = projectPath || settings?.project || ''
   return String(source).split(/[\\/]/).filter(Boolean).at(-1) || ''
 }
 const fieldClass = 'mt-2 w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2.5 text-slate-100 outline-none placeholder:text-slate-500 focus:border-accent-400'
+
+// Dove stanno i dati del progetto: nella sua `.ow` o nei dati dell'app. Lo spostamento avviene subito, senza «Salva».
+function DataLocation({ info, onMoved, onError }) {
+  const [busy, setBusy] = useState(false)
+  async function change(external) {
+    setBusy(true)
+    onError('')
+    try {
+      onMoved(await electronAPI.setProjectDataLocation(info.project, external))
+    } catch (reason) {
+      onError(reason.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex items-start gap-3 text-sm text-slate-300">
+      <Switch checked={info.external === true} disabled={busy} onChange={change} />
+      <span>{t('Keep the project data outside the folder')}
+        <span className="block text-xs text-slate-500">{t('Moves settings, conversations, notes and history from .ow to the OpenWriter data folder, so nothing is left in the project. They no longer travel with the folder: move or rename it from OpenWriter to keep them.')}</span>
+        <span className="block break-all text-xs text-slate-500">{info.path}</span>
+      </span>
+    </div>
+  )
+}
 
 // Dove sta il progetto sul disco: il percorso, e lo spostamento in un'altra cartella (la `.ow` si porta dietro tutto).
 function ProjectLocation({ directory, onMove, onError }) {
@@ -260,6 +285,8 @@ export default function ProjectSettings({ path: projectPath, title = '', label =
       )}
       {section === 'advanced' && (
         <div className="grid grid-cols-1 gap-5">
+        {info.project && <DataLocation info={info} onError={setError} onMoved={(saved) => { setInfo(saved); onChanged?.() }} />}
+
         <label className="flex items-start gap-3 text-sm text-slate-300">
           <Switch checked={form.autoVersions} onChange={(value) => update({ autoVersions: value })} />
           <span>{t('Save a version on every save')}<span className="block text-xs text-slate-500">{t('If the text changed. At most 100 versions are kept per document; the oldest automatic ones are discarded first.')}</span>
