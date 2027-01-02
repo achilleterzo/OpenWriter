@@ -43,6 +43,7 @@ const { createCombinedMemory } = require('./global-memory.cjs')
 const { markOutdated } = require('./decision-status.cjs')
 const { createFolderMarksStore, excludedFolders, activeExclusions, searchLabel, labelledFolders, nothingLabelled, markFolder, MARKS, LABELS } = require('./folder-marks.cjs')
 const { analyzeMarkdown, markdownToPlain } = require('./markdown-plain.cjs')
+const { owDir, configure: configureOwLocation } = require('./ow-location.cjs')
 
 const SERVER_VERSION = '1.0.0'
 const SUPPORTED_PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
@@ -77,6 +78,7 @@ function defaultDataDirectory() {
 }
 
 const dataDirectory = path.resolve(args.data || process.env.OPENWRITER_DATA || defaultDataDirectory())
+configureOwLocation(dataDirectory)
 const isDirectory = (target) => { try { return fs.statSync(target).isDirectory() } catch { return false } }
 
 // Progetto da usare, e come è stato scelto. Si rilegge a ogni chiamata solo nel caso dell'app (può cambiare progetto mentre il server gira).
@@ -93,7 +95,7 @@ function resolveProject() {
   }
   let directory = path.resolve(process.cwd())
   for (let guard = 0; guard < 64; guard += 1) {
-    if (isDirectory(path.join(directory, '.ow'))) return { path: directory, source: 'working-directory' }
+    if (isDirectory(owDir(directory))) return { path: directory, source: 'working-directory' }
     const parent = path.dirname(directory)
     if (parent === directory) break
     directory = parent
@@ -288,7 +290,7 @@ function projectTree({ path: folder, maxDepth, documentsOnly, maxEntries }) {
       const full = path.join(directory, entry.name)
       const indent = '  '.repeat(depth)
       if (entry.isDirectory()) {
-        const marker = isDirectory(path.join(full, '.ow')) ? ' [sub-project]' : ''
+        const marker = isDirectory(owDir(full)) ? ' [sub-project]' : ''
         const inner = depth + 1 < depthLimit ? walk(full, depth + 1) : [{ line: `${'  '.repeat(depth + 1)}…`, file: false, note: true, content: true }]
         const hasContent = inner.some((item) => item.file || item.content)
         if (onlyDocuments && !hasContent) continue
@@ -334,7 +336,7 @@ const PROJECT_TREE_TOOL = {
 
 // Chat dell'assistente di OpenWriter (.ow/chat/<id>.json), lette direttamente dal disco.
 const CHAT_ID = /^[A-Za-z0-9_-]{1,80}$/
-const chatDirectory = () => path.join(projectPath(), '.ow', 'chat')
+const chatDirectory = () => path.join(owDir(projectPath()), 'chat')
 function chatFiles() {
   let names = []
   try { names = fs.readdirSync(chatDirectory()).filter((name) => name.endsWith('.json') && CHAT_ID.test(name.slice(0, -5))) } catch { return [] }
@@ -941,7 +943,7 @@ const WRITE_TOOLS = [
       if (isTrue(create)) {
         if (!isDirectory(path.dirname(target))) throw new Error(`The parent folder does not exist: ${path.dirname(target)}`)
         if (fs.existsSync(target) && (!isDirectory(target) || fs.readdirSync(target).length)) throw new Error('The folder already exists and is not empty: open it without create=true')
-        fs.mkdirSync(path.join(target, '.ow'), { recursive: true })
+        fs.mkdirSync(owDir(target), { recursive: true })
       } else if (!isDirectory(target)) throw new Error(`The project folder does not exist: ${target} (pass create=true to create a new project there)`)
       try {
         // `created`: un progetto nuovo entra nello spazio di lavoro attivo; uno solo aperto da un agente resta un membro temporaneo (vedi mcpRequests.js).
