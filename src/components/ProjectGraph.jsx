@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createGraphSim } from '../lib/graphLayout.js'
-import { createProjection } from '../lib/graphProjection.js'
+import { bubbleZoom, createProjection } from '../lib/graphProjection.js'
 import { createEdgeReveal } from '../lib/edgeReveal.js'
 import { clearLayout, loadLayout, saveLayout } from '../lib/graphLayoutStore.js'
 import { Orbit } from 'lucide-react'
@@ -12,7 +12,7 @@ import { ProjectAvatar } from './ProjectIcon.jsx'
 import { t, tp } from '../i18n/index.js'
 
 const MIN_ZOOM = 0.4
-const MAX_ZOOM = 2.6
+const MAX_ZOOM = 6
 
 const hashOf = (text) => { let hash = 2166136261; for (const char of String(text)) { hash ^= char.codePointAt(0); hash = Math.imul(hash, 16777619) } return hash >>> 0 }
 // Il peso di un progetto (0-1) dai suoi file indicizzati, su scala logaritmica: decide la grandezza della bolla e quanto ha rilievo (vedi graphRenderer.js).
@@ -86,6 +86,8 @@ export default function ProjectGraph({ graph, matches = null, activePath = null,
     const camera = { x: 0, y: 0, zoom: 1, yaw: 0, pitch: 0 }
     const tilt = { yaw: 0, pitch: 0 }
     let projection = createProjection()
+    // Quanto misura una bolla nello spazio visto (prima dello zoom) rispetto al suo raggio: oltre lo zoom 1 si riduce, e le distanze si allargano (vedi bubbleZoom).
+    const bubbleScale = () => bubbleZoom(camera.zoom) / camera.zoom
     const TURN = Math.PI * 2
     const size = { width: wrap.clientWidth || 800, height: wrap.clientHeight || 600, top: 84 }
     const mood = new Map() // id → { lit, dim }
@@ -258,7 +260,7 @@ export default function ProjectGraph({ graph, matches = null, activePath = null,
       let best = null
       for (const node of sim.nodes) {
         const p = projection.project(node.x, node.y, node.z)
-        if (Math.hypot(p.x - point.x, p.y - point.y) <= node.r * p.scale + slack && (!best || p.z < best.z)) best = { id: node.id, z: p.z }
+        if (Math.hypot(p.x - point.x, p.y - point.y) <= node.r * p.scale * bubbleScale() + slack && (!best || p.z < best.z)) best = { id: node.id, z: p.z }
       }
       return best
     }
@@ -405,7 +407,7 @@ export default function ProjectGraph({ graph, matches = null, activePath = null,
         mood.set(node.id, state)
         const p = at(node.x, node.y, node.z)
         // In prospettiva: le bolle lontane sono più piccole e, di poco, più spente.
-        return { x: p.x, y: p.y, z: p.z, r: node.r * p.scale, cell: index.get(node.id) ?? 0, lit: state.lit, dim: Math.min(1, state.dim + Math.min(0.3, Math.max(0, p.z / 1500))), free: node.degree === 0 && !node.parent, weight: weights.get(node.id) ?? 0, tone: searching && found.has(node.id) ? toneOf(found.get(node.id)) : 0 }
+        return { x: p.x, y: p.y, z: p.z, r: node.r * p.scale * bubbleScale(), depth: node.r * p.scale, cell: index.get(node.id) ?? 0, lit: state.lit, dim: Math.min(1, state.dim + Math.min(0.3, Math.max(0, p.z / 1500))), free: node.degree === 0 && !node.parent, weight: weights.get(node.id) ?? 0, tone: searching && found.has(node.id) ? toneOf(found.get(node.id)) : 0 }
       })
       // Prima le più lontane: le vicine le coprono.
       nodes.sort((a, b) => b.z - a.z)
@@ -444,7 +446,7 @@ export default function ProjectGraph({ graph, matches = null, activePath = null,
         if (!element) continue
         const p = at(node.x, node.y, node.z)
         const x = (p.x - camera.x) * camera.zoom + size.width / 2
-        const y = (p.y - camera.y) * camera.zoom + size.height / 2 + (node.r * p.scale + 6) * camera.zoom
+        const y = (p.y - camera.y) * camera.zoom + size.height / 2 + node.r * p.scale * bubbleZoom(camera.zoom) + 6 * Math.min(1, camera.zoom)
         element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translateX(-50%)`
         // Le etichette si vedono solo sotto il puntatore (o col focus da tastiera).
         const state = mood.get(node.id)

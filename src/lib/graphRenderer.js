@@ -183,7 +183,7 @@ void main() {
   across = side;
   styleOut = style;
   reachOut = reach;
-  lengthOut = len;
+  lengthOut = len * max(zoom, 1.0); // i tratti del filo restano della stessa misura a schermo quando lo spazio si allarga
   growOut = grow;
 }`
 
@@ -409,7 +409,7 @@ export function createGraphRenderer(canvas) {
 
   /**
    * frame: { time, still, pan: [x, y], zoom, colors: { accent, border },
-   *          nodes: [{ x, y, r, cell, lit, dim, free, weight, tone }], edges: [{ ax, ay, bx, by, weight, curve, phase, lit, reachA, reachB, grow }], dim }
+   *          nodes: [{ x, y, z, r, depth, cell, lit, dim, free, weight, tone }], edges: [{ ax, ay, bx, by, weight, curve, phase, lit, reachA, reachB, grow }], dim }
    */
   function draw(frame) {
     if (disposed) return
@@ -440,7 +440,7 @@ export function createGraphRenderer(canvas) {
       const endZ = edge.bz || 0
       for (let piece = 0; piece < PIECES; piece += 1) items.push({ kind: 1, source: index, piece, z: startZ + (endZ - startZ) * ((piece + 0.5) / PIECES) })
     })
-    frame.nodes.forEach((node, index) => items.push({ kind: 0, source: index, z: (node.z || 0) - node.r }))
+    frame.nodes.forEach((node, index) => items.push({ kind: 0, source: index, z: (node.z || 0) - (node.depth ?? node.r) }))
     // I pareggi: la sinapsi prima della bolla (arriva al suo centro e vi finisce dietro).
     items.sort((x, y) => (y.z - x.z) || (y.kind - x.kind))
 
